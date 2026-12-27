@@ -68,8 +68,8 @@ static unsafe class Metrics {
     }
     public static int Child() {
         var file = Path.Combine(Path.GetTempPath(), $"lw-mesure-{Environment.ProcessId}.json");
-        using var st = new Stage(); using var native = new Shell.NativeTaskbar(); using var sys = new SystemState.SystemMonitor(); using var apps = new Shell.Apps(Shell.Apps.ImportPins());
-        using var ui = new Ui.BarUi(st, apps, new(), file, native, sys, false) { TestPointer = new(-1, -1) };
+        using var st = new Stage(); using var native = new Shell.NativeTaskbar(); using var sys = new SystemState.SystemMonitor(); using var media = new SystemState.MediaWatcher(); using var widgets = new SystemState.WidgetData(); using var updates = new Updater(() => false); using var apps = new Shell.Apps(Shell.Apps.ImportPins());
+        using var ui = new Ui.BarUi(st, apps, new(), file, native, sys, media, widgets, updates, false) { TestPointer = new(-1, -1) };
         new Thread(() => {
             while (Console.ReadLine() is { } cmd) st.Post(() => {
                 string res = "ok"; var b = ui.Layout.Bar;

@@ -8,23 +8,33 @@ static class Program {
         Native.SetProcessDpiAwarenessContext(-4);
         return args.FirstOrDefault() switch {
             "--self-test" => GlassChecks.SelfTest(),
+            "--check-quality" => GlassChecks.Quality(),
             "--check-align" => GlassChecks.Align(),
             "--fail-capture" => GlassChecks.FailCapture(),
             "--measure" => Metrics.Run(),
             "--child" => Metrics.Child(),
             "--guardian" => Guardian.Run(int.Parse(args[1]), args[2]),
             "--guardian-launch" => Guardian.Launch(args[1], args[2]),
+            "--install" => Updater.RunInstall(args),
+            "--check-contrast" => GlassChecks.Contrast(),
             "--touch" => Touch(args[1]),
             "--guardian-subject" => GuardianCheck.Subject(args.ElementAtOrDefault(1)),
             "--check-guardian" => GuardianCheck.Run(),
             "--list-apps" => ListApps(),
             "--dummy" => UiCheck.Dummy(args[1]),
+            "--watch-media" => WatchMedia(args[1]),
+            "--dummy-media" => UiCheck.DummyMedia(),
             "--check-ui" => UiCheck.Run(),
             "--check-system" => UiCheck.System_(),
             _ => App.Run(!args.Contains("--keep-taskbar"), args.SkipWhile(a => a != "--seconds").Skip(1).Select(int.Parse).FirstOrDefault())
         };
     }
 
+    /// Montre ce que la barre lirait du lecteur `app`, sans rien commander, sauf au lecteur d'essai.
+    static int WatchMedia(string app) {
+        using var m = new SystemState.MediaWatcher(app) { Active = true };
+        for (int i = 0; i < 8; i++) { if (app == "LiquidWindows") { if (i is 2 or 4) m.Toggle(); if (i == 6) m.Next(); } Thread.Sleep(900); Console.WriteLine(m.Now is { } t ? $"titre {t.Title.Length} lettres, artiste {t.Artist.Length}, lecture {t.Playing}, precedent {t.CanPrev}, suivant {t.CanNext}, pochette {t.Cover?.Length ?? 0}" : "rien"); } return 0;
+    }
     static int Touch(string f) { File.WriteAllText(f, ""); return 0; }
     static int ListApps() {
         using var apps = new Shell.Apps(Shell.Apps.ImportPins()); apps.Refresh();

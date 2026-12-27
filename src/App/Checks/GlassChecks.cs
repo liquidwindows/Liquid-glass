@@ -10,7 +10,7 @@ static class GlassChecks {
     const int W = 900, H = 96;
     public static int SelfTest() {
         using var dev = Gpu.Create(); using var glass = new GlassRenderer(dev); var c = new Checker();
-        glass.Look = glass.Look with { Blur = 0, Tint = 0 };
+        glass.Look = glass.Look with { Blur = 0, Tint = 0, Contrast = 0, Shadow = 0 };
         // Mire de coordonnees : bleu = x, vert = y, au pixel pres.
         Func<int, int, int> coords = (x, y) => (byte)x | y << 8 | 255 << 24;
         (int b, int g, int a) At(int[] px, int w, int x, int y) { int v = px[y * w + x]; return (v & 255, v >> 8 & 255, v >> 24 & 255); }
@@ -23,6 +23,41 @@ static class GlassChecks {
         var far = Render(dev, glass, 400, coords, 24, new(0, 0, 160, H, 20), new(240, 0, 160, H, 20));
         c.Check($"formes a 80 px separees (opacite {At(far, 400, 200, 48).a})", At(far, 400, 200, 48).a == 0);
         return c.Done("SELF-TEST");
+    }
+    /// Compare le verre a un rendu de reference (64 echantillons par pixel) sur du texte, bulle comprise.
+    public static int Quality() {
+        const int w = 900, h = 96; var c = new Checker(); Directory.CreateDirectory("out");
+        using var dev = Gpu.Create(); using var fast = new GlassRenderer(dev); using var best = new GlassRenderer(dev, true);
+        using var page = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(page)) { g.Clear(Color.White); using var f = new Font("Segoe UI", 9); for (int y = -4; y < h; y += 15) g.DrawString(string.Concat(Enumerable.Repeat("Le verre doit rester net et lisse sur du texte. ", 5)), f, y % 2 == 0 ? Brushes.Black : Brushes.DarkBlue, -y, y); }
+        var data = new int[w * h]; var bits = page.LockBits(new(0, 0, w, h), ImageLockMode.ReadOnly, page.PixelFormat); Marshal.Copy(bits.Scan0, data, 0, data.Length); page.UnlockBits(bits);
+        using var src = dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.ShaderResource)); dev.ImmediateContext.UpdateSubresource(data, src, 0, w * 4);
+        using var dst = dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.RenderTarget)); using var rtv = dev.CreateRenderTargetView(dst);
+        var lens = new Lens(new(400.3f, 9, 74, 78, 37), 1); GlassShape[] bar = [new(0, 0, w, h, 48)];
+        int[] Draw(GlassRenderer r, string name) {
+            r.Render(src, rtv, new(w, h), bar, 0, lens); var px = Gpu.Read(dev, dst);
+            using var o = new Bitmap(w, h, PixelFormat.Format32bppPArgb); var b = o.LockBits(new(0, 0, w, h), ImageLockMode.WriteOnly, o.PixelFormat); Marshal.Copy(px, 0, b.Scan0, px.Length); o.UnlockBits(b);
+            using var zoom = new Bitmap(1120, 384); using (var g = Graphics.FromImage(zoom)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                g.DrawImage(o, new Rectangle(0, 0, 560, 384), new Rectangle(367, 0, 140, 96), GraphicsUnit.Pixel); g.DrawImage(o, new Rectangle(560, 0, 560, 384), new Rectangle(0, 0, 140, 96), GraphicsUnit.Pixel); }
+            zoom.Save($"out/net-{name}.png"); return px;
+        }
+        var a = Draw(fast, "barre"); var r = Draw(best, "reference");
+        // Le contour de la bulle, puis celui de la barre : c'est la que l'oeil voit les pixels.
+        static float Sdf(float x, float y, GlassShape s) { float qx = MathF.Abs(x - s.X - s.W / 2) - s.W / 2 + s.Radius, qy = MathF.Abs(y - s.Y - s.H / 2) - s.H / 2 + s.Radius; return MathF.Min(MathF.Max(qx, qy), 0) + MathF.Sqrt(MathF.Max(qx, 0) * MathF.Max(qx, 0) + MathF.Max(qy, 0) * MathF.Max(qy, 0)) - s.Radius; }
+        double Gap(GlassShape s, float from, float to) { double e = 0; int n = 0; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float d = Sdf(x + 0.5f, y + 0.5f, s); if (d < from || d > to) continue; for (int k = 0; k < 24; k += 8) { double v = (a[y * w + x] >> k & 255) - (r[y * w + x] >> k & 255); e += v * v; n++; } } return Math.Sqrt(e / n); }
+        double ring = Gap(lens.Shape, -1.5f, 1.5f), inside = Gap(lens.Shape, -40, -1.5f), edge = Gap(bar[0], -30, -1);
+        c.Check($"contour de la bulle (ecart {ring:F1}, 4 au plus)", ring <= 4); c.Check($"interieur de la bulle (ecart {inside:F1}, 4 au plus)", inside <= 4); c.Check($"bords de la barre (ecart {edge:F1}, 4 au plus)", edge <= 4);
+        return c.Done("NETTETE");
+    }
+    /// Contraste entre les textes et le verre, au pire pixel, sur des fonds difficiles (4,5 : seuil d'accessibilite).
+    public static int Contrast() {
+        using var dev = Gpu.Create(); using var glass = new GlassRenderer(dev); var c = new Checker();
+        static double L(int v) { double F(int s) { double x = (v >> s & 255) / 255.0; return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * F(16) + 0.7152 * F(8) + 0.0722 * F(0); }
+        double Worst(Func<int, int, int> f, float theme) { glass.Theme = theme; var px = Render(dev, glass, W, f, 0, new GlassShape(0, 0, W, H, 48)); double ink = theme > 0 ? 0.0023 : 1, w = 99;
+            for (int y = 8; y < H - 8; y++) for (int x = 60; x < W - 60; x++) { double g = L(px[y * W + x]); w = Math.Min(w, (Math.Max(ink, g) + 0.05) / (Math.Min(ink, g) + 0.05)); } return w; }
+        foreach (var (name, f) in new (string, Func<int, int, int>)[] { ("blanc", (_, _) => -1), ("noir", (_, _) => 255 << 24), ("gris", (_, _) => unchecked((int)0xFF808080)), ("jaune", (_, _) => unchecked((int)0xFFFFFF00)), ("bleu", (_, _) => unchecked((int)0xFF0000FF)), ("moitie-moitie", (x, _) => x < 450 ? -1 : 255 << 24), ("texte", (x, y) => (x / 3 + y / 5) % 3 == 0 ? 255 << 24 : -1) })
+            for (int t = 0; t < 2; t++) { double w = Worst(f, t); c.Check($"fond {name}, textes {(t == 0 ? "blancs" : "noirs")} : {w:F1}", w >= 4.5); }
+        glass.Look = glass.Look with { Contrast = 0 }; Console.WriteLine($"avant, pire cas : {Worst((x, _) => x < 450 ? -1 : 255 << 24, 0):F1} et {Worst((x, _) => x < 450 ? -1 : 255 << 24, 1):F1}"); return c.Done("CONTRASTE");
     }
     static int[] Render(ID3D11Device dev, GlassRenderer glass, int w, Func<int, int, int> f, float merge, params GlassShape[] shapes) {
         var data = new int[w * H];

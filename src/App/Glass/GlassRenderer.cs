@@ -10,7 +10,7 @@ using Color4 = Vortice.Mathematics.Color4;
 namespace LiquidWindows.Glass;
 
 /// Reglages du verre valides sur le prototype (ecran a 125 %).
-record struct GlassLook(float Strength, float Bezel, float Blur, float Tint, float Highlight) {
+record struct GlassLook(float Strength, float Bezel, float Blur, float Tint, float Highlight, float Contrast = 1, float Shadow = 0.3f, float Unit = 1.25f) {
     public static readonly GlassLook Default = new(36, 28, 2.5f, 0.08f, 0.8f);
 }
 readonly record struct Lens(GlassShape Shape, float Amount);
@@ -20,7 +20,7 @@ sealed unsafe class GlassRenderer : IDisposable {
     [StructLayout(LayoutKind.Sequential)]
     struct Params {
         public float W, H, SrcW, SrcH, OffX, OffY, Strength, Bezel, Blur, Tint, Highlight, HasSource, Merge, Count, LensRadius, LensAmount;
-        public float LensX, LensY, LensW, LensH;
+        public float LensX, LensY, LensW, LensH, Theme, Contrast, Shadow, Unit;
         public fixed float Rects[MaxShapes * 4];
         public fixed float Radii[MaxShapes * 4];
     }
@@ -30,13 +30,15 @@ sealed unsafe class GlassRenderer : IDisposable {
     readonly ID3D11Texture2D lumTex, lumRead; readonly ID3D11RenderTargetView lumRtv;
     ID3D11Texture2D? lastSrc; ID3D11ShaderResourceView? srv; int lumFrame;
     public GlassLook Look = GlassLook.Default;
+    /// 0 : textes blancs, 1 : textes noirs.
+    public float Theme;
     /// Luminosite derriere la barre, de 0 a 1.
     public float Luminance { get; private set; }
 
-    public GlassRenderer(ID3D11Device device) {
+    public GlassRenderer(ID3D11Device device, bool reference = false) {
         dev = device; ctx = device.ImmediateContext;
         using var r = new StreamReader(typeof(GlassRenderer).Assembly.GetManifestResourceStream("Glass.hlsl")!);
-        var code = r.ReadToEnd();
+        var code = (reference ? "#define REFERENCE\n" : "") + r.ReadToEnd();
         vs = dev.CreateVertexShader(Compiler.Compile(code, "VS", "Glass.hlsl", "vs_5_0").Span);
         ps = dev.CreatePixelShader(Compiler.Compile(code, "PS", "Glass.hlsl", "ps_5_0").Span);
         lumPs = dev.CreatePixelShader(Compiler.Compile(code, "LumPS", "Glass.hlsl", "ps_5_0").Span);
@@ -56,7 +58,8 @@ sealed unsafe class GlassRenderer : IDisposable {
         var p = new Params { W = size.Width, H = size.Height, OffX = offset.X, OffY = offset.Y, Strength = Look.Strength, Bezel = Look.Bezel,
             Blur = Look.Blur, Tint = Look.Tint, Highlight = Look.Highlight, HasSource = source is null ? 0 : 1, Merge = merge,
             Count = Math.Min(shapes.Length, MaxShapes), LensRadius = lens.Shape.Radius, LensAmount = lens.Amount,
-            LensX = lens.Shape.X, LensY = lens.Shape.Y, LensW = lens.Shape.W, LensH = lens.Shape.H };
+            LensX = lens.Shape.X, LensY = lens.Shape.Y, LensW = lens.Shape.W, LensH = lens.Shape.H,
+            Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit };
         if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
         float l = float.MaxValue, t = float.MaxValue, r = 0, b = 0;
         for (int i = 0; i < (int)p.Count; i++) {

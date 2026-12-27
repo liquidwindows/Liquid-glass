@@ -44,7 +44,7 @@ sealed unsafe class Stage : IDisposable {
         Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForMonitor(Native.MonitorFromPoint(default, 1), 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
         int w = (int)(Screen.Width * 0.96f), h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
         Win = new(Dev, new((Screen.Width - w) / 2, Screen.Height - h, w, h)) { Message = (m, a, b) => Message?.Invoke(m, a, b) };
-        Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f };
+        Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f, Unit = Scale };
         strip = Win.Bounds;
     }
     /// Apres un changement de resolution, d'echelle ou une sortie de veille.
@@ -77,7 +77,7 @@ sealed unsafe class Stage : IDisposable {
     public void Run() {
         nint h = wake.SafeWaitHandle.DangerousGetHandle();
         while (!quit) {
-            while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) Native.DispatchMessageW(ref m);
+            while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessageW(ref m); }
             Mark = "taches"; while (jobs.TryDequeue(out var j)) j();
             if (quit) break;
             if (Now >= nextSecond) { nextSecond = Now + 1; Mark = "seconde"; Second?.Invoke(); }
@@ -107,6 +107,7 @@ sealed unsafe class Stage : IDisposable {
         Win.SetClickThrough(!PointerOnGlass());
         Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge, scene.Lens);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
+        float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
         Mark = "dessin"; Paint?.Invoke(dark);
         Mark = "present"; AfterFrame?.Invoke(); Win.Present();
         if (!Win.Visible) Win.Show();
@@ -114,7 +115,7 @@ sealed unsafe class Stage : IDisposable {
     }
     Rectangle Used() {
         if (scene.Shapes.Count == 0) return default;
-        var r = Rectangle.FromLTRB((int)scene.Shapes.Min(s => s.X) - 8, (int)scene.Shapes.Min(s => s.Y) - 8, (int)scene.Shapes.Max(s => s.Right) + 8, (int)scene.Shapes.Max(s => s.Bottom) + 8);
+        var r = Rectangle.FromLTRB((int)scene.Shapes.Min(s => s.X) - 20, (int)scene.Shapes.Min(s => s.Y) - 20, (int)scene.Shapes.Max(s => s.Right) + 20, (int)scene.Shapes.Max(s => s.Bottom) + 24);
         return Rectangle.Intersect(r, new(Point.Empty, Win.Bounds.Size));
     }
     public PointF? TestPointer;

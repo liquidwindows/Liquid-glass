@@ -16,7 +16,7 @@ enum Align { Left, Center, Right }
 /// Icones et textes, dessines a leur taille reelle par Direct2D.
 sealed class Painter : IDisposable {
     readonly ID2D1Factory1 factory; readonly ID2D1Device device; readonly ID2D1DeviceContext ctx; readonly IDWriteFactory write;
-    readonly ID2D1SolidColorBrush brush; readonly Dictionary<(bool, float, bool, Align), IDWriteTextFormat> formats = new(); ID2D1Bitmap1? target;
+    readonly ID2D1SolidColorBrush brush; readonly Dictionary<(string, float, bool, Align), IDWriteTextFormat> formats = new(); ID2D1Bitmap1? target;
     public Painter(ID3D11Device d3d) {
         factory = D2D1.D2D1CreateFactory<ID2D1Factory1>(); using var dxgi = d3d.QueryInterface<IDXGIDevice>();
         device = factory.CreateDevice(dxgi); ctx = device.CreateDeviceContext(DeviceContextOptions.None);
@@ -33,17 +33,26 @@ sealed class Painter : IDisposable {
     public void End() => ctx.EndDraw().CheckError();
     static Rect R(RectangleF r) => new(r.X, r.Y, r.Width, r.Height);
     public void Fill(RectangleF r, float radius, Color4 c) { brush.Color = c; ctx.FillRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), RadiusX = radius, RadiusY = radius }, brush); }
-    IDWriteTextFormat Font(bool glyph, float size, bool bold, Align a) {
+    IDWriteTextFormat Font(string family, float size, bool bold, Align a) {
         size = MathF.Round(size * 2) / 2;
-        if (formats.TryGetValue((glyph, size, bold, a), out var f)) return f;
-        f = write.CreateTextFormat(glyph ? "Segoe Fluent Icons" : "Segoe UI Variable Text", bold ? FontWeight.SemiBold : FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, size);
+        if (formats.TryGetValue((family, size, bold, a), out var f)) return f;
+        f = write.CreateTextFormat(family, bold ? FontWeight.SemiBold : FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, size);
         f.TextAlignment = a switch { Align.Left => TextAlignment.Leading, Align.Right => TextAlignment.Trailing, _ => TextAlignment.Center };
-        f.ParagraphAlignment = ParagraphAlignment.Center; f.WordWrapping = WordWrapping.NoWrap; return formats[(glyph, size, bold, a)] = f;
+        f.ParagraphAlignment = ParagraphAlignment.Center; f.WordWrapping = WordWrapping.NoWrap;
+        if (family == TextFont) { using var dots = write.CreateEllipsisTrimmingSign(f); f.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, dots); }
+        return formats[(family, size, bold, a)] = f;
     }
     public void Text(string s, RectangleF r, float size, Color4 c, Align a = Align.Left, bool bold = false, bool glyph = false) {
-        brush.Color = c; ctx.DrawText(s, Font(glyph, size, bold, a), R(r), brush, DrawTextOptions.Clip);
+        brush.Color = c; ctx.DrawText(s, Font(glyph ? "Segoe Fluent Icons" : TextFont, size, bold, a), R(r), brush, DrawTextOptions.Clip);
     }
-    public float Measure(string s, float size) { using var l = write.CreateTextLayout(s, Font(false, size, false, Align.Left), 4000, 100); return l.Metrics.WidthIncludingTrailingWhitespace; }
+    public void Emoji(string s, RectangleF r, float size, float opacity) { brush.Color = new(1, 1, 1, opacity); ctx.DrawText(s, Font("Segoe UI Emoji", size, false, Align.Center), R(r), brush, DrawTextOptions.EnableColorFont); }
+    const string TextFont = "Segoe UI Variable Text";
+    /// Image aux coins arrondis.
+    public void Cover(ID2D1Bitmap b, RectangleF r, float radius, float opacity) {
+        using var br = ctx.CreateBitmapBrush(b, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Clamp, InterpolationMode = InterpolationMode.HighQualityCubic }, new BrushProperties { Opacity = opacity, Transform = Matrix3x2.CreateScale(r.Width / b.Size.Width) * Matrix3x2.CreateTranslation(r.X, r.Y) });
+        ctx.FillRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), RadiusX = radius, RadiusY = radius }, br);
+    }
+    public float Measure(string s, float size) { using var l = write.CreateTextLayout(s, Font(TextFont, size, false, Align.Left), 4000, 100); return l.Metrics.WidthIncludingTrailingWhitespace; }
     public ID2D1Bitmap Bitmap(byte[] bgra, int px) {
         var h = GCHandle.Alloc(bgra, GCHandleType.Pinned);
         try { return ctx.CreateBitmap(new Vortice.Mathematics.SizeI(px, px), h.AddrOfPinnedObject(), (uint)px * 4, new BitmapProperties(new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96)); } finally { h.Free(); }

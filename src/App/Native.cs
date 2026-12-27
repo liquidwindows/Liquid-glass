@@ -12,6 +12,7 @@ static unsafe partial class Native {
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint DefWindowProcW(nint h, uint m, nint w, nint l);
     [DllImport("user32")] public static extern bool PeekMessageW(out MSG m, nint h, uint a, uint b, uint r);
     [DllImport("user32")] public static extern nint DispatchMessageW(ref MSG m);
+    [DllImport("user32")] public static extern bool TranslateMessage(ref MSG m);
     [DllImport("user32")] public static extern bool ShowWindow(nint h, int c);
     [DllImport("user32")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int hh, uint f);
     [DllImport("user32")] public static extern bool DestroyWindow(nint h);

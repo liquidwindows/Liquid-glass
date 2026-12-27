@@ -2,7 +2,7 @@ namespace LiquidWindows.Ui;
 
 sealed class Row {
     public string Text = ""; public string? Detail, Glyph, IconId; public bool Header, Selected;
-    public Action? Click, GlyphClick; public Func<float>? Get; public Action<float>? Set; public Func<string>? Value;
+    public Action? Click, GlyphClick; public Func<float>? Get; public Action<float>? Set; public Func<string>? Value; public string? Emoji; public Func<string>? Input;
     public float Height => Header ? 56 : Get is not null ? 46 : 40;
 }
 /// Panneau de verre qui se detache de la barre. `Build` est rappele regulierement pour rester a jour.
