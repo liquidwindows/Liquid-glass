@@ -13,7 +13,7 @@ sealed class BarUi : IDisposable {
     readonly Painter paint; readonly Visibility visibility = new(); readonly bool replace;
     readonly Dictionary<string, ID2D1Bitmap?> icons = new(StringComparer.OrdinalIgnoreCase); int iconPx;
     LayoutResult layout = null!; Panel? panel; float open; bool closing; double panelTick, hoverSince; HitTarget hover; int hoverRow = -1, dragRow = -1; bool downOutside = true;
-    float lensX, lensV, lensAmount; float[] grow = []; GlassShape panelShape; bool edgeTouched, dirtySettings; double nextSave;
+    readonly float[] growGlyph = new float[4]; float[] grow = []; GlassShape panelShape; bool edgeTouched, dirtySettings; double nextSave;
     /// Position imposee de la souris, pour les essais.
     public PointF? TestPointer { get => st.TestPointer; set => st.TestPointer = value; }
     public Panel? OpenPanel => panel; public (float L, float R) Sides => (leftOut, rightOut); public LayoutResult Layout => layout; public IReadOnlyList<AppEntry> Entries => apps.Entries; public bool Peeking => native.Peeking;
@@ -38,7 +38,7 @@ sealed class BarUi : IDisposable {
     }
     static TimeSpan Time => TimeSpan.FromSeconds(Stage.Now);
     void Watch(bool on) { media.Active = on && settings.Player; widgets.Active = on && settings.Widget is "meteo" or "systeme" && on; }
-    void OnHidden() { dragRow = -1; EndGrip(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = rightOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; lensAmount = 0; hover = default; SaveIfNeeded(true); }
+    void OnHidden() { dragRow = -1; EndGrip(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = rightOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
     void OnSecond() {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
@@ -72,14 +72,9 @@ sealed class BarUi : IDisposable {
         leftOut = Slide(leftOut, ready && layout.Left is not null, step); rightOut = Slide(rightOut, ready && track is not null, step);
         if (layout.Left is { } lw && leftOut > 0) scene.Shapes.Add(Emerge(lw, scene.Shapes[0], leftOut)); if (layout.Right is { } rp && rightOut > 0) scene.Shapes.Add(Emerge(rp, scene.Shapes[0], rightOut));
         if (hover.Kind == HitKind.Widget && leftOut < 0.95f || hover.Kind == HitKind.Media && rightOut < 0.95f) hover = default;
-        // Bulle de survol : un ressort suit la case visee, et la vitesse l'etire.
-        if (CellOf(hover) is { } c && hover.Kind != HitKind.Widget && hover is not { Kind: HitKind.Media, Index: 0 }) {
-            float target = c.X + c.Width / 2; if (lensAmount < 0.02f) { lensX = target; lensV = 0; }
-            for (int i = 0; i < 4; i++) { float h = dt / 4; lensV += ((target - lensX) * 520 - lensV * 34) * h; lensX += lensV * h; }
-            lensAmount = MathF.Min(1, lensAmount + dt * 7); LensSize(c.Width);
-        } else lensAmount = MathF.Max(0, lensAmount - dt * 6);
-        if (lensAmount > 0) scene.Lens = new(new(lensX - lensW / 2, layout.Bar.Y + (layout.Bar.H - lensH) / 2, lensW, lensH, MathF.Min(lensH, lensW) / 2), lensAmount);
         for (int i = 0; i < grow.Length; i++) { float t = hover == new HitTarget(HitKind.App, i) ? 1 : 0; grow[i] += (t - grow[i]) * MathF.Min(1, dt * 14); }
+        // Bouton Demarrer, puis precedent, lecture et suivant.
+        for (int i = 0; i < 4; i++) { float t = hover == (i == 0 ? new HitTarget(HitKind.Start) : new HitTarget(HitKind.Media, i)) ? 1 : 0; growGlyph[i] += (t - growGlyph[i]) * MathF.Min(1, dt * 14); }
         BuildPanel(scene, dt, now, p);
         if (panel is null && Tip(now) is { } tip) {
             float size = 13 * S, w = paint.Measure(tip.Text, size) + 26 * S, h = 32 * S, x = Math.Clamp(tip.X - w / 2, 4, st.Win.Bounds.Width - w - 4);
@@ -94,8 +89,7 @@ sealed class BarUi : IDisposable {
         float k = 1 - MathF.Pow(1 - t, 3), w = Mix(bar.H, to.W, k); bool right = to.X > bar.X;
         float x = right ? Mix(bar.Right - bar.H, to.X, k) : Mix(bar.X + bar.H, to.Right, k) - w; return to with { X = x, W = w, Y = bar.Y };
     }
-    float lensW, lensH; GlassShape tipShape;
-    void LensSize(float cell) { float s = MathF.Min(MathF.Abs(lensV) / (4000 * S), 0.6f); lensW = cell * (1.05f + s); lensH = MathF.Min(layout.Bar.H - 14 * S, cell * 1.4f) * (1 - 0.35f * s); }
+    GlassShape tipShape;
     RectangleF? CellOf(HitTarget h) => h.Kind switch { HitKind.Start => layout.Start, HitKind.App when h.Index < layout.Icons.Count => layout.Icons[h.Index], HitKind.More => layout.More, HitKind.Status => layout.Status, HitKind.Widget when layout.Left is { } l => new RectangleF(l.X + 6 * S, l.Y, l.W - 12 * S, l.H),
         HitKind.Media when layout.Media is { } m => h.Index == 0 ? new RectangleF(m[0].X + 6 * S, m[0].Y, m[0].Width - 8 * S, m[0].Height) : m[h.Index], _ => null };
     (string Text, float X)? Tip(double now) {
@@ -123,11 +117,11 @@ sealed class BarUi : IDisposable {
         float reveal = Math.Clamp(((float)st.Reveal - 0.45f) / 0.55f, 0, 1);
         if (reveal > 0) {
             float a = reveal; Color4 I(Color4 c) => c with { A = c.A * a }; float mid = layout.Bar.Y + layout.Bar.H / 2;
-            var sr = layout.Start; float q = layout.IconSize * 0.27f, g = q * 0.18f, cx = sr.X + sr.Width / 2;
+            var sr = layout.Start; float q = layout.IconSize * 0.27f * (1 + 0.15f * growGlyph[0]), g = q * 0.18f, cx = sr.X + sr.Width / 2;
             foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (-1, 0), (0, 0) }) paint.Fill(new(cx + dx * (q + g) + g / 2, mid + dy * (q + g) + g / 2, q, q), q * 0.22f, I(ink));
             for (int i = 0; i < layout.Icons.Count && i < apps.Entries.Count; i++) {
                 var e = apps.Entries[i]; var r = layout.Icons[i]; float s = layout.IconSize * (1 + 0.15f * grow[i]);
-                if (grow[i] < 0.01f) s = MathF.Round(s); var box = new RectangleF(r.X + (r.Width - s) / 2, mid - s / 2 - 3 * S * grow[i], s, s); if (grow[i] < 0.01f) box.Location = new(MathF.Round(box.X), MathF.Round(box.Y));
+                if (grow[i] < 0.01f) s = MathF.Round(s); var box = new RectangleF(r.X + (r.Width - s) / 2, mid - s / 2, s, s); if (grow[i] < 0.01f) box.Location = new(MathF.Round(box.X), MathF.Round(box.Y));
                 DrawIcon(e.AppId, e.Name, box, a, ink);
                 if (e.Windows.Count > 0) { bool act = e.Windows.Any(x => x.Active); float w = (act ? 14 : 4) * S, h = 4 * S; paint.Fill(new(r.X + (r.Width - w) / 2, layout.Bar.Bottom - 11 * S, w, h), h / 2, I(act ? ink : soft)); }
             }
@@ -181,7 +175,7 @@ sealed class BarUi : IDisposable {
         float k = 50 * S; var r = new RectangleF(s.X + 17 * S, s.Y + (s.H - k) / 2, k, k); var m = layout.Media!;
         if (cover is not null) paint.Cover(cover, r, 11 * S, a); else { paint.Fill(r, 11 * S, ink with { A = 0.18f * a }); paint.Text("\uE8D6", r, 20 * S, ink, Align.Center, glyph: true); }
         TwoLines(t.Title, t.Artist, new(r.Right + 11 * S, s.Y, m[1].X - r.Right - 15 * S, s.H), ink);
-        void B(int i, string g, bool ok, float size) => paint.Text(g, m[i], size * S, ink with { A = ink.A * (ok ? 1 : 0.35f) }, Align.Center, glyph: true);
+        void B(int i, string g, bool ok, float size) => paint.Text(g, m[i], size * S * (1 + (ok ? 0.18f * growGlyph[i] : 0)), ink with { A = ink.A * (ok ? 1 : 0.35f) }, Align.Center, glyph: true);
         B(1, "\uF8AC", t.CanPrev, 16); B(2, t.Playing ? "\uF8AE" : "\uF5B0", true, 19); B(3, "\uF8AD", t.CanNext, 16);
     }
     void MediaClick(int i) {

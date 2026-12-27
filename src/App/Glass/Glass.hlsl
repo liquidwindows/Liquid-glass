@@ -4,9 +4,8 @@ cbuffer P : register(b0) {
   float2 size; float2 srcSize;
   float2 srcOffset; float strength; float bezel;
   float blur; float tint; float highlight; float hasSource;
-  float merge; float count; float lensRadius; float lensAmount;
-  float4 lens;          // x, y, largeur, hauteur
-  float theme; float contrast; float shadow; float unit; // theme : 0 textes blancs, 1 textes noirs
+  float merge; float count; float theme; float contrast; // theme : 0 textes blancs, 1 textes noirs
+  float shadow; float unit; float2 unused;
   float4 rects[8];
   float4 radii[8];
 };
@@ -51,19 +50,6 @@ float4 shade(float2 p) {
   float2 q = p - n * strength * t * t;
   float squeeze = -2 * strength * t / bezel;           // etirement du fond le long de n
 
-  // Bulle de survol : une seconde lentille, sans deformation a son contour pour rester lisse.
-  float inLens = 0, lensRim = 0, lensSqueeze = 0; float2 nl = 0;
-  if (lensAmount > 0) {
-    float dl = box(p, lens, lensRadius);
-    inLens = saturate(0.5 - dl) * lensAmount;
-    nl = float2(box(p + e.xy, lens, lensRadius) - box(p - e.xy, lens, lensRadius),
-                box(p + e.yx, lens, lensRadius) - box(p - e.yx, lens, lensRadius));
-    nl /= max(length(nl), 1e-4);
-    float lb = bezel * 0.9, tl = dl < 0 ? saturate(1 + dl / lb) : 0, k = tl * (1 - tl), amp = strength * 0.45 * lensAmount;
-    q -= nl * amp * 16 * k * k;
-    lensSqueeze = -amp * 32 * k * (1 - 2 * tl) / lb;
-    lensRim = saturate(1 - abs(dl + 1) / 1.75) * lensAmount;
-  }
   q += srcOffset;
   float3 col = float3(0.13, 0.14, 0.17);
   if (hasSource > 0.5) {
@@ -72,17 +58,16 @@ float4 shade(float2 p) {
     [unroll] for (int i = 0; i < 16; i++) {
       float a = i * 2.39996, r = sqrt((i + 0.5) / 16.0) * blur;
       float2 o = frac(float2(0.5, 0.5) + i * float2(0.7548777, 0.5698403)) - 0.5;
-      float2 f = o + n * dot(o, n) * squeeze; f += nl * dot(f, nl) * lensSqueeze;
+      float2 f = o + n * dot(o, n) * squeeze;
       col += pick(q + f * (blur > 0 ? 1 : 0) + r * float2(cos(a), sin(a)));
     }
     col /= 16;
   }
   col = readable(lerp(col, 1, tint));
-  col = lerp(col, 1 - theme, inLens * lerp(0.07, 0.06, theme));
   float rim = saturate(1 - abs(d + 1.0) / 1.5);
   float light = 0.35 + 0.65 * pow(abs(dot(n, normalize(float2(-0.6, -0.8)))), 2);
-  col = lerp(col, 1, saturate(rim * light + lensRim * 0.5) * highlight);
-  col *= 1 - theme * contrast * 0.22 * saturate(max(rim, lensRim));
+  col = lerp(col, 1, saturate(rim * light) * highlight);
+  col *= 1 - theme * contrast * 0.22 * rim;
   return float4(col * alpha, alpha + under * (1 - alpha));
 }
 #ifdef REFERENCE

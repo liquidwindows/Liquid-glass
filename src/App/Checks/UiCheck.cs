@@ -57,7 +57,7 @@ static class UiCheck {
                 st.Post(ui.Appear); var start = On(st, () => ui.Layout.Start); Move(Mid(start), 900);
                 c.Check("barre affichee", On(st, () => st.Reveal == 1)); c.Check("icones chargees", On(st, () => ui.IconsReady)); Shot("ui-barre");
                 var cell = Cell(); c.Check("les deux fenetres d'essai font une seule icone", me >= 0 && On(st, () => ui.Entries[me].Windows.Count) == 2);
-                st.Post(() => ui.TestPointer = Mid(ui.Layout.Icons[^1])); Thread.Sleep(90); Shot("ui-bulle"); Thread.Sleep(900); Shot("ui-nom");
+                st.Post(() => ui.TestPointer = Mid(ui.Layout.Icons[^1])); Thread.Sleep(90); Shot("ui-survol"); Thread.Sleep(900); Shot("ui-nom");
                 Move(Mid(cell)); Click(Mid(cell)); c.Check("clic : liste de 2 fenetres", On(st, () => ui.OpenPanel?.Rows.Count) == 2); Shot("ui-fenetres");
                 foreach (var d in dummies.Skip(1)) { d.CloseMainWindow(); d.WaitForExit(3000); }
                 Thread.Sleep(400); Click(Mid(Cell())); Thread.Sleep(300);

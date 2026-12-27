@@ -24,7 +24,7 @@ static class GlassChecks {
         c.Check($"formes a 80 px separees (opacite {At(far, 400, 200, 48).a})", At(far, 400, 200, 48).a == 0);
         return c.Done("SELF-TEST");
     }
-    /// Compare le verre a un rendu de reference (64 echantillons par pixel) sur du texte, bulle comprise.
+    /// Compare le verre a un rendu de reference (64 echantillons par pixel) sur du texte.
     public static int Quality() {
         const int w = 900, h = 96; var c = new Checker(); Directory.CreateDirectory("out");
         using var dev = Gpu.Create(); using var fast = new GlassRenderer(dev); using var best = new GlassRenderer(dev, true);
@@ -33,20 +33,20 @@ static class GlassChecks {
         var data = new int[w * h]; var bits = page.LockBits(new(0, 0, w, h), ImageLockMode.ReadOnly, page.PixelFormat); Marshal.Copy(bits.Scan0, data, 0, data.Length); page.UnlockBits(bits);
         using var src = dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.ShaderResource)); dev.ImmediateContext.UpdateSubresource(data, src, 0, w * 4);
         using var dst = dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.RenderTarget)); using var rtv = dev.CreateRenderTargetView(dst);
-        var lens = new Lens(new(400.3f, 9, 74, 78, 37), 1); GlassShape[] bar = [new(0, 0, w, h, 48)];
+        GlassShape[] bar = [new(0, 0, w, h, 48)];
         int[] Draw(GlassRenderer r, string name) {
-            r.Render(src, rtv, new(w, h), bar, 0, lens); var px = Gpu.Read(dev, dst);
+            r.Render(src, rtv, new(w, h), bar, 0); var px = Gpu.Read(dev, dst);
             using var o = new Bitmap(w, h, PixelFormat.Format32bppPArgb); var b = o.LockBits(new(0, 0, w, h), ImageLockMode.WriteOnly, o.PixelFormat); Marshal.Copy(px, 0, b.Scan0, px.Length); o.UnlockBits(b);
             using var zoom = new Bitmap(1120, 384); using (var g = Graphics.FromImage(zoom)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
                 g.DrawImage(o, new Rectangle(0, 0, 560, 384), new Rectangle(367, 0, 140, 96), GraphicsUnit.Pixel); g.DrawImage(o, new Rectangle(560, 0, 560, 384), new Rectangle(0, 0, 140, 96), GraphicsUnit.Pixel); }
             zoom.Save($"out/net-{name}.png"); return px;
         }
         var a = Draw(fast, "barre"); var r = Draw(best, "reference");
-        // Le contour de la bulle, puis celui de la barre : c'est la que l'oeil voit les pixels.
+        // Les bords de la barre : c'est la que l'oeil voit les pixels.
         static float Sdf(float x, float y, GlassShape s) { float qx = MathF.Abs(x - s.X - s.W / 2) - s.W / 2 + s.Radius, qy = MathF.Abs(y - s.Y - s.H / 2) - s.H / 2 + s.Radius; return MathF.Min(MathF.Max(qx, qy), 0) + MathF.Sqrt(MathF.Max(qx, 0) * MathF.Max(qx, 0) + MathF.Max(qy, 0) * MathF.Max(qy, 0)) - s.Radius; }
         double Gap(GlassShape s, float from, float to) { double e = 0; int n = 0; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float d = Sdf(x + 0.5f, y + 0.5f, s); if (d < from || d > to) continue; for (int k = 0; k < 24; k += 8) { double v = (a[y * w + x] >> k & 255) - (r[y * w + x] >> k & 255); e += v * v; n++; } } return Math.Sqrt(e / n); }
-        double ring = Gap(lens.Shape, -1.5f, 1.5f), inside = Gap(lens.Shape, -40, -1.5f), edge = Gap(bar[0], -30, -1);
-        c.Check($"contour de la bulle (ecart {ring:F1}, 4 au plus)", ring <= 4); c.Check($"interieur de la bulle (ecart {inside:F1}, 4 au plus)", inside <= 4); c.Check($"bords de la barre (ecart {edge:F1}, 4 au plus)", edge <= 4);
+        double edge = Gap(bar[0], -30, -1);
+        c.Check($"bords de la barre (ecart {edge:F1}, 4 au plus)", edge <= 4);
         return c.Done("NETTETE");
     }
     /// Contraste entre les textes et le verre, au pire pixel, sur des fonds difficiles (4,5 : seuil d'accessibilite).

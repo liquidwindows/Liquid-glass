@@ -8,7 +8,7 @@ namespace LiquidWindows.Glass;
 /// Ce qu'il faut dessiner pour une image.
 sealed class Scene {
     public readonly List<GlassShape> Shapes = new();
-    public float Merge; public Lens Lens;
+    public float Merge;
 }
 
 /// Boucle principale : apparition, rendu, reprise apres panne, repos complet une fois masquee.
@@ -101,11 +101,11 @@ sealed unsafe class Stage : IDisposable {
         double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
         reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
         if (!Wanted && reveal <= 0) { Win.Hide(); Cap.Stop(); shown = false; last = tick = 0; Hidden?.Invoke(); return; }
-        scene.Shapes.Clear(); scene.Merge = 0; scene.Lens = default;
+        scene.Shapes.Clear(); scene.Merge = 0;
         Build(scene, (float)(1 - Math.Pow(1 - reveal, 3)), dt);
         var used = Used(); Win.SetClip(used); Cap.Region = Rectangle.Inflate(used, (int)Margin, (int)Margin);
         Win.SetClickThrough(!PointerOnGlass());
-        Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge, scene.Lens);
+        Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
         float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
         Mark = "dessin"; Paint?.Invoke(dark);
