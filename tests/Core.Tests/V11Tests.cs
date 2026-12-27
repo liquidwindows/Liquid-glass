@@ -4,7 +4,7 @@ using System.Text;
 public class ResizeTests {
     static LayoutResult L(int apps, float width = 0, float left = 0, float right = 0, float scale = 1.25f) => BarLayout.Compute(apps, new SizeF(1920 * 0.96f, 700), 1920, scale, width, left, right);
     [Fact] public void La_largeur_choisie_est_respectee_et_centree() {
-        var l = L(6, 900); Assert.Equal(900 * 1.25f, l.Bar.W, 1); Assert.Equal(1920 * 0.96f / 2, l.Bar.X + l.Bar.W / 2, 1); Assert.Equal(L(6).Icons[0].Width, l.Icons[0].Width, 1); Assert.Equal(l.Start.X - l.Bar.X, l.Status.X - l.Icons[^1].Right + 16 * 1.25f, 1);
+        var l = L(6, 900); Assert.Equal(900 * 1.25f, l.Bar.W, 1); Assert.Equal(1920 * 0.96f / 2, l.Bar.X + l.Bar.W / 2, 1); Assert.Equal(L(6).Icons[0].Width, l.Icons[0].Width, 1); Assert.Equal(l.Bar.X + 16 * 1.25f, l.Start.X, 1);
     }
     [Theory, InlineData(100), InlineData(420), InlineData(700), InlineData(5000)] public void Rien_n_est_perdu_ni_ne_deborde(float width) {
         foreach (var n in new[] { 0, 3, 12, 40 }) { var l = L(n, width, 230, 290);

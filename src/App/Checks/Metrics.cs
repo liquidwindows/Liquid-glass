@@ -27,13 +27,13 @@ static unsafe class Metrics {
     }
     sealed record Phase(bool Visible, double Cpu, double Gpu, int GpuSamples, double Fps, double LowMs, double CapFps, double Own);
 
-    public static int Run() {
+    public static int Run(bool rest = false) {
         var wp = Process.GetProcessesByName("wallpaper64").Length > 0;
         var power = SystemInformation.PowerStatus.PowerLineStatus;
         PdhOpenQueryW(null, 0, out var q);
         uint err = PdhAddEnglishCounterW(q, @"\GPU Engine(*engtype_3D)\Utilization Percentage", 0, out var gpu);
         if (err != 0) Console.WriteLine($"compteur GPU indisponible : 0x{err:X}");
-        using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--child") {
+        using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, rest ? "--child-rest" : "--child") {
             RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
         pid = child.Id; string Ask(string cmd) { child.StandardInput.WriteLine(cmd); return child.StandardOutput.ReadLine() ?? throw new Exception("la barre s'est arretee"); }
         var phases = new List<Phase>(); long mem = 0;
@@ -55,25 +55,27 @@ static unsafe class Metrics {
         var on = phases.Where(p => p.Visible).ToList(); var off = phases.Where(p => !p.Visible).ToList();
         double fps = on.Average(p => p.Fps), dGpu = on.Zip(off, (a, b) => a.Gpu - b.Gpu).Order().ElementAt(1), cpuOff = off.Average(p => p.Cpu);
         var r = new StringBuilder("# Mesures du prototype\n\n");
-        string V(bool ok) => ok ? "OK" : "ECHEC";
+        string V(bool ok) => ok ? "OK" : "ECHEC"; if (rest) r.AppendLine("Lecteur seul, au repos dans le coin (\"visible\") ou replie (\"masquee\").\n");
         r.AppendLine($"Wallpaper Engine : {(wp ? "actif" : "INACTIF")}, alimentation : {power}, processeurs : {Environment.ProcessorCount}\n");
-        r.AppendLine($"- {V(fps >= 59)} : {fps:F1} images/s (objectif 60)");
+        r.AppendLine($"- {V(rest || fps >= 59)} : {fps:F1} images/s (objectif 60)");
         r.AppendLine($"- {V(dGpu < 20)} : {dGpu:+0.0;-0.0} points de puce graphique barre visible, mediane des cycles (objectif < 20)");
         r.AppendLine($"- {V(cpuOff < 0.5)} : {cpuOff:F2} % processeur masquee (objectif < 0,5)");
         r.AppendLine($"- Memoire : {mem / 1048576} Mo\n");
         r.AppendLine("| Etat | Processeur % | GPU 3D total % | dont barre % | Images/s | 1 % lentes (ms) | Capturees/s | releves GPU |\n|---|---|---|---|---|---|---|---|");
         foreach (var p in phases) r.AppendLine($"| {(p.Visible ? "visible" : "masquee")} | {p.Cpu:F2} | {p.Gpu:F1} | {p.Own:F1} | {p.Fps:F1} | {p.LowMs:F1} | {p.CapFps:F1} | {p.GpuSamples} |");
-        Directory.CreateDirectory("out"); File.WriteAllText("out/rapport.md", r.ToString()); Console.WriteLine(r);
-        return fps >= 59 && dGpu < 20 && cpuOff < 0.5 ? 0 : 1;
+        Directory.CreateDirectory("out"); File.WriteAllText(rest ? "out/rapport-repos.md" : "out/rapport.md", r.ToString()); Console.WriteLine(r);
+        return (rest || fps >= 59) && dGpu < 20 && cpuOff < 0.5 ? 0 : 1;
     }
-    public static int Child() {
+    public static int Child(bool rest = false) {
         var file = Path.Combine(Path.GetTempPath(), $"lw-mesure-{Environment.ProcessId}.json");
         using var st = new Stage(); using var native = new Shell.NativeTaskbar(); using var sys = new SystemState.SystemMonitor(); using var media = new SystemState.MediaWatcher(); using var widgets = new SystemState.WidgetData(); using var updates = new Updater(() => false); using var apps = new Shell.Apps(Shell.Apps.ImportPins());
-        using var ui = new Ui.BarUi(st, apps, new(), file, native, sys, media, widgets, updates, false) { TestPointer = new(-1, -1) };
+        using var ui = new Ui.BarUi(st, apps, new() { PlayerStay = rest }, file, native, sys, media, widgets, updates, false) { TestPointer = new(-1, -1) };
+        if (rest) ui.TestPointer = new(-1, -1); var song = new SystemState.Track("Morceau", "Artiste", true, true, true, null, 1);
         new Thread(() => {
             while (Console.ReadLine() is { } cmd) st.Post(() => {
                 string res = "ok"; var b = ui.Layout.Bar;
-                switch (cmd) { case "show": ui.TestPointer = new(b.X + b.W / 2, b.Y + b.H / 2); ui.Appear(); break; case "hide": ui.TestPointer = new(-1, -1); break;
+                switch (cmd) { case "show" when rest: ui.TestTrack = song; st.Stay = true; break; case "hide" when rest: ui.TestTrack = song with { Playing = false }; ui.FoldAfter = 0; break;
+                    case "show": ui.TestPointer = new(b.X + b.W / 2, b.Y + b.H / 2); ui.Appear(); break; case "hide": ui.TestPointer = new(-1, -1); break;
                     case "reset": st.ResetStats(); break; case "stats": res = st.Stats(); break; case "quit": st.Quit(); break; }
                 Console.WriteLine(res);
             });

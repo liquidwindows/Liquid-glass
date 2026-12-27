@@ -17,7 +17,8 @@ static class App {
         if (settings.Pinned is null) { settings.Pinned = Apps.ImportPins(); TrySave(settings, path); }
         using var st = new Stage(); using var native = new NativeTaskbar(); using var guard = new Guardian("--relaunched");
         using var sys = new SystemMonitor(); using var media = new MediaWatcher(); using var widgets = new WidgetData(); Updater.CleanUp(); using var updates = new Updater(() => settings.AutoUpdate); using var apps = new Apps(settings.Pinned);
-        using var ui = new BarUi(st, apps, settings, path, native, sys, media, widgets, updates, replace);
+        using var tray = new Tray(); if (replace) tray.Start();
+        using var ui = new BarUi(st, apps, settings, path, native, sys, media, widgets, updates, replace, tray);
         if (replace) { guard.Beat(); native.Hide(); st.Second += () => { if (Native.IsWindow(st.Win.Handle)) guard.Beat(); native.Enforce(); }; }
         if (seconds > 0) new Thread(() => { Thread.Sleep(seconds * 1000); st.Post(st.Quit); }) { IsBackground = true }.Start();
         ui.Appear(); st.Run(); return 0;

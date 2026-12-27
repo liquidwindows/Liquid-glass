@@ -12,7 +12,10 @@ static class Program {
             "--check-align" => GlassChecks.Align(),
             "--fail-capture" => GlassChecks.FailCapture(),
             "--measure" => Metrics.Run(),
+            "--measure-rest" => Metrics.Run(true),
             "--child" => Metrics.Child(),
+            "--child-rest" => Metrics.Child(true),
+            "--listen-bass" => ListenBass(),
             "--guardian" => Guardian.Run(int.Parse(args[1]), args[2]),
             "--guardian-launch" => Guardian.Launch(args[1], args[2]),
             "--install" => Updater.RunInstall(args),
@@ -26,6 +29,8 @@ static class Program {
             "--icon-sheet" => IconSheet.Run(),
             "--dummy-media" => UiCheck.DummyMedia(),
             "--check-ui" => UiCheck.Run(),
+            "--check-player" => UiCheck.Run(true),
+            "--check-tray" => TrayCheck.Run(),
             "--check-system" => UiCheck.System_(),
             _ => App.Run(!args.Contains("--keep-taskbar"), args.SkipWhile(a => a != "--seconds").Skip(1).Select(int.Parse).FirstOrDefault())
         };
@@ -36,6 +41,8 @@ static class Program {
         using var m = new SystemState.MediaWatcher(app) { Active = true };
         for (int i = 0; i < 8; i++) { if (app == "LiquidWindows") { if (i is 2 or 4) m.Toggle(); if (i == 6) m.Next(); } Thread.Sleep(900); Console.WriteLine(m.Now is { } t ? $"titre {t.Title.Length} lettres, artiste {t.Artist.Length}, lecture {t.Playing}, precedent {t.CanPrev}, suivant {t.CanNext}, pochette {t.Cover?.Length ?? 0}" : "rien"); } return 0;
     }
+    /// Montre la force des basses entendues pendant 8 secondes.
+    static int ListenBass() { using var b = new SystemState.BassListener { Active = true }; float hi = 0; for (int i = 0; i < 80; i++) { Thread.Sleep(100); hi = MathF.Max(hi, b.Level); if (i % 10 == 9) { Console.WriteLine($"{hi:F2}"); hi = 0; } } return 0; }
     static int Touch(string f) { File.WriteAllText(f, ""); return 0; }
     static int ListApps() {
         using var apps = new Shell.Apps(Shell.Apps.ImportPins()); apps.Refresh();

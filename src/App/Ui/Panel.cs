@@ -2,13 +2,13 @@ namespace LiquidWindows.Ui;
 
 sealed class Row {
     public string Text = ""; public string? Detail, Glyph, IconId; public bool Header, Selected;
-    public Action? Click, GlyphClick; public Func<float>? Get; public Action<float>? Set; public Func<string>? Value; public string? Emoji; public Func<string>? Input;
-    public float Height => Header ? 56 : Get is not null ? 46 : 40;
+    public Action? Click, GlyphClick; public Func<float>? Get; public Action<float>? Set; public Func<string>? Value; public string? Emoji; public IReadOnlyList<Shell.TrayIcon>? Tiles; public Func<string>? Input;
+    public float Height => Header ? 56 : Get is not null || Tiles is not null ? 46 : 40;
 }
 /// Panneau de verre qui se detache de la barre. `Build` est rappele regulierement pour rester a jour.
 sealed class Panel(string id, float anchor, float width, Func<List<Row>> build) {
     public readonly string Id = id; public readonly float Anchor = anchor, Width = width; public readonly Func<List<Row>> Build = build;
-    public List<Row> Rows = build(); public float Scroll; public const float Pad = 10, MaxHeight = 380;
+    public List<Row> Rows = build(); public float Scroll; public const float Pad = 10; public static float MaxHeight = 380;
     public float ContentHeight => Rows.Sum(r => r.Height); public float Height => Math.Min(ContentHeight, MaxHeight) + 2 * Pad;
     public void Update() { Rows = Build(); Scroll = Math.Clamp(Scroll, 0, Math.Max(0, ContentHeight - MaxHeight)); }
 }

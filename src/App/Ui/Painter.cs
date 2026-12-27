@@ -52,7 +52,7 @@ sealed class Painter : IDisposable {
         using var br = ctx.CreateBitmapBrush(b, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Clamp, InterpolationMode = InterpolationMode.HighQualityCubic }, new BrushProperties { Opacity = opacity, Transform = Matrix3x2.CreateScale(r.Width / b.Size.Width) * Matrix3x2.CreateTranslation(r.X, r.Y) });
         ctx.FillRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), RadiusX = radius, RadiusY = radius }, br);
     }
-    public float Measure(string s, float size) { using var l = write.CreateTextLayout(s, Font(TextFont, size, false, Align.Left), 4000, 100); return l.Metrics.WidthIncludingTrailingWhitespace; }
+    public float Measure(string s, float size, bool bold = false) { using var l = write.CreateTextLayout(s, Font(TextFont, size, bold, Align.Left), 4000, 100); return l.Metrics.WidthIncludingTrailingWhitespace; }
     public ID2D1Bitmap Bitmap(byte[] bgra, int px) {
         var h = GCHandle.Alloc(bgra, GCHandleType.Pinned);
         try { return ctx.CreateBitmap(new Vortice.Mathematics.SizeI(px, px), h.AddrOfPinnedObject(), (uint)px * 4, new BitmapProperties(new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96)); } finally { h.Free(); }

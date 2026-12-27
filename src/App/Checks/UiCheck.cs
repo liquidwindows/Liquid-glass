@@ -33,8 +33,9 @@ static class UiCheck {
         int r = Math.Min(255, bump + (int)(30 + 150 * a)), g = Math.Min(255, bump + (int)(30 + 70 * b)), bl = Math.Min(255, bump + (int)(100 + 100 * (1 - a)));
         return 255 << 24 | r << 16 | g << 8 | bl;
     }
+    static byte[] Dot(int n) { const int k = TrayIcon.Px; var o = new byte[k * k * 4]; for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) if ((x - 15.5) * (x - 15.5) + (y - 15.5) * (y - 15.5) < 230) { int i = (y * k + x) * 4; o[i] = (byte)(n * 30); o[i + 1] = (byte)(255 - n * 25); o[i + 2] = (byte)(n % 2 * 220); o[i + 3] = 255; } return o; }
     static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
-    public static int Run() {
+    public static int Run(bool player = false) {
         Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins() };
@@ -43,7 +44,8 @@ static class UiCheck {
         using var tex = st.Dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.ShaderResource)); st.TestSource = tex;
         void SetBack(bool light) { back = new int[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) back[y * w + x] = Backdrop(x, y, light); st.Dev.ImmediateContext.UpdateSubresource(back, tex, 0, (uint)w * 4); }
         SetBack(false);
-        using var ui = new BarUi(st, apps, settings, file, native, sys, media, widgets, updates, false); ui.TestPointer = new(-1, -1); string? shot = null; var saved = new ManualResetEventSlim();
+        using var tray = new Tray { Items = Enumerable.Range(0, 8).Select(i => new TrayIcon(0, (uint)i, Guid.Empty, 0, 0, false, "Appli de fond " + i, Dot(i), i + 1)).ToList() };
+        using var ui = new BarUi(st, apps, settings, file, native, sys, media, widgets, updates, false, tray); ui.TestPointer = new(-1, -1); ui.TestBass = 0; string? shot = null; var saved = new ManualResetEventSlim();
         st.AfterFrame = () => { if (shot is null) return; Save(Gpu.Read(st.Dev, st.Win.Buffer), back, w, h, $"out/{shot}.png"); shot = null; saved.Set(); };
         void Shot(string n) { saved.Reset(); st.Post(() => shot = n); saved.Wait(3000); }
         PointF Mid(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
@@ -56,6 +58,27 @@ static class UiCheck {
             try {
                 st.Post(ui.Appear); var start = On(st, () => ui.Layout.Start); Move(Mid(start), 900);
                 c.Check("barre affichee", On(st, () => st.Reveal == 1)); c.Check("icones chargees", On(st, () => ui.IconsReady)); Shot("ui-barre");
+                PointF Btn(int i) => On(st, () => Mid(ui.Layout.Media![i]));
+                if (player) { Thread.Sleep(900);
+                // --- 1.1.1 : lecteur dans le coin, rebond, basses, styles de barre ---
+                st.Post(() => SetBack(false)); PointF Pl() => On(st, () => new PointF(ui.Layout.Right!.Value.X + 40, ui.Layout.Bar.Y + ui.Layout.Bar.H / 2)); GlassShape At() => On(st, () => ui.Player.Shape ?? default);
+                Move(Pl()); Click(Pl(), true); c.Check("clic droit sur le lecteur : ses reglages", On(st, () => ui.OpenPanel?.Id) == "player"); Shot("ui-lecteur"); Click(RowPoint(2)); c.Check("toujours affiche", settings.PlayerStay); Click(RowPoint(5)); Click(RowPoint(5)); c.Check("rebond : retire puis remis", settings.PlayerBounce); st.Post(ui.CloseNow);
+                Move(new(5, 5), 2600); var rest = At(); c.Check($"barre descendue, lecteur en petit dans le coin ({rest.X:F0}+{rest.W:F0} sur {w})", On(st, () => !st.Shown && st.Live) && MathF.Abs(w - rest.Right - 10 * On(st, () => st.Scale)) < 2 && rest.W < 260); Shot("ui-coin");
+                var inside = new PointF(rest.X + 60, rest.Y + rest.H / 2); Move(inside, 700); c.Check("souris dessus : il s'agrandit, la barre reste cachee", At().W > 350 && On(st, () => !st.Shown)); Shot("ui-coin-souris"); Click(Btn(2)); Thread.Sleep(900); c.Check("pause depuis le coin", On(st, () => media.Now is { Playing: false }));
+                st.Post(() => ui.FoldAfter = 1); Move(new(5, 5), 2500); c.Check("en pause : il se cache, tout s'arrete", On(st, () => !st.Live)); st.Post(media.Toggle); Thread.Sleep(3500); c.Check("la musique reprend : il revient", On(st, () => st.Live && !st.Shown && ui.Player.Free));
+                (int Hits, float Low, float Push) Climb() { st.Post(() => { ui.TestPointer = Mid(ui.Layout.Status); ui.Appear(); }); int hits = 0; float low = 9999, push = 0; bool was = false; var sw = Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < 2600) { var o = On(st, () => (P: ui.Player.Shape ?? default, B: ui.Layout.Bar, D: ui.Player.Docked)); if (o.D) { float gap = o.P.X - o.B.Right; low = MathF.Min(low, gap); push = MathF.Max(push, MathF.Abs(o.B.X + o.B.W / 2 - w / 2f)); bool near = gap < 6; if (near && !was) { hits++; if (hits == 1) Shot("ui-choc"); } was = near; } Thread.Sleep(4); } return (hits, low, push); }
+                var b1 = Climb(); var end1 = On(st, () => ui.Player.Shape!.Value.X - ui.Layout.Bar.Right); c.Check($"rebond : {b1.Hits} choc(s), barre poussee de {b1.Push:F1} px, cale a {end1:F1} px", b1.Hits >= 1 && b1.Push > 1 && MathF.Abs(end1 - 15 * On(st, () => st.Scale)) < 1.5f);
+                Move(new(5, 5), 2600); settings.PlayerBounce = false; var b2 = Climb(); c.Check($"sans rebond : {b2.Hits} choc, barre immobile ({b2.Push:F1})", b2.Hits == 0 && b2.Push < 0.6f); settings.PlayerBounce = true;
+                Click(On(st, () => { var r = ui.Layout.Media![4]; return new PointF(r.X + r.Width / 2, r.Y + r.Height / 2); })); Thread.Sleep(500); c.Check($"progression : clic au milieu ({media.Now?.Now:F0} s sur {media.Now?.Duration:F0})", media.Now is { Duration: > 80 } q && (!q.CanSeek || q.Now is > 38 and < 55));
+                settings.PlayerTint = true; Thread.Sleep(300); Shot("ui-teinte"); st.Post(() => SetBack(true)); Thread.Sleep(900); Shot("ui-teinte-claire"); st.Post(() => SetBack(false)); settings.PlayerTint = false;
+                float Quake() { float m = 0; for (int i = 0; i < 30; i++) { var o = On(st, () => ui.Shake); m = MathF.Max(m, MathF.Abs(o.Y)); Thread.Sleep(12); } return m; }
+                float calm = Quake(); ui.TestBass = 1; Thread.Sleep(100); float full = Quake(); ui.TestBass = 0.4f; Thread.Sleep(400); float soft = Quake(); settings.Bass = false; Thread.Sleep(400); float offed = Quake(); settings.Bass = true; ui.TestBass = 0; c.Check($"basses : calme {calm:F1}, faible {soft:F1}, fort {full:F1}, retire {offed:F1} px", calm == 0 && offed == 0 && soft > 0.3f && full > soft * 1.5f && full < 8);
+                Move(new(5, 5), 2600); ui.TestBass = 1; Thread.Sleep(200); c.Check("basses : le lecteur seul tremble aussi", Quake() > 2 && On(st, () => !st.Shown)); ui.TestBass = 0;
+                settings.PlayerLeft = true; Thread.Sleep(900); var lft = At(); c.Check($"coin gauche ({lft.X:F0})", lft.X < 20); Shot("ui-coin-gauche"); st.Post(() => { ui.TestPointer = Mid(ui.Layout.Status); ui.Appear(); }); Thread.Sleep(2200); c.Check("coin gauche : lecteur a gauche, widget a droite", On(st, () => ui.Layout.Right!.Value.Right < ui.Layout.Bar.X && ui.Layout.Left!.Value.X > ui.Layout.Bar.Right)); settings.PlayerLeft = settings.PlayerStay = false;
+                float auto_ = On(st, () => ui.Layout.Bar.H); settings.Width = 5000; settings.Stretch = "titres"; Thread.Sleep(900); Shot("ui-etire-titres"); c.Check("etiree A : titres", On(st, () => ui.Layout.Icons.Any(r => r.Width > ui.Layout.Cell + 30) || ui.Entries.All(e => e.Windows.Count == 0)));
+                settings.Stretch = "taille"; Thread.Sleep(700); Shot("ui-etire-taille"); c.Check($"etiree B : hauteur {auto_:F0} -> {On(st, () => ui.Layout.Bar.H):F0}", On(st, () => ui.Layout.Bar.H > auto_ * 1.05f && ui.Layout.Bar.X > 0 && (ui.Layout.Right?.Right ?? 0) <= w)); Click(Mid(On(st, () => ui.Layout.Status))); Shot("ui-taille-panneau"); c.Check("etiree B : le panneau tient", On(st, () => ui.RowCenter(0, 0.5f).Y > 0)); st.Post(ui.CloseNow);
+                settings.Stretch = "classique"; Thread.Sleep(700); Shot("ui-etire-classique"); settings.Width = 0; settings.Stretch = "titres"; Thread.Sleep(300);
+                return; }
                 var cell = Cell(); c.Check("les deux fenetres d'essai font une seule icone", me >= 0 && On(st, () => ui.Entries[me].Windows.Count) == 2);
                 st.Post(() => ui.TestPointer = Mid(ui.Layout.Icons[^1])); Thread.Sleep(90); Shot("ui-survol"); Thread.Sleep(900); Shot("ui-nom");
                 Move(Mid(cell)); Click(Mid(cell)); c.Check("clic : liste de 2 fenetres", On(st, () => ui.OpenPanel?.Rows.Count) == 2); Shot("ui-fenetres");
@@ -67,15 +90,16 @@ static class UiCheck {
                 Click(Mid(Cell()), true); c.Check("clic droit : menu de 3 lignes", On(st, () => ui.OpenPanel?.Rows.Count) == 3); Shot("ui-menu");
                 Click(RowPoint(1)); Thread.Sleep(200); Cell(); c.Check("epinglee", On(st, () => ui.Entries[me].Pinned)); Thread.Sleep(1100); c.Check("favorite enregistree", Settings.Load(file).Pinned!.Count == settings.Pinned!.Count);
                 Click(Mid(Cell()), true); Click(RowPoint(1)); Click(Mid(Cell()), true); Click(RowPoint(2)); c.Check("menu Fermer : appli fermee normalement", dummies[0].WaitForExit(3000));
+                Click(Mid(On(st, () => ui.Layout.Tray!.Value))); Move(On(st, () => ui.TileCenter(7))); c.Check("fleche : 8 applis en arriere-plan", On(st, () => ui.OpenPanel is { Id: "tray" } p && p.Rows.Sum(r => r.Tiles?.Count ?? 0) == 8 && p.Rows[0].Text == "Appli de fond 7")); Shot("ui-fleche"); st.Post(ui.CloseNow);
                 var status = On(st, () => ui.Layout.Status); st.Post(() => ui.TestPointer = Mid(status)); Thread.Sleep(300);
                 nint lp = (int)Mid(status).Y << 16 | (int)Mid(status).X; Native.PostMessageW(st.Win.Handle, 0x201, 0, lp); Native.PostMessageW(st.Win.Handle, 0x202, 0, lp); Thread.Sleep(90); Shot("ui-goutte"); Thread.Sleep(700);
                 c.Check("centre de controle ouvert", On(st, () => ui.OpenPanel?.Id) == "control"); Shot("ui-controle");
                 Move(new(5, 5), 1500); c.Check("panneau ouvert : la barre reste", On(st, () => st.Wanted)); Move(Mid(status)); Click(Mid(status)); c.Check("second clic : referme", On(st, () => ui.OpenPanel is null));
-                Click(Mid(On(st, () => ui.Layout.Start)), true); Click(RowPoint(1)); c.Check("reglages ouverts", On(st, () => ui.OpenPanel?.Id) == "settings"); Shot("ui-reglages");
+                Click(Mid(On(st, () => ui.Layout.Start)), true); Click(RowPoint(2)); c.Check("personnalisation ouverte", On(st, () => ui.OpenPanel?.Id) == "custom"); Shot("ui-reglages");
                 Click(RowPoint(4, 0.9f)); Thread.Sleep(1100); c.Check($"reglage applique et enregistre ({settings.Strength:F2})", settings.Strength > 1.2f && Settings.Load(file).Strength == settings.Strength);
                 st.Post(() => SetBack(true)); Thread.Sleep(500); Shot("ui-clair"); c.Check("fond clair : textes sombres", On(st, () => st.DarkText));
                 c.Check("lecteur : titre et pochette", On(st, () => media.Now is { Playing: true, Cover: not null } t && t.Title.StartsWith("Premier") && ui.Layout.Right is not null));
-                PointF Btn(int i) => On(st, () => Mid(ui.Layout.Media![i])); Move(Btn(2)); Click(Btn(2)); Thread.Sleep(900); c.Check("lecteur : pause", On(st, () => media.Now is { Playing: false }));
+                Move(Btn(2)); Click(Btn(2)); Thread.Sleep(900); c.Check("lecteur : pause", On(st, () => media.Now is { Playing: false }));
                 Click(Btn(2)); Thread.Sleep(900); c.Check("lecteur : reprise", On(st, () => media.Now is { Playing: true })); Click(Btn(3)); Thread.Sleep(1200); c.Check("lecteur : suivant", On(st, () => media.Now?.Title.StartsWith("Deux") == true));
                 Click(Btn(1)); Thread.Sleep(1200); c.Check("lecteur : precedent", On(st, () => media.Now?.Title.StartsWith("Premier") == true));
                 PointF W() => On(st, () => Mid(new RectangleF(ui.Layout.Left!.Value.X, ui.Layout.Bar.Y, ui.Layout.Left.Value.W, ui.Layout.Bar.H)));
@@ -101,7 +125,7 @@ static class UiCheck {
             } catch (Exception e) { error = e; Console.WriteLine(e.Message); } finally { st.Post(st.Quit); Thread.Sleep(4000); Console.WriteLine("fermeture bloquee pendant : " + Stage.Mark); Environment.Exit(3); }
         }) { IsBackground = true }.Start();
         try { st.Run(); } finally { song.Kill(); foreach (var d in dummies) if (!d.HasExited) d.Kill(); }
-        c.Check($"aucune erreur {error}", error is null);  st.Post(() => { }); try { return c.Done("INTERFACE"); } finally { AppDomain.CurrentDomain.ProcessExit += (_, _) => dir.Delete(true); }
+        c.Check($"aucune erreur {error}", error is null);  st.Post(() => { }); try { return c.Done(player ? "LECTEUR" : "INTERFACE"); } finally { AppDomain.CurrentDomain.ProcessExit += (_, _) => dir.Delete(true); }
     }
     static void Save(int[] px, int[] back, int w, int h, string path) {
         using var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb); var o = new int[w * h];

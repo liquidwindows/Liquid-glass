@@ -45,9 +45,12 @@ sealed unsafe class ScreenCapture : IDisposable {
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(rtDev, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             session = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false; session.IsBorderRequired = false;
-            session.StartCapture(); return true;
+            if (slow) Pace(); session.StartCapture(); return true;
         } catch (Exception e) { Fail(e.Message); return false; }
     }
+    /// Moins d'images par seconde quand seul le lecteur est affiche. Sans effet sur les Windows qui ne le permettent pas.
+    public bool Slow { set { if (slow == value) return; slow = value; Pace(); } } bool slow;
+    void Pace() { try { if (session is not null) session.MinUpdateInterval = TimeSpan.FromMilliseconds(slow ? 60 : 1); } catch (Exception) { } }
     public bool Running => session is not null;
     public void Fail(string why) { Stop(); Lost?.Invoke(why); }
     /// Vrai des qu'une image recue depuis Start est disponible (la derniere reste valable si l'ecran est immobile).

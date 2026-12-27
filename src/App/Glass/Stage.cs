@@ -29,10 +29,13 @@ sealed unsafe class Stage : IDisposable {
     public bool UseCapture = true; public event Action? Second; double nextSecond;
     readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false);
     readonly List<double> gaps = new(); readonly Scene scene = new();
-    bool shown, quit, dark; double reveal, retryAt, showAt, last, tick; long presented, capStart;
+    bool shown, live, token, quit, dark; double reveal, retryAt, showAt, last, tick, drawnAt; long drawn; long presented, capStart;
     Rectangle strip;
     public bool Wanted { get; private set; } public bool Fallback { get; private set; } public double Reveal => reveal;
-    public bool DarkText => dark; public bool Shown => shown;
+    public bool DarkText => dark; /// `Shown` : la barre est la, ou en mouvement. `Live` : quelque chose est affiche.
+    public bool Shown => shown; public bool Live => live;
+    /// Garde la fenetre affichee quand la barre est descendue. `Busy` : quelque chose y bouge.
+    public bool Stay; public Func<bool>? Busy; const uint RestMs = 60;
     public static volatile string Mark = "";
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -42,16 +45,19 @@ sealed unsafe class Stage : IDisposable {
     }
     void CreateWindow() {
         Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForMonitor(Native.MonitorFromPoint(default, 1), 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
-        int w = (int)(Screen.Width * 0.96f), h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
+        int w = Screen.Width, h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
         Win = new(Dev, new((Screen.Width - w) / 2, Screen.Height - h, w, h)) { Message = (m, a, b) => Message?.Invoke(m, a, b) };
         Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f, Unit = Scale };
         strip = Win.Bounds;
     }
     /// Apres un changement de resolution, d'echelle ou une sortie de veille.
     public void Rebuild() {
-        bool was = shown; Cap.Stop(); shown = false; last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
+        bool was = shown; Cap.Stop(); shown = live = token = false; reveal = last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
         if (was && !Wanted) Hidden?.Invoke(); else if (was) wake.Set();
     }
+    /// Tout masquer tout de suite (session verrouillee, ecran eteint).
+    public void Cut() { Wanted = Stay = false; if (!live) return; bool was = shown; shown = false; reveal = 0; Sleep(); if (was) Hidden?.Invoke(); }
+    void Sleep() { Win.Hide(); Cap.Stop(); live = token = false; last = tick = 0; }
     /// Barre pleine largeur `w`, dans les coordonnees de la fenetre.
     public GlassShape BarShape(float w) {
         float h = BarHeight * Scale; return new((Win.Bounds.Width - w) / 2, Win.Bounds.Height - h - Gap * Scale, w, h, h / 2);
@@ -81,35 +87,42 @@ sealed unsafe class Stage : IDisposable {
             Mark = "taches"; while (jobs.TryDequeue(out var j)) j();
             if (quit) break;
             if (Now >= nextSecond) { nextSecond = Now + 1; Mark = "seconde"; Second?.Invoke(); }
-            if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
-            Mark = "avant"; if (shown) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
+            if (!Wanted && !live && !Stay) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
+            Mark = "avant"; if (live) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
+            if (live && !Wanted && reveal <= 0 && Busy?.Invoke() != true) Native.MsgWaitForMultipleObjects(1, &h, false, RestMs, 0x4FF);
         }
         Win.Hide(); Cap.Stop();
     }
     void Frame() {
-        if (shown && Win.Visible && !Win.WaitFrame()) return;
+        if (live && Win.Visible && !token && !Win.WaitFrame()) return; token = live && Win.Visible;
         double now = Now;
-        if (!shown) { shown = true; reveal = 0; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
+        bool rest = live && !Wanted && reveal <= 0 && Busy?.Invoke() != true; Cap.Slow = rest;
+        if (!live) { live = true; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
+        if (Wanted && !shown) { shown = true; reveal = 0; }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
         ID3D11Texture2D? tex = TestSource; bool have = TestSource is not null || Cap.TryGetLatest(out tex);
         if (have) Fallback = false;
         // Pas d'animation avant une image fraiche ; au-dela de 0,5 s, on passe au fond uni.
         if (!have && !Fallback) {
-            if (now - showAt < 0.5) { if (Wanted) { Thread.Sleep(2); return; } }
+            if (now - showAt < 0.5) { if (Wanted || Stay) { Thread.Sleep(2); return; } }
             else Fallback = true;
         }
+        // Au repos, on ne redessine que si l'ecran a change derriere, et une fois par seconde.
+        if (rest && Cap.Frames == drawn && now - drawnAt < 1) { Win.SetClickThrough(!PointerOnGlass()); return; }
         double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
         reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
-        if (!Wanted && reveal <= 0) { Win.Hide(); Cap.Stop(); shown = false; last = tick = 0; Hidden?.Invoke(); return; }
+        if (!Wanted && reveal <= 0) { bool was = shown; shown = false; if (!Stay) Sleep(); if (was) Hidden?.Invoke(); if (!live) return; }
         scene.Shapes.Clear(); scene.Merge = 0;
         Build(scene, (float)(1 - Math.Pow(1 - reveal, 3)), dt);
         var used = Used(); Win.SetClip(used); Cap.Region = Rectangle.Inflate(used, (int)Margin, (int)Margin);
+        // Le bas de l'ecran reste a jour pour que la barre remonte sur une image fraiche, meme si rien ne bouge.
+        if (!shown) { int low = (int)(150 * Scale); Cap.Region = Rectangle.Union(Cap.Region, new(0, Win.Bounds.Height - low, Win.Bounds.Width, low)); }
         Win.SetClickThrough(!PointerOnGlass());
         Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
-        float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
+        float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 && !Stay ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
         Mark = "dessin"; Paint?.Invoke(dark);
-        Mark = "present"; AfterFrame?.Invoke(); Win.Present();
+        Mark = "present"; AfterFrame?.Invoke(); Win.Present(); token = false; drawn = Cap.Frames; drawnAt = now;
         if (!Win.Visible) Win.Show();
         double t = Now; if (last != 0 && measuring) gaps.Add(t - last); last = t; presented++;
     }

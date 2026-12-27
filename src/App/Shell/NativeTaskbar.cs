@@ -2,7 +2,7 @@ namespace LiquidWindows.Shell;
 
 /// Masque la barre de Windows par un simple appel d'affichage : aucun fichier ni reglage n'est touche.
 sealed class NativeTaskbar : IDisposable {
-    static nint Tray => Native.FindWindowW("Shell_TrayWnd", null);
+    static nint Tray => Shell.Tray.Native_();
     public static bool IsVisible => Tray is var h && h != 0 && Native.IsWindowVisible(h);
     public static readonly uint TaskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     readonly Native.WinEventProc onShow; nint hook; DateTime peekUntil; bool hidden;
