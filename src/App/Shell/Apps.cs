@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using LiquidWindows.Core;
+
+namespace LiquidWindows.Shell;
+
+/// Applis ouvertes et favorites, et ce qu'on peut leur faire.
+sealed unsafe class Apps : IDisposable {
+    sealed record Info(string Name, string Launch);
+    readonly Dictionary<string, Info> infos = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<nint> order = new(); readonly Native.WinEventProc onEvent; nint hook1, hook2; bool dirty = true;
+    public List<PinnedApp> Pinned { get; }
+    public IReadOnlyList<AppEntry> Entries { get; private set; } = [];
+    public event Action? Changed;
+
+    public Apps(List<PinnedApp> pinned) {
+        Pinned = pinned;
+        onEvent = (_, _, _, obj, child, _, _) => { if (obj == 0 && child == 0) dirty = true; };
+    }
+    /// Suivi actif seulement quand la barre est visible : masquee, l'appli ne se reveille pas.
+    public void Watch(bool on) {
+        if (on == (hook1 != 0)) return;
+        if (on) {
+            hook1 = Native.SetWinEventHook(0x3, 0x17, 0, onEvent, 0, 0, 2);          // premier plan, reduction
+            hook2 = Native.SetWinEventHook(0x8000, 0x8018, 0, onEvent, 0, 0, 2);     // creation, affichage, masquage
+            dirty = true;
+        } else { Native.UnhookWinEvent(hook1); Native.UnhookWinEvent(hook2); hook1 = hook2 = 0; }
+    }
+    public void Invalidate() => dirty = true;
+    /// Relit les fenetres si quelque chose a change.
+    public void Refresh() {
+        if (!dirty) return; dirty = false;
+        nint fg = Native.GetForegroundWindow(); var found = new List<(nint H, long Born, string Id, string Title)>();
+        Native.EnumWindows((h, _) => { if (Eligible(h)) { var (id, born) = Identify(h); if (id is not null) found.Add((h, born, id, Text(h))); } return true; }, 0);
+        order.RemoveAll(h => !found.Exists(f => f.H == h));
+        order.AddRange(found.Where(f => !order.Contains(f.H)).OrderBy(f => f.Born).ThenBy(f => f.H).Select(f => f.H));
+        var windows = order.Select(h => found.Find(f => f.H == h)).Select(f => new AppWindow(f.H, f.Id, f.Title, f.H == fg)).ToList();
+        Entries = AppList.Build(Pinned, windows).Select(e => e.Pinned ? e : e with { Name = InfoOf(e.AppId).Name }).ToList();
+        Changed?.Invoke();
+    }
+    static string Text(nint h) { var b = stackalloc char[256]; return new(b, 0, Native.GetWindowTextW(h, b, 256)); }
+    static string Class(nint h) { var b = stackalloc char[128]; return new(b, 0, Native.GetClassNameW(h, b, 128)); }
+    /// Memes fenetres qu'Alt+Tab.
+    static bool Eligible(nint h) {
+        if (!Native.IsWindowVisible(h)) return false;
+        long ex = Native.GetWindowLongPtrW(h, -20); bool app = (ex & 0x40000) != 0;
+        if (!app && ((ex & 0x80) != 0 || (ex & 0x8000000) != 0 || Native.GetWindow(h, 4) != 0)) return false;
+        if (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return false;
+        if (Class(h) is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        Native.GetWindowThreadProcessId(h, out var pid); return pid != Environment.ProcessId && Text(h).Length > 0;
+    }
+    (string? Id, long Born) Identify(nint h) {
+        Native.GetWindowThreadProcessId(h, out var pid); nint p = Native.OpenProcess(0x1000, false, pid);
+        string? id = ShellItems.WindowAppId(h), path = null; long born = 0;
+        if (p != 0) try {
+            Native.GetProcessTimes(p, out born, out _, out _, out _);
+            var b = stackalloc char[1024]; uint n = 1024;
+            if (id is null && Native.GetApplicationUserModelId(p, ref n, b) == 0) id = new(b);
+            n = 1024; if (Native.QueryFullProcessImageNameW(p, 0, b, ref n)) path = new(b, 0, (int)n);
+        } finally { Native.CloseHandle(p); }
+        // Une fenetre dont l'identite est inconnue de Windows est rattachee a son programme.
+        if (id is not null && !infos.ContainsKey(id)) {
+            string shell = @"shell:AppsFolder\" + id;
+            if (ShellItems.DisplayName(shell) is { } name) infos[id] = new(name, shell); else if (path is not null) id = path;
+        }
+        id ??= path; if (id is null) return (null, 0);
+        if (Pinned.Find(x => x.Launch.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } pin) id = pin.AppId;
+        return (id, born);
+    }
+    Info InfoOf(string id) {
+        if (infos.TryGetValue(id, out var i)) return i;
+        string name = Path.GetFileNameWithoutExtension(id);
+        try { if (File.Exists(id) && FileVersionInfo.GetVersionInfo(id).FileDescription is { Length: > 0 } d) name = d.Trim(); } catch (IOException) { }
+        return infos[id] = new(name, id);
+    }
+    public string LaunchOf(AppEntry e) => e.Launch ?? InfoOf(e.AppId).Launch;
+    public byte[]? Icon(AppEntry e, int px) => ShellItems.Icon(LaunchOf(e), px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? ShellItems.Icon(p, px) : null);
+    static string? PathOf(nint h) {
+        Native.GetWindowThreadProcessId(h, out var pid); nint p = Native.OpenProcess(0x1000, false, pid); if (p == 0) return null;
+        var b = stackalloc char[1024]; uint n = 1024; bool ok = Native.QueryFullProcessImageNameW(p, 0, b, ref n); Native.CloseHandle(p); return ok ? new(b, 0, (int)n) : null;
+    }
+
+    public ClickResult Click(AppEntry e) {
+        var (r, h) = AppList.Decide(e, Native.IsWindow);
+        switch (r) {
+            case ClickResult.Launched: Launch(e); break;
+            case ClickResult.Activated: Activate(h); break;
+            case ClickResult.Minimized: Native.ShowWindowAsync(h, 6); break;
+        }
+        dirty = true; return r;
+    }
+    public void Launch(AppEntry e) {
+        string what = LaunchOf(e);
+        var t = new Thread(() => {
+            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); }
+            catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); }
+        }); t.SetApartmentState(ApartmentState.STA); t.Start();
+    }
+    public static void Activate(nint h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }
+    /// Fermeture normale : l'appli peut proposer d'enregistrer.
+    public static void Close(AppEntry e) { foreach (var w in e.Windows) Native.PostMessageW(w.Handle, 0x112, 0xF060, 0); }
+    public void TogglePin(AppEntry e) {
+        if (Pinned.RemoveAll(p => p.AppId.Equals(e.AppId, StringComparison.OrdinalIgnoreCase)) == 0) Pinned.Add(new(e.AppId, e.Name, LaunchOf(e)));
+        dirty = true;
+    }
+    /// Favorites classiques de la barre actuelle, en lecture seule.
+    public static List<PinnedApp> ImportPins() {
+        var dir = new DirectoryInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+        var pins = new List<PinnedApp>();
+        if (dir.Exists) foreach (var f in dir.GetFiles("*.lnk").OrderBy(f => f.CreationTimeUtc)) {
+            var (id, target) = ShellItems.Shortcut(f.FullName); string name = Path.GetFileNameWithoutExtension(f.Name);
+            if (id is not null && ShellItems.DisplayName(@"shell:AppsFolder\" + id) is not null) pins.Add(new(id, name, @"shell:AppsFolder\" + id));
+            else if (File.Exists(target)) pins.Add(new(target, name, target));
+        }
+        return pins.DistinctBy(p => p.AppId.ToLowerInvariant()).ToList();
+    }
+    public void Dispose() => Watch(false);
+}

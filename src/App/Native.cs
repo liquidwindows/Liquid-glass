@@ -38,4 +38,23 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern nint SetWinEventHook(uint min, uint max, nint mod, WinEventProc p, uint pid, uint tid, uint flags);
     [DllImport("user32")] public static extern bool UnhookWinEvent(nint h);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    public delegate bool EnumProc(nint h, nint l);
+    [DllImport("user32")] public static extern bool EnumWindows(EnumProc p, nint l);
+    [DllImport("user32")] public static extern bool IsWindow(nint h);
+    [DllImport("user32")] public static extern bool IsIconic(nint h);
+    [DllImport("user32")] public static extern nint GetWindow(nint h, uint c);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(nint h, char* s, int n);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(nint h, char* s, int n);
+    [DllImport("user32")] public static extern nint GetForegroundWindow();
+    [DllImport("user32")] public static extern bool SetForegroundWindow(nint h);
+    [DllImport("user32")] public static extern bool ShowWindowAsync(nint h, int c);
+    [DllImport("user32")] public static extern bool GetWindowRect(nint h, out RECT r);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int n);
+    [DllImport("kernel32")] public static extern nint OpenProcess(uint a, bool i, uint pid);
+    [DllImport("kernel32")] public static extern bool CloseHandle(nint h);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageNameW(nint h, uint f, char* s, ref uint n);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern int GetApplicationUserModelId(nint h, ref uint n, char* s);
+    [DllImport("kernel32")] public static extern bool GetProcessTimes(nint h, out long c, out long e, out long k, out long u);
+    [DllImport("gdi32")] public static extern bool DeleteObject(nint h);
 }
