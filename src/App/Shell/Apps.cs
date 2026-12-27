@@ -108,7 +108,7 @@ sealed unsafe class Apps : IDisposable {
         var pins = new List<PinnedApp>();
         if (dir.Exists) foreach (var f in dir.GetFiles("*.lnk").OrderBy(f => f.CreationTimeUtc)) {
             var (id, target) = ShellItems.Shortcut(f.FullName); string name = Path.GetFileNameWithoutExtension(f.Name);
-            if (id is not null && ShellItems.DisplayName(@"shell:AppsFolder\" + id) is not null) pins.Add(new(id, name, @"shell:AppsFolder\" + id));
+            if (id is not null && ShellItems.DisplayName(@"shell:AppsFolder\" + id) is not null) pins.Add(new(id, ShellItems.DisplayName(@"shell:AppsFolder\" + id)!, @"shell:AppsFolder\" + id));
             else if (File.Exists(target)) pins.Add(new(target, name, target));
         }
         return pins.DistinctBy(p => p.AppId.ToLowerInvariant()).ToList();

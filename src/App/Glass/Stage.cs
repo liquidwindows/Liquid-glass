@@ -24,6 +24,8 @@ sealed unsafe class Stage : IDisposable {
     /// Dessine icones et textes sur le verre ; le booleen demande des textes sombres.
     public Action<bool>? Paint;
     public Func<uint, nint, nint, nint?>? Message; public event Action? Hidden; public event Action? WindowChanged;
+    /// Image de remplacement pour les essais, a la place de l'ecran.
+    public ID3D11Texture2D? TestSource; public Action? BeforeFrame, AfterFrame;
     public bool UseCapture = true; public event Action? Second; double nextSecond;
     readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false);
     readonly List<double> gaps = new(); readonly Scene scene = new();
@@ -31,6 +33,7 @@ sealed unsafe class Stage : IDisposable {
     Rectangle strip;
     public bool Wanted { get; private set; } public bool Fallback { get; private set; } public double Reveal => reveal;
     public bool DarkText => dark; public bool Shown => shown;
+    public static volatile string Mark = "";
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     public Stage() {
@@ -54,12 +57,12 @@ sealed unsafe class Stage : IDisposable {
         float h = BarHeight * Scale; return new((Win.Bounds.Width - w) / 2, Win.Bounds.Height - h - Gap * Scale, w, h, h / 2);
     }
     /// La goutte monte puis s'etale.
-    public GlassShape Rising(GlassShape bar, float e) {
+    public GlassShape Rising(GlassShape bar, float e, float scale) {
         static float Smooth(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
-        float w = bar.H + (bar.W - bar.H) * Smooth(0.25f, 1, e), y = bar.Y + (1 - Smooth(0, 0.6f, e)) * (bar.H + Gap * Scale + 4);
+        float w = bar.H + (bar.W - bar.H) * Smooth(0.25f, 1, e), y = bar.Y + (1 - Smooth(0, 0.6f, e)) * (bar.H + Gap * scale + 4);
         return bar with { X = bar.X + (bar.W - w) / 2, W = w, Y = y };
     }
-    void DemoScene(Scene s, float e, double dt) => s.Shapes.Add(Rising(BarShape(900), e));
+    void DemoScene(Scene s, float e, double dt) => s.Shapes.Add(Rising(BarShape(900), e, Scale));
 
     public void Post(Action a) { jobs.Enqueue(a); wake.Set(); }
     public void Show() => Wanted = true;
@@ -74,11 +77,11 @@ sealed unsafe class Stage : IDisposable {
         nint h = wake.SafeWaitHandle.DangerousGetHandle();
         while (!quit) {
             while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) Native.DispatchMessageW(ref m);
-            while (jobs.TryDequeue(out var j)) j();
+            Mark = "taches"; while (jobs.TryDequeue(out var j)) j();
             if (quit) break;
             if (Now >= nextSecond) { nextSecond = Now + 1; Second?.Invoke(); }
             if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
-            Frame();
+            Mark = "avant"; if (shown) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
         }
         Win.Hide(); Cap.Stop();
     }
@@ -86,7 +89,7 @@ sealed unsafe class Stage : IDisposable {
         double now = Now;
         if (!shown) { shown = true; reveal = 0; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
-        bool have = Cap.TryGetLatest(out var tex);
+        ID3D11Texture2D? tex = TestSource; bool have = TestSource is not null || Cap.TryGetLatest(out tex);
         if (have) Fallback = false;
         // Pas d'animation avant une image fraiche ; au-dela de 0,5 s, on passe au fond uni.
         if (!have && !Fallback) {
@@ -100,10 +103,10 @@ sealed unsafe class Stage : IDisposable {
         Build(scene, (float)(1 - Math.Pow(1 - reveal, 3)), dt);
         var used = Used(); Win.SetClip(used); Cap.Region = Rectangle.Inflate(used, (int)Margin, (int)Margin);
         Win.SetClickThrough(!PointerOnGlass());
-        Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge, scene.Lens);
+        Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge, scene.Lens);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
-        Paint?.Invoke(dark);
-        Win.Present();
+        Mark = "dessin"; Paint?.Invoke(dark);
+        Mark = "present"; AfterFrame?.Invoke(); Win.Present();
         if (!Win.Visible) Win.Show();
         double t = Now; if (last != 0) gaps.Add(t - last); last = t; presented++;
     }
@@ -112,7 +115,8 @@ sealed unsafe class Stage : IDisposable {
         var r = Rectangle.FromLTRB((int)scene.Shapes.Min(s => s.X) - 8, (int)scene.Shapes.Min(s => s.Y) - 8, (int)scene.Shapes.Max(s => s.Right) + 8, (int)scene.Shapes.Max(s => s.Bottom) + 8);
         return Rectangle.Intersect(r, new(Point.Empty, Win.Bounds.Size));
     }
-    public PointF Pointer() { Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
+    public PointF? TestPointer;
+    public PointF Pointer() { if (TestPointer is { } t) return t; Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
     public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (s.Contains(p.X, p.Y)) return true; return false; }
     public void Dispose() { Cap.Dispose(); Glass.Dispose(); Win.Dispose(); Dev.Dispose(); }
 }

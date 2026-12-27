@@ -16,7 +16,10 @@ static class Program {
             "--guardian-subject" => GuardianCheck.Subject(),
             "--check-guardian" => GuardianCheck.Run(),
             "--list-apps" => ListApps(),
-            _ => 2
+            "--dummy" => UiCheck.Dummy(args[1]),
+            "--check-ui" => UiCheck.Run(),
+            "--check-system" => UiCheck.System_(),
+            _ => App.Run(args.Contains("--replace"), args.SkipWhile(a => a != "--seconds").Skip(1).Select(int.Parse).FirstOrDefault())
         };
     }
 

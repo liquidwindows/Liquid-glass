@@ -57,4 +57,12 @@ static unsafe partial class Native {
     [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern int GetApplicationUserModelId(nint h, ref uint n, char* s);
     [DllImport("kernel32")] public static extern bool GetProcessTimes(nint h, out long c, out long e, out long k, out long u);
     [DllImport("gdi32")] public static extern bool DeleteObject(nint h);
+    [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
+    [DllImport("user32")] public static extern nint SetCapture(nint h);
+    [DllImport("user32")] public static extern bool ReleaseCapture();
+    [DllImport("user32")] public static extern nint LoadCursorW(nint i, nint n);
+    [DllImport("user32")] public static extern nint SetCursor(nint c);
+    [DllImport("user32")] public static extern void keybd_event(byte vk, byte scan, uint f, nint x);
+    [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, out int v, uint f);
+    [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int s);
 }

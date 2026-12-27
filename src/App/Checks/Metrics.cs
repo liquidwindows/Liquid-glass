@@ -67,16 +67,18 @@ static unsafe class Metrics {
         return fps >= 59 && dGpu < 20 && cpuOff < 0.5 ? 0 : 1;
     }
     public static int Child() {
-        using var bar = new Stage();
+        var file = Path.Combine(Path.GetTempPath(), $"lw-mesure-{Environment.ProcessId}.json");
+        using var st = new Stage(); using var native = new Shell.NativeTaskbar(); using var sys = new SystemState.SystemMonitor(); using var apps = new Shell.Apps(Shell.Apps.ImportPins());
+        using var ui = new Ui.BarUi(st, apps, new(), file, native, sys, false) { TestPointer = new(-1, -1) };
         new Thread(() => {
-            while (Console.ReadLine() is { } cmd) bar.Post(() => {
-                string res = "ok";
-                switch (cmd) { case "show": bar.Show(); break; case "hide": bar.Hide(); break; case "reset": bar.ResetStats(); break;
-                    case "stats": res = bar.Stats(); break; case "quit": bar.Quit(); break; }
+            while (Console.ReadLine() is { } cmd) st.Post(() => {
+                string res = "ok"; var b = ui.Layout.Bar;
+                switch (cmd) { case "show": ui.TestPointer = new(b.X + b.W / 2, b.Y + b.H / 2); ui.Appear(); break; case "hide": ui.TestPointer = new(-1, -1); break;
+                    case "reset": st.ResetStats(); break; case "stats": res = st.Stats(); break; case "quit": st.Quit(); break; }
                 Console.WriteLine(res);
             });
-            bar.Post(bar.Quit); // mesureur disparu : on ne laisse pas de fenetre
+            st.Post(st.Quit); // mesureur disparu : on ne laisse pas de fenetre
         }) { IsBackground = true }.Start();
-        bar.Run(); return 0;
+        st.Run(); return 0;
     }
 }
