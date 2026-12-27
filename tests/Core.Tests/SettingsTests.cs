@@ -16,4 +16,8 @@ public class SettingsTests : IDisposable {
         Directory.CreateDirectory(Path.GetDirectoryName(P)!); File.WriteAllText(P, """{"Size":50,"Strength":-3,"Blur":99}""");
         var r = Settings.Load(P); Assert.Equal((1.3f, 0f, 3f), (r.Size, r.Strength, r.Blur));
     }
+    [Fact] public void Fichier_verrouille_n_est_pas_ecrase() {
+        new Settings { Size = 1.2f }.Save(P); Settings r; using (File.Open(P, FileMode.Open, FileAccess.Read, FileShare.None)) r = Settings.Load(P);
+        r.Save(P); Assert.True(r.Locked); Assert.Equal(1.2f, Settings.Load(P).Size);
+    }
 }

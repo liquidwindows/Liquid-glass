@@ -3,7 +3,14 @@ using LiquidWindows.Core;
 namespace LiquidWindows.Shell;
 
 static class Desktop {
+    static volatile bool full; static long readAt; static int reading;
+    /// Derniere valeur connue, relue sur un autre thread cinq fois par seconde au plus : l'Explorateur peut etre lent.
     public static bool IsFullscreen(Rectangle screen) {
+        if (Environment.TickCount64 - Volatile.Read(ref readAt) > 200 && Interlocked.Exchange(ref reading, 1) == 0)
+            Task.Run(() => { try { full = ReadFullscreen(screen); } finally { Volatile.Write(ref readAt, Environment.TickCount64); reading = 0; } });
+        return full;
+    }
+    static bool ReadFullscreen(Rectangle screen) {
         if (Native.SHQueryUserNotificationState(out int s) == 0 && s == 3) return true; // jeu en plein ecran exclusif
         nint h = Native.GetForegroundWindow(); if (h == 0 || h == Native.FindWindowW("Progman", null)) return false;
         if (!Native.GetWindowRect(h, out var r)) return false;
@@ -17,7 +24,7 @@ static class Desktop {
 
 /// Bande invisible de 2 px en bas de l'ecran : Windows nous previent quand la souris la touche.
 sealed class EdgeTrigger : IDisposable {
-    static readonly Native.WndProc proc = (h, m, w, l) => { if (m == 0x200) current?.Touched?.Invoke(); return m == 0x21 ? 3 : Native.DefWindowProcW(h, m, w, l); };
+    static readonly Native.WndProc proc = (h, m, w, l) => { if (m == 0x200) current?.Touched?.Invoke(); return m == 0x21 ? 3 : m == 0x10 ? 0 : Native.DefWindowProcW(h, m, w, l); };
     static EdgeTrigger? current; static bool registered; nint handle; bool on;
     public event Action? Touched;
     public EdgeTrigger(Rectangle screen) {

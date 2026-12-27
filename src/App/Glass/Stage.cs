@@ -41,7 +41,7 @@ sealed unsafe class Stage : IDisposable {
         Cap.Lost += why => { Console.Error.WriteLine($"capture perdue : {why}"); Fallback = true; retryAt = Now + 1; };
     }
     void CreateWindow() {
-        Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForSystem() / 96f;
+        Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForMonitor(Native.MonitorFromPoint(default, 1), 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
         int w = (int)(Screen.Width * 0.96f), h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
         Win = new(Dev, new((Screen.Width - w) / 2, Screen.Height - h, w, h)) { Message = (m, a, b) => Message?.Invoke(m, a, b) };
         Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f };
@@ -50,7 +50,7 @@ sealed unsafe class Stage : IDisposable {
     /// Apres un changement de resolution, d'echelle ou une sortie de veille.
     public void Rebuild() {
         bool was = shown; Cap.Stop(); shown = false; last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
-        if (was && Wanted) wake.Set();
+        if (was && !Wanted) Hidden?.Invoke(); else if (was) wake.Set();
     }
     /// Barre pleine largeur `w`, dans les coordonnees de la fenetre.
     public GlassShape BarShape(float w) {
@@ -68,7 +68,8 @@ sealed unsafe class Stage : IDisposable {
     public void Show() => Wanted = true;
     public void Hide() => Wanted = false;
     public void Quit() => quit = true;
-    public void ResetStats() { gaps.Clear(); presented = 0; capStart = Cap.Frames; last = 0; }
+    bool measuring;
+    public void ResetStats() { measuring = true; gaps.Clear(); presented = 0; capStart = Cap.Frames; last = 0; }
     public string Stats() {
         var g = gaps.OrderBy(x => x).ToArray(); double low = g.Length == 0 ? 0 : g.Skip(g.Length * 99 / 100).Average();
         return FormattableString.Invariant($"{presented} {g.Sum():F4} {low:F5} {Cap.Frames - capStart}");
@@ -79,13 +80,14 @@ sealed unsafe class Stage : IDisposable {
             while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) Native.DispatchMessageW(ref m);
             Mark = "taches"; while (jobs.TryDequeue(out var j)) j();
             if (quit) break;
-            if (Now >= nextSecond) { nextSecond = Now + 1; Second?.Invoke(); }
+            if (Now >= nextSecond) { nextSecond = Now + 1; Mark = "seconde"; Second?.Invoke(); }
             if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
             Mark = "avant"; if (shown) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
         }
         Win.Hide(); Cap.Stop();
     }
     void Frame() {
+        if (shown && Win.Visible && !Win.WaitFrame()) return;
         double now = Now;
         if (!shown) { shown = true; reveal = 0; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
@@ -108,7 +110,7 @@ sealed unsafe class Stage : IDisposable {
         Mark = "dessin"; Paint?.Invoke(dark);
         Mark = "present"; AfterFrame?.Invoke(); Win.Present();
         if (!Win.Visible) Win.Show();
-        double t = Now; if (last != 0) gaps.Add(t - last); last = t; presented++;
+        double t = Now; if (last != 0 && measuring) gaps.Add(t - last); last = t; presented++;
     }
     Rectangle Used() {
         if (scene.Shapes.Count == 0) return default;

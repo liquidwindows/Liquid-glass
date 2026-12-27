@@ -21,7 +21,7 @@ static class UiCheck {
         int r = Math.Min(255, bump + (int)(30 + 150 * a)), g = Math.Min(255, bump + (int)(30 + 70 * b)), bl = Math.Min(255, bump + (int)(100 + 100 * (1 - a)));
         return 255 << 24 | r << 16 | g << 8 | bl;
     }
-    static T On<T>(Stage st, Func<T> f) { T r = default!; using var done = new ManualResetEventSlim(); st.Post(() => { r = f(); done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); return r; }
+    static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
     public static int Run() {
         Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
@@ -67,6 +67,7 @@ static class UiCheck {
                 st.Post(() => { apps.Pinned.AddRange(Enumerable.Range(0, 40).Select(i => new PinnedApp("faux" + i, "Appli " + i, "faux" + i))); apps.Invalidate(); ui.TestPointer = new(w / 2, h - 60); ui.Appear(); }); Thread.Sleep(900);
                 var over = On(st, () => (ui.Layout.Overflow, Seen: ui.Layout.Icons.Count, All: ui.Entries.Count)); c.Check($"trop d'applis : {over.Seen} visibles + {over.Overflow} = {over.All}", over.Overflow > 0 && over.Seen + over.Overflow == over.All);
                 Click(Mid(On(st, () => ui.Layout.More!.Value))); Move(RowPoint(1)); Shot("ui-trop"); c.Check("toutes accessibles", On(st, () => ui.OpenPanel?.Rows.Count) == over.Overflow);
+                Click(RowPoint(1), true); c.Check("clic droit dans la liste : menu de l'appli", On(st, () => ui.OpenPanel?.Id.StartsWith("m") == true && ui.OpenPanel.Id != "more"));
             } catch (Exception e) { error = e; Console.WriteLine(e.Message); } finally { st.Post(st.Quit); Thread.Sleep(4000); Console.WriteLine("fermeture bloquee pendant : " + Stage.Mark); Environment.Exit(3); }
         }) { IsBackground = true }.Start();
         try { st.Run(); } finally { foreach (var d in dummies) if (!d.HasExited) d.Kill(); }

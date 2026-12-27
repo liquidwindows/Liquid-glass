@@ -22,9 +22,11 @@ sealed class SystemMonitor : IDisposable {
     void Loop() {
         while (!stop) {
             float? v; bool? m; int? b; lock (gate) { v = wantVolume; m = wantMute; b = wantBrightness; wantVolume = null; wantMute = null; wantBrightness = null; }
+            try {
             if (v is not null || m is not null) Audio.Set(v, m);
             if (b is { } x) Brightness.Set(x);
             if (active) { var s = Read(); lock (gate) if (wantVolume is null && wantMute is null && wantBrightness is null) Now = s; }
+            } catch (Exception e) { Console.Error.WriteLine($"etat du systeme : {e.Message}"); }
             wake.WaitOne(active ? 1500 : -1);
         }
     }
@@ -37,9 +39,9 @@ sealed class SystemMonitor : IDisposable {
     public void Dispose() { stop = true; wake.Set(); thread.Join(1000); }
 }
 static class Brightness {
-    static ManagementObjectCollection Query(string c) => new ManagementObjectSearcher(@"root\wmi", $"SELECT * FROM {c} WHERE Active=TRUE").Get();
-    public static int? Get() { try { foreach (var o in Query("WmiMonitorBrightness")) using (o) return (byte)o["CurrentBrightness"]; } catch (Exception e) when (e is ManagementException or COMException) { } return null; }
-    public static void Set(int v) { try { foreach (ManagementObject o in Query("WmiMonitorBrightnessMethods")) using (o) o.InvokeMethod("WmiSetBrightness", [1u, (byte)v]); } catch (Exception e) when (e is ManagementException or COMException) { } }
+    static ManagementObjectSearcher Query(string c) => new(@"root\wmi", $"SELECT * FROM {c} WHERE Active=TRUE");
+    public static int? Get() { try { using var q = Query("WmiMonitorBrightness"); using var all = q.Get(); foreach (var o in all) using (o) return (byte)o["CurrentBrightness"]; } catch (Exception e) when (e is ManagementException or COMException) { } return null; }
+    public static void Set(int v) { try { using var q = Query("WmiMonitorBrightnessMethods"); using var all = q.Get(); foreach (ManagementObject o in all) using (o) o.InvokeMethod("WmiSetBrightness", [1u, (byte)v]); } catch (Exception e) when (e is ManagementException or COMException) { } }
 }
 static class Audio {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }

@@ -7,14 +7,14 @@ namespace LiquidWindows.Shell;
 sealed unsafe class Apps : IDisposable {
     sealed record Info(string Name, string Launch);
     readonly Dictionary<string, Info> infos = new(StringComparer.OrdinalIgnoreCase);
-    readonly List<nint> order = new(); readonly Native.WinEventProc onEvent; nint hook1, hook2; bool dirty = true;
+    readonly List<nint> order = new(); readonly Native.WinEventProc onEvent; nint hook1, hook2; bool dirty = true; long lastRead; readonly HashSet<string> unknown = new(StringComparer.OrdinalIgnoreCase);
     public List<PinnedApp> Pinned { get; }
     public IReadOnlyList<AppEntry> Entries { get; private set; } = [];
     public event Action? Changed;
 
     public Apps(List<PinnedApp> pinned) {
         Pinned = pinned;
-        onEvent = (_, _, _, obj, child, _, _) => { if (obj == 0 && child == 0) dirty = true; };
+        onEvent = (_, ev, _, obj, child, _, _) => { if (obj == 0 && child == 0 && ev is 0x3 or 0x16 or 0x17 or >= 0x8000 and <= 0x8003 or 0x8017 or 0x8018) dirty = true; };
     }
     /// Suivi actif seulement quand la barre est visible : masquee, l'appli ne se reveille pas.
     public void Watch(bool on) {
@@ -28,7 +28,7 @@ sealed unsafe class Apps : IDisposable {
     public void Invalidate() => dirty = true;
     /// Relit les fenetres si quelque chose a change.
     public void Refresh() {
-        if (!dirty) return; dirty = false;
+        long t = Environment.TickCount64; if (!dirty || t - lastRead < 100) return; dirty = false; lastRead = t;
         nint fg = Native.GetForegroundWindow(); var found = new List<(nint H, long Born, string Id, string Title)>();
         Native.EnumWindows((h, _) => { if (Eligible(h)) { var (id, born) = Identify(h); if (id is not null) found.Add((h, born, id, Text(h))); } return true; }, 0);
         order.RemoveAll(h => !found.Exists(f => f.H == h));
@@ -60,7 +60,7 @@ sealed unsafe class Apps : IDisposable {
         // Une fenetre dont l'identite est inconnue de Windows est rattachee a son programme.
         if (id is not null && !infos.ContainsKey(id)) {
             string shell = @"shell:AppsFolder\" + id;
-            if (ShellItems.DisplayName(shell) is { } name) infos[id] = new(name, shell); else if (path is not null) id = path;
+            if (!unknown.Contains(id) && ShellItems.DisplayName(shell) is { } name) infos[id] = new(name, shell); else { unknown.Add(id); id = path ?? id; }
         }
         id ??= path; if (id is null) return (null, 0);
         if (Pinned.Find(x => x.Launch.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } pin) id = pin.AppId;
@@ -73,7 +73,9 @@ sealed unsafe class Apps : IDisposable {
         return infos[id] = new(name, id);
     }
     public string LaunchOf(AppEntry e) => e.Launch ?? InfoOf(e.AppId).Launch;
-    public byte[]? Icon(AppEntry e, int px) => ShellItems.Icon(LaunchOf(e), px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? ShellItems.Icon(p, px) : null);
+    public byte[]? Icon(AppEntry e, int px) => Icon(e, LaunchOf(e), px);
+    /// Utilisable depuis un autre thread : `launch` est resolu avant.
+    public static byte[]? Icon(AppEntry e, string launch, int px) => ShellItems.Icon(launch, px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? ShellItems.Icon(p, px) : null);
     static string? PathOf(nint h) {
         Native.GetWindowThreadProcessId(h, out var pid); nint p = Native.OpenProcess(0x1000, false, pid); if (p == 0) return null;
         var b = stackalloc char[1024]; uint n = 1024; bool ok = Native.QueryFullProcessImageNameW(p, 0, b, ref n); Native.CloseHandle(p); return ok ? new(b, 0, (int)n) : null;
@@ -88,8 +90,8 @@ sealed unsafe class Apps : IDisposable {
         }
         dirty = true; return r;
     }
-    public void Launch(AppEntry e) {
-        string what = LaunchOf(e);
+    public void Launch(AppEntry e) => Open(LaunchOf(e));
+    public static void Open(string what) {
         var t = new Thread(() => {
             try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); }
             catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); }

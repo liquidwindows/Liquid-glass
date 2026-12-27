@@ -25,14 +25,18 @@ sealed class BarUi : IDisposable {
         edge.Touched += () => { if (TestPointer is null && !native.Peeking && !Desktop.IsFullscreen(st.Screen)) { edgeTouched = true; Appear(); } };
         apps.Changed += LoadIcons; OnWindow(); edge.Enabled = true;
     }
-    void OnWindow() { paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); ApplyLook(); Relayout(); }
+    bool suspended;
+    /// Session verrouillee ou ecran eteint : rien a afficher.
+    void Suspend(bool on) { suspended = on; if (on) { CloseNow(); dragRow = -1; st.Hide(); } }
+    void OnWindow() { dragRow = -1; Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
+        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size, Blur = 2.5f * k * settings.Blur }; }
     public void Appear() {
         if (!st.Shown) { st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.UseCapture = Desktop.Transparency && st.TestSource is null; visibility.Update(new(true, false, false, false), Time); }
         apps.Watch(true); apps.Refresh(); sys.Active = true; Relayout(); st.Show();
     }
     static TimeSpan Time => TimeSpan.FromSeconds(Stage.Now);
-    void OnHidden() { apps.Watch(false); sys.Active = false; panel = null; open = 0; lensAmount = 0; hover = default; SaveIfNeeded(true); }
+    void OnHidden() { dragRow = -1; closing = false; apps.Watch(false); sys.Active = false; panel = null; open = 0; lensAmount = 0; hover = default; SaveIfNeeded(true); }
     void OnSecond() {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
@@ -44,7 +48,7 @@ sealed class BarUi : IDisposable {
         bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null; edgeTouched = false;
         bool pressed = (Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) < 0 && TestPointer is null;
         if (pressed && panel is not null && !inside && dragRow < 0) ClosePanel();
-        if (visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0, Desktop.IsFullscreen(st.Screen)), Time) && !native.Peeking) st.Show(); else st.Hide();
+        if (visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0, TestPointer is null && Desktop.IsFullscreen(st.Screen)), Time) && !native.Peeking && !suspended) st.Show(); else st.Hide();
         SaveIfNeeded(false);
     }
     static RectangleF Rect(GlassShape s) => new(s.X, s.Y, s.W, s.H);
@@ -160,9 +164,9 @@ sealed class BarUi : IDisposable {
     public void CloseNow() { panel = null; closing = false; open = 0; }
     void LoadIcons() {
         int px = (int)MathF.Ceiling(BarLayout.MaxIcon * S * 1.15f); if (px != iconPx) { foreach (var b in icons.Values) b?.Dispose(); icons.Clear(); iconPx = px; }
-        var todo = apps.Entries.Where(e => icons.TryAdd(e.AppId, null)).ToList(); if (todo.Count == 0) return;
+        var todo = apps.Entries.Where(e => icons.TryAdd(e.AppId, null)).ToList(); if (todo.Count == 0) return; var what = todo.Select(e => (e, apps.LaunchOf(e))).ToList();
         // L'Explorateur peut etre lent : la barre s'affiche sans attendre les icones.
-        var t = new Thread(() => { foreach (var e in todo) if (apps.Icon(e, px) is { } data) st.Post(() => { if (iconPx == px) icons[e.AppId] = paint.Bitmap(data, px); }); }) { IsBackground = true };
+        var t = new Thread(() => { foreach (var (e, launch) in what) try { if (Apps.Icon(e, launch, px) is { } data) st.Post(() => { if (iconPx == px) icons[e.AppId] = paint.Bitmap(data, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone {e.Name} : {x.Message}"); } }) { IsBackground = true };
         t.SetApartmentState(ApartmentState.STA); t.Start();
     }
 
@@ -177,6 +181,10 @@ sealed class BarUi : IDisposable {
             case 0x202: Up(p); return 0;
             case 0x205: Right(p); return 0;
             case 0x20A: Wheel((short)(w >> 16) / 120f); return 0;
+            case 0x10: st.Quit(); return 0;
+            case 0x215: dragRow = -1; return 0; // souris reprise par Windows (verrouillage, UAC)
+            case 0x2B1: if (w is 7 or 8) Suspend(w == 7); return 0;
+            case 0x218 when w == 0x8013: Suspend(System.Runtime.InteropServices.Marshal.ReadInt32(l, 20) == 0); return 1;
             case 0x7E or 0x2E0: st.Post(st.Rebuild); return 0;
             case 0x218 when w is 0x7 or 0x12: st.Post(st.Rebuild); return 1;
         }
@@ -200,7 +208,10 @@ sealed class BarUi : IDisposable {
         }
     }
     void Right(PointF p) {
-        if (panel is not null && Rect(panelShape).Contains(p)) return;
+        if (panel is not null && Rect(panelShape).Contains(p)) {
+            if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) Open(new("m" + app, panel.Anchor, 260, () => AppMenu(app)));
+            return;
+        }
         var h = BarLayout.HitTest(layout, p);
         if (h.Kind == HitKind.App) { var id = apps.Entries[h.Index].AppId; Open(new("m" + id, Center(h), 260, () => AppMenu(id))); }
         else if (h.Kind == HitKind.Start) Open(new("menu", Center(h), 280, MainMenu));
@@ -235,15 +246,15 @@ sealed class BarUi : IDisposable {
         if (s.HasBattery) rows.Add(new() { Text = $"Batterie {s.Battery} %", Detail = s.Charging ? "Sur secteur" : null, Glyph = BatteryGlyph(s) });
         rows.Add(new() { Text = "Afficher la barre Windows", Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
     }
-    static void OpenUri(string u) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u) { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Console.Error.WriteLine(e.Message); } }
+    static void OpenUri(string u) => Apps.Open(u);
     List<Row> SettingsRows() {
         Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => $"{get() * 100:F0} %" };
         return [new() { Header = true, Text = "Réglages" },
             new() { Text = "Taille", Glyph = "\uE740" }, Slide("", 0.8f, 1.3f, () => settings.Size, v => settings.Size = MathF.Round(v * 20) / 20),
             new() { Text = "Déformation du verre", Glyph = "\uE790" }, Slide("", 0, 2, () => settings.Strength, v => settings.Strength = MathF.Round(v * 20) / 20),
             new() { Text = "Flou", Glyph = "\uE7B3" }, Slide("", 0, 3, () => settings.Blur, v => settings.Blur = MathF.Round(v * 20) / 20),
-            new() { Text = "Lancer au démarrage", Detail = settings.Autostart ? "Oui" : "Non", Glyph = "\uE7E8", Click = () => { settings.Autostart = !settings.Autostart; Autostart.Set(settings.Autostart); dirtySettings = true; panel?.Update(); } }];
+            new() { Text = "Lancer au démarrage", Detail = settings.Autostart ? "Oui" : "Non", Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];
     }
-    void SaveIfNeeded(bool now) { if (!dirtySettings || !now && Stage.Now < nextSave) return; dirtySettings = false; nextSave = Stage.Now + 1; settings.Save(settingsPath); LoadIcons(); }
+    void SaveIfNeeded(bool now) { if (!dirtySettings || !now && Stage.Now < nextSave) return; nextSave = Stage.Now + 1; Stage.Mark = "reglages"; try { settings.Save(settingsPath); dirtySettings = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"reglages non enregistres, nouvel essai : {e.Message}"); } LoadIcons(); }
     public void Dispose() { SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); edge.Dispose(); paint.Dispose(); }
 }

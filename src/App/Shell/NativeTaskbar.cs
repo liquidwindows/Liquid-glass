@@ -10,12 +10,12 @@ sealed class NativeTaskbar : IDisposable {
     public bool Peeking => DateTime.UtcNow < peekUntil;
 
     public NativeTaskbar() => onShow = (_, _, h, obj, _, _, _) => { if (obj == 0 && h == Tray) Enforce(); };
-    public static void RestoreNow() { if (Tray is var h && h != 0 && !Native.IsWindowVisible(h)) Native.ShowWindow(h, 8); }
+    public static void RestoreNow() { if (Tray is var h && h != 0 && !Native.IsWindowVisible(h)) Native.ShowWindowAsync(h, 8); }
     public void Hide() { hidden = true; Rehook(); Enforce(); }
     public void Restore() { hidden = false; Unhook(); RestoreNow(); }
     public void ShowFor(TimeSpan t) { peekUntil = DateTime.UtcNow + t; RestoreNow(); }
     /// A appeler chaque seconde, et a chaque reapparition de la barre.
-    public void Enforce() { if (hidden && !Peeking && IsVisible) Native.ShowWindow(Tray, 0); }
+    public void Enforce() { if (hidden && !Peeking && IsVisible) Native.ShowWindowAsync(Tray, 0); }
     /// L'Explorateur a redemarre : sa barre est une nouvelle fenetre.
     public void OnExplorerRestart() { if (hidden) { Rehook(); Enforce(); } }
     void Rehook() {

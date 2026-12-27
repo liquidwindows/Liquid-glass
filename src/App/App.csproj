@@ -24,4 +24,7 @@
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
   </ItemGroup>
+  <!-- Le gardien est le meme programme sous un autre nom. -->
+  <Target Name="GuardianCopy" AfterTargets="Build"><Copy SourceFiles="$(OutDir)LiquidWindows.exe" DestinationFiles="$(OutDir)LiquidWindowsGuardian.exe" /></Target>
+  <Target Name="GuardianPublish" AfterTargets="Publish"><Copy SourceFiles="$(PublishDir)LiquidWindows.exe" DestinationFiles="$(PublishDir)LiquidWindowsGuardian.exe" /></Target>
 </Project>

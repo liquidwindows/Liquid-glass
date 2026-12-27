@@ -11,15 +11,20 @@ public sealed class Settings {
     /// null tant que les favorites de Windows n'ont pas ete reprises.
     public List<PinnedApp>? Pinned { get; set; }
 
+    /// Le fichier existe mais n'a pas pu etre lu : on ne l'ecrasera pas.
+    [System.Text.Json.Serialization.JsonIgnore] public bool Locked { get; private set; }
+
     public static Settings Load(string path) {
         if (!File.Exists(path)) return new();
         try {
             var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? throw new JsonException("vide");
             s.Clamp(); s.Pinned?.RemoveAll(p => p?.AppId is null || p.Name is null || p.Launch is null); return s;
         } catch (JsonException) { File.Copy(path, path + ".bak", true); return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new() { Locked = true }; }
     }
     public void Clamp() { Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); }
     public void Save(string path) {
+        if (Locked) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this, Json)); File.Move(path + ".tmp", path, true);
     }
