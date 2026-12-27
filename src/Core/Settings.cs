@@ -1,0 +1,26 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace LiquidWindows.Core;
+
+public sealed class Settings {
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// Multiplicateurs : 1 est le rendu valide sur le prototype.
+    public float Size { get; set; } = 1; public float Strength { get; set; } = 1; public float Blur { get; set; } = 1;
+    public bool Autostart { get; set; }
+    /// null tant que les favorites de Windows n'ont pas ete reprises.
+    public List<PinnedApp>? Pinned { get; set; }
+
+    public static Settings Load(string path) {
+        if (!File.Exists(path)) return new();
+        try {
+            var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? throw new JsonException("vide");
+            s.Clamp(); s.Pinned?.RemoveAll(p => p?.AppId is null || p.Name is null || p.Launch is null); return s;
+        } catch (JsonException) { File.Copy(path, path + ".bak", true); return new(); }
+    }
+    public void Clamp() { Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); }
+    public void Save(string path) {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this, Json)); File.Move(path + ".tmp", path, true);
+    }
+}

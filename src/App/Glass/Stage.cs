@@ -24,7 +24,7 @@ sealed unsafe class Stage : IDisposable {
     /// Dessine icones et textes sur le verre ; le booleen demande des textes sombres.
     public Action<bool>? Paint;
     public Func<uint, nint, nint, nint?>? Message; public event Action? Hidden; public event Action? WindowChanged;
-    public bool UseCapture = true;
+    public bool UseCapture = true; public event Action? Second; double nextSecond;
     readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false);
     readonly List<double> gaps = new(); readonly Scene scene = new();
     bool shown, quit, dark; double reveal, retryAt, showAt, last, tick; long presented, capStart;
@@ -76,7 +76,8 @@ sealed unsafe class Stage : IDisposable {
             while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) Native.DispatchMessageW(ref m);
             while (jobs.TryDequeue(out var j)) j();
             if (quit) break;
-            if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, 0xFFFFFFFF, 0x4FF); continue; }
+            if (Now >= nextSecond) { nextSecond = Now + 1; Second?.Invoke(); }
+            if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
             Frame();
         }
         Win.Hide(); Cap.Stop();

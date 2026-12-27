@@ -1,0 +1,50 @@
+using System.Diagnostics;
+using LiquidWindows.Glass;
+using LiquidWindows.Shell;
+
+namespace LiquidWindows.Checks;
+
+static class GuardianCheck {
+    /// Petite appli d'essai qui masque la barre, puis obeit a une ligne : quit ou hang.
+    public static int Subject() {
+        using var st = new Stage(); using var bar = new NativeTaskbar(); using var g = new Guardian();
+        st.Message = (m, _, _) => { if (m == NativeTaskbar.TaskbarCreated) bar.OnExplorerRestart(); return null; };
+        st.Second += () => { g.Beat(); bar.Enforce(); };
+        bar.Hide();
+        st.Post(() => Console.WriteLine(st.Win.Handle));
+        new Thread(() => { while (Console.ReadLine() is { } c) st.Post(c switch { "hang" => () => Thread.Sleep(-1), "peek" => () => bar.ShowFor(TimeSpan.FromSeconds(2)), _ => st.Quit }); }) { IsBackground = true }.Start();
+        st.Run(); return 0;
+    }
+    static double Until(Func<bool> ok, double max) {
+        var sw = Stopwatch.StartNew(); while (!ok()) { if (sw.Elapsed.TotalSeconds > max) return double.NaN; Thread.Sleep(20); } return sw.Elapsed.TotalSeconds;
+    }
+    static Process[] Guards(Process app) => Process.GetProcessesByName("LiquidWindows").Where(p => p.Id != app.Id && p.Id != Environment.ProcessId && p.StartTime >= app.StartTime).ToArray();
+    public static int Run() {
+        var c = new Checker(); bool before = NativeTaskbar.IsVisible; c.Check("barre de Windows visible au depart", before);
+        void Case(string name, double max, Action<Process, nint> act) {
+            var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--guardian-subject") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+            try {
+                nint win = nint.Parse(p.StandardOutput.ReadLine()!);
+                c.Check($"{name} : masquee", !double.IsNaN(Until(() => !NativeTaskbar.IsVisible, 2)));
+                Until(() => Guards(p).Length > 0, 3); Thread.Sleep(600);
+                act(p, win); double t = Until(() => NativeTaskbar.IsVisible, max);
+                c.Check($"{name} : retablie en {t:F1} s (max {max})", !double.IsNaN(t));
+            } finally { if (!p.HasExited) p.Kill(); p.WaitForExit(); NativeTaskbar.RestoreNow(); Until(() => Guards(p).Length == 0, 3); }
+        }
+        try {
+            Case("sortie normale", 5, (p, _) => p.StandardInput.WriteLine("quit"));
+            Case("arret force", 5, (p, _) => p.Kill());
+            Case("boucle bloquee", 7, (p, _) => p.StandardInput.WriteLine("hang"));
+            Case("gardien tue", 5, (p, win) => {
+                foreach (var g in Guards(p)) g.Kill(); Thread.Sleep(100);
+                c.Check("gardien relance en moins de 2 s", !double.IsNaN(Until(() => Guards(p).Length > 0, 2)));
+                NativeTaskbar.RestoreNow(); c.Check("reaffichage par Windows : remasquee", !double.IsNaN(Until(() => !NativeTaskbar.IsVisible, 1.5)));
+                Native.PostMessageW(win, NativeTaskbar.TaskbarCreated, 0, 0); Thread.Sleep(200); c.Check("redemarrage de l'Explorateur : toujours masquee", !NativeTaskbar.IsVisible);
+                p.StandardInput.WriteLine("peek"); c.Check("consultation : visible", !double.IsNaN(Until(() => NativeTaskbar.IsVisible, 1)));
+                c.Check("puis remasquee", !double.IsNaN(Until(() => !NativeTaskbar.IsVisible, 4)));
+                Thread.Sleep(300); p.Kill();
+            });
+        } finally { NativeTaskbar.RestoreNow(); }
+        c.Check("etat de depart rendu", NativeTaskbar.IsVisible == before); return c.Done("GARDIEN");
+    }
+}

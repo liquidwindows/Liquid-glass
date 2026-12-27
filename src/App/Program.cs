@@ -12,6 +12,9 @@ static class Program {
             "--fail-capture" => GlassChecks.FailCapture(),
             "--measure" => Metrics.Run(),
             "--child" => Metrics.Child(),
+            "--guardian" => Guardian.Run(int.Parse(args[1])),
+            "--guardian-subject" => GuardianCheck.Subject(),
+            "--check-guardian" => GuardianCheck.Run(),
             _ => 2
         };
     }

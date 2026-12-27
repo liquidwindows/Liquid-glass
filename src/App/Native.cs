@@ -30,4 +30,12 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern nint SetWindowLongPtrW(nint h, int i, nint v);
     [DllImport("user32")] public static extern bool GetCursorPos(out Point p);
     [DllImport("user32")] public static extern uint GetDpiForSystem();
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint FindWindowW(string? c, string? t);
+    [DllImport("user32")] public static extern bool IsWindowVisible(nint h);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessageW(string s);
+    [DllImport("user32")] public static extern bool PostMessageW(nint h, uint m, nint w, nint l);
+    public delegate void WinEventProc(nint hook, uint ev, nint h, int obj, int child, uint thread, uint time);
+    [DllImport("user32")] public static extern nint SetWinEventHook(uint min, uint max, nint mod, WinEventProc p, uint pid, uint tid, uint flags);
+    [DllImport("user32")] public static extern bool UnhookWinEvent(nint h);
+    [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
 }
