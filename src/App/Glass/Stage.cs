@@ -1,0 +1,117 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using LiquidWindows.Core;
+using Vortice.Direct3D11;
+
+namespace LiquidWindows.Glass;
+
+/// Ce qu'il faut dessiner pour une image.
+sealed class Scene {
+    public readonly List<GlassShape> Shapes = new();
+    public float Merge; public Lens Lens;
+}
+
+/// Boucle principale : apparition, rendu, reprise apres panne, repos complet une fois masquee.
+sealed unsafe class Stage : IDisposable {
+    public const float PanelSpace = 520, BarHeight = 76.8f, Gap = 12.8f, Margin = 32;
+    public double AnimSeconds = 0.35;
+    public readonly ID3D11Device Dev = Gpu.Create();
+    public readonly GlassRenderer Glass;
+    public GlassWindow Win { get; private set; } = null!; public ScreenCapture Cap { get; }
+    public float Scale { get; private set; } public Rectangle Screen { get; private set; }
+    /// Remplit la scene ; recoit l'avancement de l'apparition (0 a 1, deja adouci) et le temps ecoule.
+    public Action<Scene, float, double> Build;
+    /// Dessine icones et textes sur le verre ; le booleen demande des textes sombres.
+    public Action<bool>? Paint;
+    public Func<uint, nint, nint, nint?>? Message; public event Action? Hidden; public event Action? WindowChanged;
+    public bool UseCapture = true;
+    readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false);
+    readonly List<double> gaps = new(); readonly Scene scene = new();
+    bool shown, quit, dark; double reveal, retryAt, showAt, last, tick; long presented, capStart;
+    Rectangle strip;
+    public bool Wanted { get; private set; } public bool Fallback { get; private set; } public double Reveal => reveal;
+    public bool DarkText => dark; public bool Shown => shown;
+    public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+    public Stage() {
+        Glass = new(Dev); Cap = new(Dev); Build = DemoScene; CreateWindow();
+        Cap.Lost += why => { Console.Error.WriteLine($"capture perdue : {why}"); Fallback = true; retryAt = Now + 1; };
+    }
+    void CreateWindow() {
+        Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForSystem() / 96f;
+        int w = (int)(Screen.Width * 0.96f), h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
+        Win = new(Dev, new((Screen.Width - w) / 2, Screen.Height - h, w, h)) { Message = (m, a, b) => Message?.Invoke(m, a, b) };
+        Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f };
+        strip = Win.Bounds;
+    }
+    /// Apres un changement de resolution, d'echelle ou une sortie de veille.
+    public void Rebuild() {
+        bool was = shown; Cap.Stop(); shown = false; last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
+        if (was && Wanted) wake.Set();
+    }
+    /// Barre pleine largeur `w`, dans les coordonnees de la fenetre.
+    public GlassShape BarShape(float w) {
+        float h = BarHeight * Scale; return new((Win.Bounds.Width - w) / 2, Win.Bounds.Height - h - Gap * Scale, w, h, h / 2);
+    }
+    /// La goutte monte puis s'etale.
+    public GlassShape Rising(GlassShape bar, float e) {
+        static float Smooth(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+        float w = bar.H + (bar.W - bar.H) * Smooth(0.25f, 1, e), y = bar.Y + (1 - Smooth(0, 0.6f, e)) * (bar.H + Gap * Scale + 4);
+        return bar with { X = bar.X + (bar.W - w) / 2, W = w, Y = y };
+    }
+    void DemoScene(Scene s, float e, double dt) => s.Shapes.Add(Rising(BarShape(900), e));
+
+    public void Post(Action a) { jobs.Enqueue(a); wake.Set(); }
+    public void Show() => Wanted = true;
+    public void Hide() => Wanted = false;
+    public void Quit() => quit = true;
+    public void ResetStats() { gaps.Clear(); presented = 0; capStart = Cap.Frames; last = 0; }
+    public string Stats() {
+        var g = gaps.OrderBy(x => x).ToArray(); double low = g.Length == 0 ? 0 : g.Skip(g.Length * 99 / 100).Average();
+        return FormattableString.Invariant($"{presented} {g.Sum():F4} {low:F5} {Cap.Frames - capStart}");
+    }
+    public void Run() {
+        nint h = wake.SafeWaitHandle.DangerousGetHandle();
+        while (!quit) {
+            while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) Native.DispatchMessageW(ref m);
+            while (jobs.TryDequeue(out var j)) j();
+            if (quit) break;
+            if (!Wanted && !shown) { Native.MsgWaitForMultipleObjects(1, &h, false, 0xFFFFFFFF, 0x4FF); continue; }
+            Frame();
+        }
+        Win.Hide(); Cap.Stop();
+    }
+    void Frame() {
+        double now = Now;
+        if (!shown) { shown = true; reveal = 0; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
+        if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
+        bool have = Cap.TryGetLatest(out var tex);
+        if (have) Fallback = false;
+        // Pas d'animation avant une image fraiche ; au-dela de 0,5 s, on passe au fond uni.
+        if (!have && !Fallback) {
+            if (now - showAt < 0.5) { if (Wanted) { Thread.Sleep(2); return; } }
+            else Fallback = true;
+        }
+        double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
+        reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
+        if (!Wanted && reveal <= 0) { Win.Hide(); Cap.Stop(); shown = false; last = tick = 0; Hidden?.Invoke(); return; }
+        scene.Shapes.Clear(); scene.Merge = 0; scene.Lens = default;
+        Build(scene, (float)(1 - Math.Pow(1 - reveal, 3)), dt);
+        var used = Used(); Win.SetClip(used); Cap.Region = Rectangle.Inflate(used, (int)Margin, (int)Margin);
+        Win.SetClickThrough(!PointerOnGlass());
+        Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge, scene.Lens);
+        if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
+        Paint?.Invoke(dark);
+        Win.Present();
+        if (!Win.Visible) Win.Show();
+        double t = Now; if (last != 0) gaps.Add(t - last); last = t; presented++;
+    }
+    Rectangle Used() {
+        if (scene.Shapes.Count == 0) return default;
+        var r = Rectangle.FromLTRB((int)scene.Shapes.Min(s => s.X) - 8, (int)scene.Shapes.Min(s => s.Y) - 8, (int)scene.Shapes.Max(s => s.Right) + 8, (int)scene.Shapes.Max(s => s.Bottom) + 8);
+        return Rectangle.Intersect(r, new(Point.Empty, Win.Bounds.Size));
+    }
+    public PointF Pointer() { Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
+    public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (s.Contains(p.X, p.Y)) return true; return false; }
+    public void Dispose() { Cap.Dispose(); Glass.Dispose(); Win.Dispose(); Dev.Dispose(); }
+}

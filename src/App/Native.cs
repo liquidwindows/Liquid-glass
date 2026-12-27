@@ -1,0 +1,33 @@
+using System.Runtime.InteropServices;
+
+namespace LiquidWindows;
+
+static unsafe partial class Native {
+    public delegate nint WndProc(nint h, uint m, nint w, nint l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WNDCLASS { public uint style; public WndProc proc; public int a, b; public nint inst, icon, cursor, brush; public string? menu; public string name; }
+    [StructLayout(LayoutKind.Sequential)] public struct MSG { public nint h; public uint m; public nint w, l; public uint t; public int x, y; }
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern ushort RegisterClassW(ref WNDCLASS c);
+    [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern nint CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint p);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint DefWindowProcW(nint h, uint m, nint w, nint l);
+    [DllImport("user32")] public static extern bool PeekMessageW(out MSG m, nint h, uint a, uint b, uint r);
+    [DllImport("user32")] public static extern nint DispatchMessageW(ref MSG m);
+    [DllImport("user32")] public static extern bool ShowWindow(nint h, int c);
+    [DllImport("user32")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int hh, uint f);
+    [DllImport("user32")] public static extern bool DestroyWindow(nint h);
+    [DllImport("user32", SetLastError = true)] public static extern bool SetWindowDisplayAffinity(nint h, uint a);
+    [DllImport("user32")] public static extern bool SetLayeredWindowAttributes(nint h, uint k, byte a, uint f);
+    [DllImport("user32")] public static extern bool SetProcessDpiAwarenessContext(nint c);
+    [DllImport("user32")] public static extern nint MonitorFromPoint(Point p, uint f);
+    [DllImport("user32")] public static extern int GetSystemMetrics(int i);
+    [DllImport("user32")] public static extern bool RegisterHotKey(nint h, int id, uint mod, uint vk);
+    [DllImport("user32")] public static extern uint MsgWaitForMultipleObjects(uint n, nint* h, bool all, uint ms, uint mask);
+    [DllImport("combase", CharSet = CharSet.Unicode)] public static extern int WindowsCreateString(string s, int n, out nint h);
+    [DllImport("combase")] public static extern int WindowsDeleteString(nint h);
+    [DllImport("combase")] public static extern int RoGetActivationFactory(nint cls, in Guid iid, out nint f);
+    [DllImport("d3d11")] public static extern int CreateDirect3D11DeviceFromDXGIDevice(nint dxgi, out nint insp);
+    [DllImport("user32")] public static extern nint GetWindowLongPtrW(nint h, int i);
+    [DllImport("user32")] public static extern nint SetWindowLongPtrW(nint h, int i, nint v);
+    [DllImport("user32")] public static extern bool GetCursorPos(out Point p);
+    [DllImport("user32")] public static extern uint GetDpiForSystem();
+}

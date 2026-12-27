@@ -1,0 +1,91 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using LiquidWindows.Core;
+using Vortice.D3DCompiler;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Color4 = Vortice.Mathematics.Color4;
+
+namespace LiquidWindows.Glass;
+
+/// Reglages du verre valides sur le prototype (ecran a 125 %).
+record struct GlassLook(float Strength, float Bezel, float Blur, float Tint, float Highlight) {
+    public static readonly GlassLook Default = new(36, 28, 2.5f, 0.08f, 0.8f);
+}
+readonly record struct Lens(GlassShape Shape, float Amount);
+
+sealed unsafe class GlassRenderer : IDisposable {
+    public const int MaxShapes = 8;
+    [StructLayout(LayoutKind.Sequential)]
+    struct Params {
+        public float W, H, SrcW, SrcH, OffX, OffY, Strength, Bezel, Blur, Tint, Highlight, HasSource, Merge, Count, LensRadius, LensAmount;
+        public float LensX, LensY, LensW, LensH;
+        public fixed float Rects[MaxShapes * 4];
+        public fixed float Radii[MaxShapes * 4];
+    }
+    readonly ID3D11Device dev; readonly ID3D11DeviceContext ctx;
+    readonly ID3D11VertexShader vs; readonly ID3D11PixelShader ps, lumPs;
+    readonly ID3D11Buffer cb; readonly ID3D11SamplerState smp;
+    readonly ID3D11Texture2D lumTex, lumRead; readonly ID3D11RenderTargetView lumRtv;
+    ID3D11Texture2D? lastSrc; ID3D11ShaderResourceView? srv; int lumFrame;
+    public GlassLook Look = GlassLook.Default;
+    /// Luminosite derriere la barre, de 0 a 1.
+    public float Luminance { get; private set; }
+
+    public GlassRenderer(ID3D11Device device) {
+        dev = device; ctx = device.ImmediateContext;
+        using var r = new StreamReader(typeof(GlassRenderer).Assembly.GetManifestResourceStream("Glass.hlsl")!);
+        var code = r.ReadToEnd();
+        vs = dev.CreateVertexShader(Compiler.Compile(code, "VS", "Glass.hlsl", "vs_5_0").Span);
+        ps = dev.CreatePixelShader(Compiler.Compile(code, "PS", "Glass.hlsl", "ps_5_0").Span);
+        lumPs = dev.CreatePixelShader(Compiler.Compile(code, "LumPS", "Glass.hlsl", "ps_5_0").Span);
+        cb = dev.CreateBuffer(new BufferDescription((uint)sizeof(Params), BindFlags.ConstantBuffer));
+        smp = dev.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp));
+        var d = Gpu.Desc(1, 1, BindFlags.RenderTarget);
+        lumTex = dev.CreateTexture2D(d); lumRtv = dev.CreateRenderTargetView(lumTex);
+        d.BindFlags = BindFlags.None; d.Usage = ResourceUsage.Staging; d.CPUAccessFlags = CpuAccessFlags.Read;
+        lumRead = dev.CreateTexture2D(d);
+    }
+
+    public void Render(ID3D11Texture2D? source, ID3D11RenderTargetView target, Size size, ReadOnlySpan<GlassShape> shapes,
+                       float merge, Lens lens = default, Point offset = default) {
+        if (!ReferenceEquals(source, lastSrc)) {
+            srv?.Dispose(); srv = source is null ? null : dev.CreateShaderResourceView(source); lastSrc = source;
+        }
+        var p = new Params { W = size.Width, H = size.Height, OffX = offset.X, OffY = offset.Y, Strength = Look.Strength, Bezel = Look.Bezel,
+            Blur = Look.Blur, Tint = Look.Tint, Highlight = Look.Highlight, HasSource = source is null ? 0 : 1, Merge = merge,
+            Count = Math.Min(shapes.Length, MaxShapes), LensRadius = lens.Shape.Radius, LensAmount = lens.Amount,
+            LensX = lens.Shape.X, LensY = lens.Shape.Y, LensW = lens.Shape.W, LensH = lens.Shape.H };
+        if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
+        float l = float.MaxValue, t = float.MaxValue, r = 0, b = 0;
+        for (int i = 0; i < (int)p.Count; i++) {
+            var s = shapes[i]; var k = i * 4;
+            p.Rects[k] = s.X; p.Rects[k + 1] = s.Y; p.Rects[k + 2] = s.W; p.Rects[k + 3] = s.H;
+            p.Radii[k] = Math.Min(s.Radius, Math.Min(s.W, s.H) / 2);
+            l = Math.Min(l, s.X); t = Math.Min(t, s.Y); r = Math.Max(r, s.Right); b = Math.Max(b, s.Bottom);
+        }
+        ctx.UpdateSubresource(in p, cb);
+        ctx.ClearRenderTargetView(target, new Color4(0, 0, 0, 0));
+        ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        ctx.VSSetShader(vs); ctx.PSSetConstantBuffer(0, cb); ctx.PSSetSampler(0, smp);
+        if (srv is not null) {
+            ctx.PSSetShaderResource(0, srv);
+            if (p.Count > 0) SampleLuminance();
+        }
+        ctx.OMSetRenderTargets(target); ctx.RSSetViewport(0, 0, size.Width, size.Height);
+        ctx.PSSetShader(ps); ctx.Draw(3, 0); ctx.PSUnsetShaderResource(0);
+        ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null!);
+    }
+    // Une image sur dix : on lance le calcul, et on lit le resultat cinq images plus tard pour ne jamais attendre la carte.
+    void SampleLuminance() {
+        int f = lumFrame++ % 10;
+        if (f == 0) {
+            ctx.OMSetRenderTargets(lumRtv); ctx.RSSetViewport(0, 0, 1, 1);
+            ctx.PSSetShader(lumPs); ctx.Draw(3, 0); ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null!); ctx.CopyResource(lumRead, lumTex);
+        } else if (f == 5) {
+            var m = ctx.Map(lumRead, 0, MapMode.Read); Luminance = Marshal.ReadByte(m.DataPointer) / 255f; ctx.Unmap(lumRead, 0);
+        }
+    }
+    public void Dispose() { srv?.Dispose(); cb.Dispose(); smp.Dispose(); vs.Dispose(); ps.Dispose(); lumPs.Dispose(); lumRtv.Dispose(); lumTex.Dispose(); lumRead.Dispose(); }
+}
