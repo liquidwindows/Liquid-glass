@@ -1,0 +1,21 @@
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using LiquidWindows.Shell;
+
+namespace LiquidWindows.Checks;
+
+/// Planche des icones telles que Windows les fournit, a plusieurs tailles, sur fond clair et fonce.
+static class IconSheet {
+    public static int Run() {
+        using var apps = new Apps(Apps.ImportPins()); apps.Refresh(); var list = apps.Entries.ToList(); int[] sizes = [58, 128]; int bad = 0; Directory.CreateDirectory("out");
+        using var sheet = new Bitmap(520, 130 * list.Count); using var g = Graphics.FromImage(sheet); g.Clear(Color.FromArgb(40, 42, 54)); g.FillRectangle(Brushes.White, 260, 0, 260, sheet.Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+        for (int i = 0; i < list.Count; i++) for (int k = 0; k < 2; k++) {
+            int n = sizes[k]; if (Apps.Icon(list[i], apps.LaunchOf(list[i]), n) is not { } d) { Console.WriteLine($"{list[i].Name} {n} : absente"); continue; }
+            int over = 0, soft = 0, x0 = n, x1 = 0; for (int p = 0; p < n * n; p++) { int a = d[p * 4 + 3]; if (a is > 0 and < 255) soft++; if (Math.Max(d[p * 4], Math.Max(d[p * 4 + 1], d[p * 4 + 2])) > a) over++; if (a > 8) { x0 = Math.Min(x0, p % n); x1 = Math.Max(x1, p % n); } }
+            bad += over; Console.WriteLine($"{list[i].Name[..Math.Min(18, list[i].Name.Length)],-18} {n,3} : occupe {x0}-{x1}, demi-transparents {soft}, couleur > alpha {over}");
+            using var b = new Bitmap(n, n, PixelFormat.Format32bppPArgb); var l = b.LockBits(new(0, 0, n, n), ImageLockMode.WriteOnly, b.PixelFormat); Marshal.Copy(d, 0, l.Scan0, d.Length); b.UnlockBits(l);
+            for (int s = 0; s < 2; s++) g.DrawImage(b, new Rectangle(s * 260 + k * 128 + 4, i * 130 + 4, 120, 120));
+        }
+        sheet.Save("out/icones.png"); Console.WriteLine(bad == 0 ? "ICONES OK" : "ICONES ECHEC"); return bad == 0 ? 0 : 1;
+    }
+}

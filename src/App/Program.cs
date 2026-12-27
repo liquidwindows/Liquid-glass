@@ -23,6 +23,7 @@ static class Program {
             "--list-apps" => ListApps(),
             "--dummy" => UiCheck.Dummy(args[1]),
             "--watch-media" => WatchMedia(args[1]),
+            "--icon-sheet" => IconSheet.Run(),
             "--dummy-media" => UiCheck.DummyMedia(),
             "--check-ui" => UiCheck.Run(),
             "--check-system" => UiCheck.System_(),

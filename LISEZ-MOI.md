@@ -13,8 +13,8 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Clic à droite, près de l'heure** : son, luminosité, réseau et batterie. La molette règle le son.
 - **Icônes de Discord, Steam, etc.** : « Afficher la barre Windows » la ramène pendant 15 secondes.
 
-- **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique.
-- **Spotify, à droite** : titre, pochette, précédent, pause et suivant. Un clic sur le titre ouvre Spotify. La goutte apparaît quand Spotify a un morceau chargé.
+- **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Les applis restent groupées au milieu.
+- **Spotify, à droite** : titre, pochette, précédent, pause et suivant. Un clic sur le titre ouvre Spotify. La goutte sort du côté de la barre quand Spotify a un morceau chargé.
 - **Widget, à gauche** : météo, horloge, processeur et mémoire, ou note. Clic droit pour en changer.
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 

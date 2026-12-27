@@ -10,7 +10,7 @@ public sealed record LayoutResult(GlassShape Bar, RectangleF Start, IReadOnlyLis
 
 /// Place les elements de la barre. Les rectangles sont des cases sur toute la hauteur.
 public static class BarLayout {
-    public const float Height = 76.8f, Gap = 12.8f, MaxIcon = 40, MinIcon = 28, Pad = 16, StatusWidth = 196, Cell = 1.4f, MaxCell = 2.2f, SideGap = 15, GripWidth = 14, MediaButton = 38;
+    public const float Height = 76.8f, Gap = 12.8f, MaxIcon = 40, MinIcon = 28, Pad = 16, StatusWidth = 196, Cell = 1.4f, SideGap = 15, GripWidth = 14, MediaButton = 38;
     public const float MinWidth = 2 * Pad + StatusWidth + 4 * MinIcon * Cell;
 
     /// `width` : largeur choisie par l'utilisateur, 0 pour suivre le nombre d'applis. `left`, `right` : largeur des gouttes, 0 si absentes.
@@ -22,11 +22,11 @@ public static class BarLayout {
         // Une case pour le bouton Demarrer, et une pour le bouton « ... » s'il faut deborder.
         if ((apps + 1) * cell > free + 0.01f) shown = Math.Max(0, (int)(free / cell) - 2);
         int over = apps - shown, cells = 1 + shown + (over > 0 ? 1 : 0);
-        if (width > 0) cell = Math.Clamp(free / cells, cell, icon * MaxCell);
         float w = width > 0 ? limit : 2 * Pad + StatusWidth + cells * cell;
         float h = Height * scale, x0 = (area.Width - w * scale) / 2, y = area.Height - h - Gap * scale;
         RectangleF At(float l, float wd) => new(x0 + l * scale, y, wd * scale, h);
-        float x = Pad; var start = At(x, cell); x += cell;
+        // Barre elargie : les applis restent groupees, au milieu de la place libre.
+        float x = Pad + MathF.Max(0, (w - 2 * Pad - StatusWidth - cells * cell) / 2); var start = At(x, cell); x += cell;
         var icons = new RectangleF[shown];
         for (int i = 0; i < shown; i++, x += cell) icons[i] = At(x, cell);
         RectangleF? more = null; if (over > 0) more = At(x, cell);
