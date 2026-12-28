@@ -12,7 +12,10 @@ static class Program {
             "--check-align" => GlassChecks.Align(),
             "--fail-capture" => GlassChecks.FailCapture(),
             "--measure" => Metrics.Run(),
+            "--measure-rest" => Metrics.Run(true),
             "--child" => Metrics.Child(),
+            "--child-rest" => Metrics.Child(true),
+            "--listen-bass" => ListenBass(),
             "--guardian" => Guardian.Run(int.Parse(args[1]), args[2]),
             "--guardian-launch" => Guardian.Launch(args[1], args[2]),
             "--install" => Updater.RunInstall(args),
@@ -25,7 +28,14 @@ static class Program {
             "--watch-media" => WatchMedia(args[1]),
             "--icon-sheet" => IconSheet.Run(),
             "--dummy-media" => UiCheck.DummyMedia(),
+            "--check-lang" => UiCheck.Languages(),
             "--check-ui" => UiCheck.Run(),
+            "--check-player" => UiCheck.Run(true),
+            "--check-music" => UiCheck.Run(false, false, true),
+            "--check-record" => GlassChecks.Record(),
+            "--check-new" => UiCheck.Run(false, true),
+            "--check-exits" => GuardianCheck.Exits(12),
+            "--check-tray" => TrayCheck.Run(),
             "--check-system" => UiCheck.System_(),
             _ => App.Run(!args.Contains("--keep-taskbar"), args.SkipWhile(a => a != "--seconds").Skip(1).Select(int.Parse).FirstOrDefault())
         };
@@ -36,6 +46,9 @@ static class Program {
         using var m = new SystemState.MediaWatcher(app) { Active = true };
         for (int i = 0; i < 8; i++) { if (app == "LiquidWindows") { if (i is 2 or 4) m.Toggle(); if (i == 6) m.Next(); } Thread.Sleep(900); Console.WriteLine(m.Now is { } t ? $"titre {t.Title.Length} lettres, artiste {t.Artist.Length}, lecture {t.Playing}, precedent {t.CanPrev}, suivant {t.CanNext}, pochette {t.Cover?.Length ?? 0}" : "rien"); } return 0;
     }
+    /// Montre la force des basses entendues pendant 8 secondes.
+    /// Ecoute 8 s, dont un vrai son de notification de Windows apres 4 s.
+    static int ListenBass() { using var b = new SystemState.BassListener { Active = true }; float l = 0, p = 0, v = 0; for (int i = 0; i < 160; i++) { if (i == 82) System.Media.SystemSounds.Asterisk.Play(); Thread.Sleep(50); l = MathF.Max(l, b.Level); p = MathF.Max(p, b.Sound); v = MathF.Max(v, b.Voice); if (i % 20 == 19) { Console.WriteLine($"{(i + 1) / 20} s : basses {l:F2}, sons du PC {p:F2}, voix {v:F2}"); l = p = v = 0; } } return 0; }
     static int Touch(string f) { File.WriteAllText(f, ""); return 0; }
     static int ListApps() {
         using var apps = new Shell.Apps(Shell.Apps.ImportPins()); apps.Refresh();

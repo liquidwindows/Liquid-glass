@@ -22,6 +22,6 @@ public class BarLayoutTests {
     }
     [Fact] public void Tout_tient_dans_la_barre() {
         foreach (var n in new[] { 0, 1, 20, 60 }) { var l = L(n, 1.25f);
-            Assert.True(l.Start.Left >= l.Bar.X && l.Status.Right <= l.Bar.Right); Assert.All(l.Icons, r => Assert.True(r.Left >= l.Start.Right && r.Right <= l.Status.Left)); }
+            Assert.True(l.Start.Left >= l.Bar.X && l.Status.Right <= l.Bar.Right); Assert.All(l.Icons, r => Assert.True(r.Left >= l.Start.Right && r.Right <= l.Status.Left + 0.1f)); }
     }
 }

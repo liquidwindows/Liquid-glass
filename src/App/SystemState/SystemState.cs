@@ -14,6 +14,10 @@ sealed class SystemMonitor : IDisposable {
     volatile bool active, stop; float? wantVolume; bool? wantMute; int? wantBrightness;
     public volatile Snapshot Now = Snapshot.Empty;
     public SystemMonitor() { thread = new Thread(Loop) { IsBackground = true }; thread.SetApartmentState(ApartmentState.MTA); thread.Start(); }
+    /// Volumes par appli, lus seulement quand leur panneau est ouvert.
+    volatile bool mixerOn; public volatile IReadOnlyList<AppSound> Mixer = []; readonly Dictionary<string, (float? Volume, bool? Mute)> wantApps = new();
+    public bool MixerOn { set { if (mixerOn == value) return; mixerOn = value; if (value) wake.Set(); } }
+    public void SetApp(string key, float? v, bool? m) { lock (gate) { var old = wantApps.GetValueOrDefault(key); wantApps[key] = (v ?? old.Volume, m ?? old.Mute); } Mixer = Mixer.Select(a => a.Key == key ? a with { Volume = v ?? a.Volume, Muted = m ?? a.Muted } : a).ToList(); wake.Set(); }
     public bool Active { set { if (active == value) return; active = value; if (value) wake.Set(); } }
     // La valeur affichee change tout de suite ; seule la derniere demande est appliquee.
     public void SetVolume(float v) { v = Math.Clamp(v, 0, 1); lock (gate) { wantVolume = v; if (v > 0) wantMute = false; } Now = Now with { Volume = v, Muted = Now.Muted && v <= 0 }; wake.Set(); }
@@ -25,9 +29,11 @@ sealed class SystemMonitor : IDisposable {
             try {
             if (v is not null || m is not null) Audio.Set(v, m);
             if (b is { } x) Brightness.Set(x);
+            KeyValuePair<string, (float? Volume, bool? Mute)>[] todo; lock (gate) { todo = wantApps.ToArray(); wantApps.Clear(); } foreach (var (k, w) in todo) SystemState.Mixer.Set(k, w.Volume, w.Mute);
+            if (mixerOn) { var l = SystemState.Mixer.Read(); lock (gate) if (wantApps.Count == 0) Mixer = l; }
             if (active) { var s = Read(); lock (gate) if (wantVolume is null && wantMute is null && wantBrightness is null) Now = s; }
             } catch (Exception e) { Console.Error.WriteLine($"etat du systeme : {e.Message}"); }
-            wake.WaitOne(active ? 1500 : -1);
+            wake.WaitOne(active || mixerOn ? 1500 : -1);
         }
     }
     public static Snapshot Read() {
@@ -44,7 +50,7 @@ static class Brightness {
     public static void Set(int v) { try { using var q = Query("WmiMonitorBrightnessMethods"); using var all = q.Get(); foreach (ManagementObject o in all) using (o) o.InvokeMethod("WmiSetBrightness", [1u, (byte)v]); } catch (Exception e) when (e is ManagementException or COMException) { } }
 }
 static class Audio {
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] internal class Enumerator { }
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IEnumerator { void Enum(); [PreserveSig] int GetDefault(int flow, int role, out IDevice d); }
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

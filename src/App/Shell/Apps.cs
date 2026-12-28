@@ -7,14 +7,14 @@ namespace LiquidWindows.Shell;
 sealed unsafe class Apps : IDisposable {
     sealed record Info(string Name, string Launch);
     readonly Dictionary<string, Info> infos = new(StringComparer.OrdinalIgnoreCase);
-    readonly List<nint> order = new(); readonly Native.WinEventProc onEvent; nint hook1, hook2; bool dirty = true; long lastRead; readonly HashSet<string> unknown = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<nint> order = new(); readonly Native.WinEventProc onEvent; nint hook1, hook2; bool dirty = true, renamed; long lastRead; readonly HashSet<string> unknown = new(StringComparer.OrdinalIgnoreCase);
     public List<PinnedApp> Pinned { get; }
     public IReadOnlyList<AppEntry> Entries { get; private set; } = [];
     public event Action? Changed;
 
     public Apps(List<PinnedApp> pinned) {
         Pinned = pinned;
-        onEvent = (_, ev, _, obj, child, _, _) => { if (obj == 0 && child == 0 && ev is 0x3 or 0x16 or 0x17 or >= 0x8000 and <= 0x8003 or 0x8017 or 0x8018) dirty = true; };
+        onEvent = (_, ev, _, obj, child, _, _) => { if (obj == 0 && child == 0 && ev is 0x3 or 0x16 or 0x17 or >= 0x8000 and <= 0x8003 or 0x8017 or 0x8018) dirty = true; else if (obj == 0 && child == 0 && ev == 0x800C) renamed = true; };
     }
     /// Suivi actif seulement quand la barre est visible : masquee, l'appli ne se reveille pas.
     public void Watch(bool on) {
@@ -26,15 +26,17 @@ sealed unsafe class Apps : IDisposable {
         } else { Native.UnhookWinEvent(hook1); Native.UnhookWinEvent(hook2); hook1 = hook2 = 0; }
     }
     public void Invalidate() => dirty = true;
+    IReadOnlyList<AppEntry> natural = []; IReadOnlyList<string>? wanted;
+    public void SetOrder(IReadOnlyList<string>? order) { wanted = order; Entries = AppOrder.Arrange(natural, order); }
     /// Relit les fenetres si quelque chose a change.
     public void Refresh() {
-        long t = Environment.TickCount64; if (!dirty || t - lastRead < 100) return; dirty = false; lastRead = t;
+        long t = Environment.TickCount64; if (!(dirty && t - lastRead >= 100) && !(renamed && t - lastRead >= 700)) return; dirty = renamed = false; lastRead = t;
         nint fg = Native.GetForegroundWindow(); var found = new List<(nint H, long Born, string Id, string Title)>();
         Native.EnumWindows((h, _) => { if (Eligible(h)) { var (id, born) = Identify(h); if (id is not null) found.Add((h, born, id, Text(h))); } return true; }, 0);
         order.RemoveAll(h => !found.Exists(f => f.H == h));
         order.AddRange(found.Where(f => !order.Contains(f.H)).OrderBy(f => f.Born).ThenBy(f => f.H).Select(f => f.H));
         var windows = order.Select(h => found.Find(f => f.H == h)).Select(f => new AppWindow(f.H, f.Id, f.Title, f.H == fg)).ToList();
-        Entries = AppList.Build(Pinned, windows).Select(e => e.Pinned ? e : e with { Name = InfoOf(e.AppId).Name }).ToList();
+        natural = AppList.Build(Pinned, windows).Select(e => e.Pinned ? e : e with { Name = InfoOf(e.AppId).Name }).ToList(); Entries = AppOrder.Arrange(natural, wanted);
         Changed?.Invoke();
     }
     static string Text(nint h) { var b = stackalloc char[256]; return new(b, 0, Native.GetWindowTextW(h, b, 256)); }

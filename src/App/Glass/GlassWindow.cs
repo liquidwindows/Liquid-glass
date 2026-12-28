@@ -48,6 +48,9 @@ sealed class GlassWindow : IDisposable {
         comp.CreateTargetForHwnd(Handle, true, out target).CheckError();
         visual = comp.CreateVisual(); visual.SetContent(chain); target.SetRoot(visual); comp.Commit();
     }
+    /// Cachee des captures, la notre comprise ; sinon, visible dans les enregistrements et les partages d'ecran.
+    public bool Excluded { get; private set; } = true;
+    public void Exclude(bool on) { if (on == Excluded || Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is not null) return; if (Native.SetWindowDisplayAffinity(Handle, on ? 0x11u : 0)) Excluded = on; }
     /// Limite la zone que Windows recompose, pour ne pas payer toute la fenetre quand seule la barre est visible.
     public void SetClip(Rectangle r) {
         if (r == clip) return; clip = r;
@@ -59,6 +62,7 @@ sealed class GlassWindow : IDisposable {
         Native.SetWindowLongPtrW(Handle, ExStyle, on ? s | Transparent : s & ~(nint)Transparent);
     }
     public void Show() { Visible = true; Native.ShowWindow(Handle, 8); Native.SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x13); }
+    public void Raise() { if (Visible) Native.SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x13); }
     public void Hide() { Visible = false; SetClickThrough(true); Native.ShowWindow(Handle, 0); }
     public void Present() { var r = chain.Present(1, PresentFlags.DoNotWait); if (r.Code != unchecked((int)0x887A000A)) r.CheckError(); } // WAS_STILL_DRAWING : image sautee
     public void Dispose() { visual.Dispose(); target.Dispose(); comp.Dispose(); Target.Dispose(); Buffer.Dispose(); chain.Dispose(); Native.CloseHandle(frameReady); all.Remove(Handle); Native.DestroyWindow(Handle); }

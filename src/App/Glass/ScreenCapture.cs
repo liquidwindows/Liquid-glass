@@ -41,28 +41,38 @@ sealed unsafe class ScreenCapture : IDisposable {
         try {
             area = stripArea; closed = false; fresh = false;
             strip = dev.CreateTexture2D(Gpu.Desc(area.Width, area.Height, BindFlags.ShaderResource));
-            item = PrimaryMonitor(); item.Closed += (_, _) => closed = true;
+            Open(); return true;
+        } catch (Exception e) { Fail(e.Message); return false; }
+    }
+    void Open() {
+            closed = false; item = PrimaryMonitor(); item.Closed += (_, _) => closed = true;
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(rtDev, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             session = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false; session.IsBorderRequired = false;
-            session.StartCapture(); return true;
-        } catch (Exception e) { Fail(e.Message); return false; }
+            if (slow) Pace(); session.StartCapture();
     }
-    public bool Running => session is not null;
+    /// Moins d'images par seconde quand seul le lecteur est affiche. Sans effet sur les Windows qui ne le permettent pas.
+    public bool Slow { set { if (slow == value) return; slow = value; Pace(); } } bool slow;
+    void Pace() { try { if (session is not null) session.MinUpdateInterval = TimeSpan.FromMilliseconds(slow ? 60 : 1); } catch (Exception) { } }
+    public bool Running => session is not null || Held;
+    /// Garde la derniere image et arrete de filmer. `Resume` reprend sans perdre l'image gardee ; `Waiting` : la nouvelle n'est pas encore la.
+    public bool Held { get; private set; } public bool Waiting { get; private set; } public bool Whole;
+    public void Hold() { session?.Dispose(); pool?.Dispose(); session = null; pool = null; item = null; Held = true; Waiting = false; }
+    public void Resume() { Held = false; Waiting = true; try { Open(); } catch (Exception e) { Fail(e.Message); } }
     public void Fail(string why) { Stop(); Lost?.Invoke(why); }
     /// Vrai des qu'une image recue depuis Start est disponible (la derniere reste valable si l'ecran est immobile).
     public bool TryGetLatest(out ID3D11Texture2D? tex) {
-        tex = null; if (pool is null) return false;
+        tex = null; if (Held) { tex = strip; return fresh; } if (pool is null) return false;
         try {
             if (closed) throw new InvalidOperationException("ecran deconnecte");
             Direct3D11CaptureFrame? last = null;
             while (pool.TryGetNextFrame() is { } f) { last?.Dispose(); last = f; Frames++; }
             if (last is not null) using (last) {
                 using var t = Texture(last.Surface);
-                var r = Rectangle.Intersect(Region, new(0, 0, area.Width, area.Height)); if (r.IsEmpty) r = new(0, 0, area.Width, area.Height);
+                var r = Rectangle.Intersect(Region, new(0, 0, area.Width, area.Height)); if (r.IsEmpty || Whole) r = new(0, 0, area.Width, area.Height);
                 dev.ImmediateContext.CopySubresourceRegion(strip!, 0, (uint)r.X, (uint)r.Y, 0, t, 0,
                     new Vortice.Mathematics.Box(area.Left + r.Left, area.Top + r.Top, 0, area.Left + r.Right, area.Top + r.Bottom, 1));
-                fresh = true;
+                fresh = true; Waiting = false;
             }
         } catch (Exception e) { Fail(e.Message); return false; }
         tex = strip; return fresh;
@@ -79,7 +89,7 @@ sealed unsafe class ScreenCapture : IDisposable {
     }
     public void Stop() {
         session?.Dispose(); pool?.Dispose(); strip?.Dispose();
-        session = null; pool = null; strip = null; item = null; fresh = false;
+        session = null; pool = null; strip = null; item = null; fresh = Held = Waiting = false;
     }
     public void Dispose() => Stop();
 }
