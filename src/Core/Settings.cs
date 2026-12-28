@@ -41,6 +41,8 @@ public sealed class Settings {
     public bool CoverBack { get; set; } public bool Vinyl { get; set; } public bool CoverFlip { get; set; } = true; public bool Equalizer { get; set; } = true;
     /// `Lyrics` envoie titre et artiste a un service en ligne : eteint au depart. `AllPlayers` : pas seulement Spotify.
     public bool PlayerWheel { get; set; } = true; public bool Announce { get; set; } = true; public bool SongHistory { get; set; } = true; public bool Lyrics { get; set; } public bool AllPlayers { get; set; } = true;
+    /// Le mot chante grossit ; taille des paroles ; avance (+) ou retard (-) en secondes.
+    public bool Karaoke { get; set; } = true; public float LyricSize { get; set; } = 1; public float LyricShift { get; set; }
     public bool Player { get; set; } = true; public bool AutoUpdate { get; set; } = true;
     /// meteo, horloge, systeme, note ou aucun.
     public string Widget { get; set; } = "meteo"; public City? City { get; set; } public string Note { get; set; } = "";
@@ -61,7 +63,7 @@ public sealed class Settings {
     }
     static float Unit(float v, float bad) => float.IsFinite(v) ? Math.Clamp(v, 0, 1) : bad;
     public void Clamp() { PlayerX = Unit(PlayerX, 1); PlayerY = Unit(PlayerY, 1); ThemeHue = Unit(ThemeHue, 0.55f); ThemeAmount = Unit(ThemeAmount, 0.6f); if (!Themes.All.Any(t => t.Id == Theme)) Theme = "verre"; Order?.RemoveAll(o => o is null);
-        Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); Contrast = Math.Clamp(Contrast, 0, 1); BassPower = Math.Clamp(BassPower, 0.2f, 2); PcPower = Math.Clamp(PcPower, 0.2f, 2); VoicePower = Math.Clamp(VoicePower, 0.2f, 2); RimPower = float.IsFinite(RimPower) ? Math.Clamp(RimPower, 0.3f, 1.5f) : 1; if (BassMode is not ("vague" or "pulsation" or "saut" or "tremblement")) BassMode = "vague"; if (Stretch is not ("titres" or "taille" or "classique")) Stretch = "titres";
+        Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); Contrast = Math.Clamp(Contrast, 0, 1); BassPower = Math.Clamp(BassPower, 0.2f, 2); PcPower = Math.Clamp(PcPower, 0.2f, 2); VoicePower = Math.Clamp(VoicePower, 0.2f, 2); LyricSize = float.IsFinite(LyricSize) ? Math.Clamp(LyricSize, 0.8f, 1.8f) : 1; LyricShift = float.IsFinite(LyricShift) ? Math.Clamp(LyricShift, -1.5f, 1.5f) : 0; RimPower = float.IsFinite(RimPower) ? Math.Clamp(RimPower, 0.3f, 1.5f) : 1; if (BassMode is not ("vague" or "pulsation" or "saut" or "tremblement")) BassMode = "vague"; if (Stretch is not ("titres" or "taille" or "classique")) Stretch = "titres";
         Width = Width <= 0 || !float.IsFinite(Width) ? 0 : Math.Clamp(Width, BarLayout.MinWidth, 8000); if (Widget is not ("meteo" or "horloge" or "systeme" or "note" or "minuteur" or "aucun")) Widget = "meteo";
         Note ??= ""; if (Note.Length > 80) Note = Note[..80]; if (City?.Name is null) City = null; }
     public void Save(string path) {

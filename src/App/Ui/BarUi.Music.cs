@@ -78,13 +78,35 @@ sealed partial class BarUi {
         rows.AddRange(Songs.Songs.Select(s => new Row { Text = s.Title, Detail = s.Artist, Glyph = "\uE8D6", Click = Then(() => Apps.Open("spotify:search:" + Uri.EscapeDataString($"{s.Title} {s.Artist}"))) })); if (Songs.Songs.Count > 0) rows.Add(new() { Text = "Tout effacer", Glyph = "\uE74D", Click = () => { Songs.Clear(); panel?.Update(); } }); return rows;
     }
     // --- Paroles ----------------------------------------------------------------------------
-    readonly Lyrics lyrics = new(); public Lyrics LyricStore => lyrics; string line = ""; float lineWidth; GlassShape lineShape; public string Line => lineShape.W > 0 ? line : "";
+    const float Bigger = 0.42f; readonly Lyrics lyrics = new(); public Lyrics LyricStore => lyrics; LyricLine? line; float lineWidth, lineShift; float[] wordWidth = []; double lineTime; GlassShape lineShape; float wordSize;
+    public string Line => lineShape.W > 0 ? line?.Text ?? "" : ""; public float WordGrow(int i) => line is { } l && i < l.Words.Count ? l.Grow(i, lineTime) : 0; public double LineTime => lineTime;
     void StepLyrics(float dt) {
-        lineShape = default; if (!settings.Lyrics || quiet || panel is not null || track is not { Playing: true } t || player.Shape is not { } s || !player.Usable || lyrics.For(t)?.At(t.Now) is not { Length: > 0 } now) { lineWidth = 0; return; }
-        line = now; float to = MathF.Min(paint.Measure(line, 14 * S, true) + 34 * S, 520 * S); lineWidth = lineWidth == 0 || st.AnimSeconds <= 0 ? to : lineWidth + (to - lineWidth) * MathF.Min(1, dt * 12);
-        s = Moved(s); float h = 36 * S, x = Math.Clamp(s.X + s.W / 2 - lineWidth / 2, 6, st.Win.Bounds.Width - lineWidth - 6), y = s.Y - h - PanelGap * S; if (y < 4) y = s.Bottom + PanelGap * S; lineShape = new(x, y, lineWidth, h, h / 2);
+        lineShape = default; if (!settings.Lyrics || quiet || panel is not null || track is not { Playing: true } t || player.Shape is not { } s || !player.Usable) { lineWidth = 0; return; }
+        lineTime = t.Now + settings.LyricShift; if (lyrics.For(t)?.LineAt(lineTime) is not { } now) { lineWidth = 0; return; } float size = 15.5f * settings.LyricSize * S;
+        if (!ReferenceEquals(now, line) || size != wordSize) { line = now; wordSize = size; wordWidth = now.Words.Select(w => paint.Measure(w.Text, size, true)).ToArray(); lineShift = 0; }
+        // La largeur tient compte du plus grand mot grossi : la goutte ne respire pas a chaque mot.
+        float extra = settings.Karaoke && wordWidth.Length > 0 ? wordWidth.Max() * Bigger : 0, to = MathF.Min(wordWidth.Sum() + Space * (wordWidth.Length - 1) + extra + 38 * S, MathF.Min(680 * S, st.Win.Bounds.Width - 12)); lineWidth = lineWidth == 0 || st.AnimSeconds <= 0 ? to : lineWidth + (to - lineWidth) * MathF.Min(1, dt * 14);
+        s = Moved(s); float h = size * 2 + 13 * S, x = Math.Clamp(s.X + s.W / 2 - lineWidth / 2, 6, st.Win.Bounds.Width - lineWidth - 6), y = s.Y - h - PanelGap * S; if (y < 4) y = s.Bottom + PanelGap * S; lineShape = new(x, y, lineWidth, h, h / 2);
     }
-    void PaintLine(bool dark, Color4 ink) { if (lineShape.W <= 0) return; Backdrop(lineShape, dark, 1); paint.Text(line, RectangleF.Inflate(Rect(lineShape), -14 * S, 0), 14 * S, ink, Align.Center, true); }
+    float Space => wordSize * 0.29f;
+    /// Chaque mot grossit quand il est chante et pousse ses voisins ; ceux qui restent a chanter sont plus pales.
+    void PaintLine(bool dark, Color4 ink) {
+        if (lineShape.W <= 0 || line is not { } l) return; Backdrop(lineShape, dark, 1); bool grow = settings.Karaoke && st.AnimSeconds > 0; var box = RectangleF.Inflate(Rect(lineShape), -15 * S, 0); int n = wordWidth.Length;
+        float all = Space * (n - 1), focus = 0; Span<float> g = n <= 64 ? stackalloc float[n] : new float[n]; for (int i = 0; i < n; i++) { g[i] = grow ? l.Grow(i, lineTime) : 0; if (l.Words[i].At <= lineTime + 0.09) focus = all + wordWidth[i] / 2 - Space * (n - 1); all += wordWidth[i] * (1 + Bigger * g[i]); }
+        // Phrase trop longue : elle defile pour garder le mot chante au milieu.
+        float want = all <= box.Width ? 0 : Math.Clamp(focus + Space * Math.Max(0, IndexAt(l)) - box.Width / 2, 0, all - box.Width); lineShift += (want - lineShift) * 0.14f;
+        float x = all <= box.Width ? box.X + (box.Width - all) / 2 : box.X - lineShift, y = lineShape.Y + lineShape.H / 2; paint.Clip(RectangleF.Inflate(box, 9 * S, 0));
+        for (int i = 0; i < n; i++) { float w = wordWidth[i] * (1 + Bigger * g[i]); if (x + w > box.X - 20 * S && x < box.Right + 20 * S) paint.Word(l.Words[i].Text, new(x + w / 2, y), wordWidth[i], wordSize, 1 + Bigger * g[i], ink with { A = ink.A * (grow ? 0.55f + 0.45f * l.Sung(i, lineTime) : 1) }); x += w + Space; }
+        paint.Unclip();
+    }
+    int IndexAt(LyricLine l) { int k = 0; for (int i = 0; i < l.Words.Count; i++) if (l.Words[i].At <= lineTime + 0.09) k = i; return k; }
+    List<Row> LyricRows() {
+        List<Row> rows = [new() { Header = true, Text = "Paroles" }, Toggle("Afficher les paroles", "\uED1E", () => settings.Lyrics, v => settings.Lyrics = v), new() { Text = "Titre, artiste, durée envoyés à LRCLIB", Glyph = "\uE946" }]; if (!settings.Lyrics) return rows;
+        rows.AddRange([Toggle("Le mot chanté grossit", "\uE8E8", () => settings.Karaoke, v => settings.Karaoke = v),
+            new() { Text = "Taille", Glyph = "\uE8E9" }, new() { Glyph = "", Get = () => settings.LyricSize - 0.8f, Set = v => { settings.LyricSize = MathF.Round((0.8f + v) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.LyricSize * 100:F0} %" },
+            new() { Text = "Décalage", Glyph = "\uE916", Detail = settings.LyricShift == 0 ? "En retard : vers la droite" : "Remettre à zéro", Click = () => { settings.LyricShift = 0; dirtySettings = true; panel?.Update(); } }, new() { Glyph = "", Get = () => (settings.LyricShift + 1.5f) / 3, Set = v => { settings.LyricShift = MathF.Round((v * 3 - 1.5f) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.LyricShift:+0.00;-0.00;0} s" },
+            new() { Text = track is { } t && lyrics.For(t) is { } l ? l.Exact ? "Ce morceau : chaque mot est minuté" : "Ce morceau : mots estimés" : "Ce morceau : pas de paroles", Glyph = "\uE8D6" }]); return rows;
+    }
 
     // --- Arret programme -----------------------------------------------------------------------
     readonly SleepFade sleep = new(); public SleepFade Sleep => sleep; string? sleepKey;
@@ -100,7 +122,7 @@ sealed partial class BarUi {
         if (sleep.End is not null) rows.Add(new() { Text = "Annuler", Glyph = "\uE711", Click = () => StopSleep() }); return rows;
     }
     // --- Grand lecteur ----------------------------------------------------------------------------
-    static bool NearPlayer(string id) => id is "player" or "big" or "sleep" or "songs" or "sources" or "effects"; float? seekTo; float PlayerAnchor => player.Shape is { } s ? s.X + s.W / 2 : layout.Bar.X + layout.Bar.W / 2;
+    static bool NearPlayer(string id) => id is "player" or "big" or "sleep" or "songs" or "sources" or "effects" or "lyrics"; float? seekTo; float PlayerAnchor => player.Shape is { } s ? s.X + s.W / 2 : layout.Bar.X + layout.Bar.W / 2;
     void OpenBig() { seekTo = null; Open(new("big", PlayerAnchor, 330, BigRows)); }
     void OpenNear(string id, Func<List<Row>> rows) => Open(new(id, panel?.Anchor ?? PlayerAnchor, 340, rows));
     List<Row> BigRows() {
@@ -129,6 +151,5 @@ sealed partial class BarUi {
             Toggle("Vinyle qui tourne", "\uE93C", () => settings.Vinyl, v => settings.Vinyl = v), Toggle("Pochette qui se retourne", "\uE7AD", () => settings.CoverFlip, v => settings.CoverFlip = v), Toggle("Égaliseur", "\uE9E9", () => settings.Equalizer, v => settings.Equalizer = v)]); return rows;
     }
     IEnumerable<Row> MusicRows() => [Go("Couleurs et effets", "\uE790", null, "effects", EffectRows), Toggle("Annoncer le morceau", "\uE789", () => settings.Announce, v => settings.Announce = v), Toggle("Molette : son du lecteur", "\uE995", () => settings.PlayerWheel, v => settings.PlayerWheel = v),
-        Toggle("Tous les lecteurs", "\uE8FD", () => settings.AllPlayers, v => settings.AllPlayers = v), Toggle("Garder les derniers morceaux", "\uE81C", () => settings.SongHistory, v => settings.SongHistory = v), Toggle("Paroles", "\uED1E", () => settings.Lyrics, v => settings.Lyrics = v),
-        new() { Text = settings.Lyrics ? "Titre et artiste envoyés à LRCLIB" : "Les paroles viennent d'Internet", Glyph = "\uE946" }];
+        Toggle("Tous les lecteurs", "\uE8FD", () => settings.AllPlayers, v => settings.AllPlayers = v), Toggle("Garder les derniers morceaux", "\uE81C", () => settings.SongHistory, v => settings.SongHistory = v), Go("Paroles", "\uED1E", settings.Lyrics ? "Oui" : "Non", "lyrics", LyricRows)];
 }

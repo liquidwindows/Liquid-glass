@@ -19,9 +19,9 @@ sealed class Lyrics {
         try {
             using var r = await http.GetAsync($"https://lrclib.net/api/get?artist_name={Uri.EscapeDataString(t.Artist)}&track_name={Uri.EscapeDataString(t.Title)}&duration={(int)Math.Round(t.Duration)}").ConfigureAwait(false);
             if (r.StatusCode == HttpStatusCode.NotFound) { known[Key(t)] = null; return; } r.EnsureSuccessStatusCode();
-            using var d = JsonDocument.Parse(await r.Content.ReadAsStringAsync().ConfigureAwait(false)); known[Key(t)] = d.RootElement.TryGetProperty("syncedLyrics", out var s) && s.ValueKind == JsonValueKind.String ? LyricSheet.Parse(s.GetString()) : null;
+            using var d = JsonDocument.Parse(await r.Content.ReadAsStringAsync().ConfigureAwait(false)); string? P(string n) => d.RootElement.TryGetProperty(n, out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null; known[Key(t)] = LyricSheet.ParseWords(P("lyricsfile")) ?? LyricSheet.Parse(P("syncedLyrics"));
         } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { Console.Error.WriteLine($"paroles : {e.Message}"); }
     }
     /// Pour les essais.
-    public void Put(Track t, string lrc) => known[Key(t)] = LyricSheet.Parse(lrc);
+    public void Put(Track t, string lrc) => known[Key(t)] = LyricSheet.ParseWords(lrc) ?? LyricSheet.Parse(lrc);
 }

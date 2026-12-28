@@ -56,20 +56,61 @@ public sealed class Equalizer {
     }
 }
 
-/// Paroles minutees au format LRC.
-public sealed class LyricSheet(IReadOnlyList<(double At, string Text)> lines) {
-    public int Count => lines.Count;
+/// Un mot chante, en secondes. `Text` sans espace autour.
+public readonly record struct LyricWord(double At, double End, string Text);
+/// `Exact` : le moment de chaque mot vient du service ; sinon il est estime.
+public sealed record LyricLine(double At, string Text, IReadOnlyList<LyricWord> Words, bool Exact) {
+    /// Force du mot `i`, de 0 a 1 : il grossit juste avant d'etre chante, tient, puis revient.
+    public float Grow(int i, double t) {
+        const double In = 0.09, Out = 0.24; var w = Words[i]; double end = Math.Max(w.End, w.At + 0.12); if (t < w.At - In || t > end + Out) return 0;
+        double k = t < w.At ? (t - w.At + In) / In : t <= end ? 1 : 1 - (t - end) / Out; return (float)(k * k * (3 - 2 * k));
+    }
+    /// Part deja chantee du mot : 0 avant, 1 apres.
+    public float Sung(int i, double t) => (float)Math.Clamp((t - Words[i].At + 0.09) / 0.12, 0, 1);
+}
+/// Paroles minutees : par phrase (LRC), ou par mot quand le service les a.
+public sealed class LyricSheet(IReadOnlyList<LyricLine> lines) {
+    public int Count => lines.Count; public bool Exact => lines.Any(l => l.Exact);
     public static LyricSheet? Parse(string? lrc) {
-        if (string.IsNullOrWhiteSpace(lrc) || lrc.Length > 200000) return null; var all = new List<(double, string)>(); var times = new List<double>();
+        if (string.IsNullOrWhiteSpace(lrc) || lrc.Length > 200000) return null; var all = new List<(double At, string Text)>(); var times = new List<double>();
         foreach (var raw in lrc.Split('\n')) {
             var s = raw.Trim(); times.Clear();
             while (s.StartsWith('[') && s.IndexOf(']') is var e and > 0) { var t = s[1..e].Split(':'); if (t.Length != 2 || !int.TryParse(t[0], out int m) || m < 0 || !double.TryParse(t[1], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var sec)) break; times.Add(m * 60 + sec); s = s[(e + 1)..].TrimStart(); }
             foreach (var t in times) all.Add((t, s));
         }
-        return all.Count == 0 ? null : new(all.OrderBy(x => x.Item1).ToList());
+        if (all.Count == 0) return null; all = all.OrderBy(x => x.At).ToList();
+        return new(all.Select((l, i) => new LyricLine(l.At, l.Text, Guess(l.Text, l.At, i + 1 < all.Count ? all[i + 1].At : l.At + 8), false)).ToList());
     }
-    /// Phrase en cours ; vide avant la premiere et pendant les passages sans paroles.
-    public string At(double t) { int lo = 0, hi = lines.Count; while (lo < hi) { int m = (lo + hi) / 2; if (lines[m].At <= t) lo = m + 1; else hi = m; } return lo == 0 || t - lines[lo - 1].At > 12 ? "" : lines[lo - 1].Text; }
+    static int Syllables(string w) { int n = 0; bool was = false; foreach (var c in w.Normalize(System.Text.NormalizationForm.FormD)) { if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue; bool v = "aeiouyAEIOUY".Contains(c); if (v && !was) n++; was = v; } return Math.Max(1, n); }
+    /// Repartit la phrase entre ses mots selon leurs syllabes, sans trainer si la suivante est loin.
+    static LyricWord[] Guess(string text, double from, double to) {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries); if (words.Length == 0) return []; var n = words.Select(w => Syllables(w) + 0.4).ToArray(); double all = n.Sum(), gap = Math.Max(0.2, to - from) * 0.94, len = Math.Min(gap, Math.Max(all * 0.3, gap * 0.55)), at = from;
+        return words.Select((w, i) => { double d = len * n[i] / all; var r = new LyricWord(at, at + d, w); at += d; return r; }).ToArray();
+    }
+    /// Fichier de LRCLIB avec le moment de chaque mot. Null s'il n'en a pas : on se sert alors du LRC.
+    public static LyricSheet? ParseWords(string? file) {
+        if (string.IsNullOrWhiteSpace(file) || file.Length > 1000000) return null; var lines = new List<LyricLine>(); var words = new List<LyricWord>(); string? text = null; double from = -1, to = -1; bool inside = false;
+        void Word() { if (text is { } w && w.Trim().Length > 0 && from >= 0 && to >= from) words.Add(new(from, to, w.Trim())); text = null; from = to = -1; }
+        void Line() { Word(); if (words.Count > 0) lines.Add(new(words[0].At, string.Join(' ', words.Select(w => w.Text)), words.OrderBy(w => w.At).ToArray(), true)); words.Clear(); inside = false; }
+        bool started = false;
+        foreach (var raw in file.Split('\n')) {
+            var s = raw.TrimEnd(); if (s.Length == 0) continue; int pad = s.Length - s.TrimStart().Length; var b = s.TrimStart(); if (pad == 0 && !b.StartsWith('-')) { if (started) Line(); started = b.StartsWith("lines:"); continue; } if (!started) continue;
+            if (b.StartsWith("- ")) { if (inside && pad > 0) Word(); else Line(); b = b[2..].TrimStart(); }
+            if (b.StartsWith("words:")) { text = null; from = to = -1; inside = true; } else if (!inside) continue;
+            else if (b.StartsWith("text:")) text = Scalar(b[5..].Trim()); else if (b.StartsWith("start_ms:") && double.TryParse(b[9..], System.Globalization.CultureInfo.InvariantCulture, out var x)) from = x / 1000; else if (b.StartsWith("end_ms:") && double.TryParse(b[7..], System.Globalization.CultureInfo.InvariantCulture, out var y)) to = y / 1000;
+        }
+        Line(); return lines.Count == 0 ? null : new(lines.OrderBy(l => l.At).ToList());
+    }
+    static string Scalar(string s) {
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"') { try { return JsonSerializer.Deserialize<string>(s) ?? ""; } catch (JsonException) { return s[1..^1]; } }
+        return s.Length >= 2 && s[0] == '\'' && s[^1] == '\'' ? s[1..^1].Replace("''", "'") : s;
+    }
+    /// Phrase en cours ; null avant la premiere et pendant les passages sans paroles.
+    public LyricLine? LineAt(double t) {
+        t += 0.09; int lo = 0, hi = lines.Count; while (lo < hi) { int m = (lo + hi) / 2; if (lines[m].At <= t) lo = m + 1; else hi = m; } if (lo == 0) return null; var l = lines[lo - 1];
+        return l.Text.Length == 0 || t - Math.Max(l.At + (l.Exact ? 0 : 9), l.Words[^1].End) > 3 ? null : l;
+    }
+    public string At(double t) => LineAt(t)?.Text ?? "";
 }
 
 public sealed record Song(string Title, string Artist, DateTime When);

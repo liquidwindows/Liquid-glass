@@ -22,7 +22,7 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Changer de morceau** : garde Maj enfoncée et glisse la pochette vers la gauche (suivant) ou la droite (précédent). La molette sur le lecteur règle son volume, sans toucher au reste du PC.
 - **Couleurs et effets** : clic droit sur le lecteur. Les contours de la barre prennent les couleurs de la pochette, battent avec les basses et changent en vague au nouveau morceau. Progression sur le contour, pochette floue en fond, vinyle, retournement et égaliseur se règlent au même endroit.
 - **Annonce** : barre cachée, chaque nouveau morceau s'affiche 5 secondes dans le coin. Jamais en plein écran, ni pour les vidéos d'un navigateur.
-- **Paroles** : désactivées au départ. La phrase en cours s'affiche au-dessus du lecteur, quand le morceau a des paroles minutées.
+- **Paroles** : désactivées au départ. La phrase en cours s'affiche au-dessus du lecteur, et chaque mot grossit quand il est chanté. Selon le morceau, le moment de chaque mot est exact ou estimé : la page « Paroles » (clic droit sur le lecteur) te le dit. Tu y règles aussi la taille et le décalage.
 - **Widget, à gauche** : météo, horloge, processeur et mémoire, note, ou minuteur. Clic droit pour en changer.
 - **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format et repli en pause se règlent au même endroit.
 - **Déplacer le lecteur** : attrape-le par sa pochette ou son titre, et pose-le où tu veux. Il s'aimante aux bords. Un double-clic sur le titre le remet dans son coin. Dans ses réglages : « Rejoint la barre » et « Rester en plein écran » (désactivé au départ).
