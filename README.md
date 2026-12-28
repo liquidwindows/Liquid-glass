@@ -24,7 +24,9 @@ Liquid Windows is a free taskbar for Windows 11 made of live liquid glass. It ta
 2. Extract the whole folder.
 3. Open `LiquidWindows.exe`, then touch the bottom of the screen with the mouse.
 
-To quit, right-click the ⊞ button and choose **Quitter**. The menus are in French for now.
+To quit, right-click the ⊞ button and choose **Quit**. The full guide is in the app folder (`READ-ME.md`).
+
+The app is in English and French. It follows the language of Windows, and you can change it in "Settings", then "Langue / Language".
 
 ## Common questions
 
@@ -54,7 +56,7 @@ Your screen, sound and clipboard are never sent.
 
 ### Can I show it in a recording or a stream?
 
-Yes, with the option "Visible à l'enregistrement". The glass then shows a still image of the background instead of a live one.
+Yes, with the option "Visible in recordings". The glass then shows a still image of the background instead of a live one.
 
 ### What are its limits?
 
@@ -72,5 +74,7 @@ Liquid Windows est une barre des tâches gratuite en verre liquide pour Windows 
 - **Musique :** lecteur pour Spotify et d'autres, contours aux couleurs de la pochette, paroles mot par mot.
 - **Pratique :** volume par appli, météo, calendrier, minuteur, notes.
 - **Style :** thèmes clair, sombre, coloré et néon, à partager entre amis.
+
+L'appli est en français et en anglais. Elle suit la langue de Windows, et tu peux la changer dans « Réglages », puis « Langue / Language ».
 
 L'appli n'est pas signée : Windows ou ton antivirus peut afficher un avertissement. Dans ce cas, fais analyser le fichier avant de l'autoriser. Le mode d'emploi complet est dans le dossier de l'appli (`LISEZ-MOI.md`).
