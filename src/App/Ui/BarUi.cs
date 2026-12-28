@@ -95,11 +95,11 @@ sealed class BarUi : IDisposable {
         if (track is not null) lastTrack = track; playerOn = track is not null || player.Shape is not null; if (gripping) Grip(Pointer); Relayout(); var p = Pointer; double now = Stage.Now;
         var dock = layout.Right; float step = st.AnimSeconds <= 0 ? 1 : dt; bool ready = st.Wanted && e > 0.9f;
         player.Step(dock, layout.Bar, st.Win.Bounds.Size, S, dt, now, st.Wanted, ready, e <= 0, CanStay, track is not null, settings, st.AnimSeconds > 0, p); st.Stay = player.Free || CanStay;
-        if (player.TakeHit() is var v and not 0 && player.Docked) pushV += (settings.PlayerLeft ? -v : v) * 0.045f;
+        if (player.TakeHit() is var v and not 0 && player.Docked) pushV += (settings.PlayerLeft ? -v : v) * 0.14f;
         ShakeBar(dt); PlacePlayer(); var hit = Hit(p); if (hit != hover) { hover = hit; hoverSince = now; }
-        scene.Merge = Merge * S; var bar = st.Rising(layout.Bar, e, S); if (up) scene.Shapes.Add(bar);
+        scene.Merge = Merge * S; var bar = st.Rising(layout.Bar, e, S); if (up) scene.Shapes.Add(Swell(bar));
         leftOut = Slide(leftOut, ready && layout.Left is not null, step);
-        if (layout.Left is { } lw && leftOut > 0) scene.Shapes.Add(PlayerPose.Emerge(lw, bar, leftOut)); if (player.Shape is { } pl) scene.Shapes.Add(Moved(pl));
+        if (layout.Left is { } lw && leftOut > 0) scene.Shapes.Add(Swell(PlayerPose.Emerge(lw, bar, leftOut))); if (player.Shape is { } pl) scene.Shapes.Add(Swell(Moved(pl)));
         if (hover.Kind == HitKind.Widget && leftOut < 0.95f || hover.Kind == HitKind.Media && !player.Usable) hover = default;
         for (int i = 0; i < grow.Length; i++) { float t = hover == new HitTarget(HitKind.App, i) ? 1 : 0; grow[i] += (t - grow[i]) * MathF.Min(1, dt * 14); }
         // Bouton Demarrer, puis precedent, lecture, suivant et progression.
@@ -160,20 +160,20 @@ sealed class BarUi : IDisposable {
         float reveal = Math.Clamp(((float)st.Reveal - 0.45f) / 0.55f, 0, 1);
         if (reveal > 0) {
             float a = reveal; Color4 I(Color4 c) => c with { A = c.A * a }; float mid = layout.Bar.Y + layout.Bar.H / 2;
-            var sr = layout.Start; float q = layout.IconSize * 0.27f * (1 + 0.15f * growGlyph[0]), g = q * 0.18f, cx = sr.X + layout.Cell / 2;
-            foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (-1, 0), (0, 0) }) paint.Fill(new(cx + dx * (q + g) + g / 2, mid + dy * (q + g) + g / 2, q, q), q * 0.22f, I(ink));
+            var sr = layout.Start; float q = layout.IconSize * 0.27f * (1 + 0.15f * growGlyph[0]), g = q * 0.18f, cx = sr.X + layout.Cell / 2, ms = mid - IconLift(-1, cx);
+            foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (-1, 0), (0, 0) }) paint.Fill(new(cx + dx * (q + g) + g / 2, ms + dy * (q + g) + g / 2, q, q), q * 0.22f, I(ink));
             for (int i = 0; i < layout.Icons.Count && i < apps.Entries.Count; i++) {
-                var e = apps.Entries[i]; var r = layout.Icons[i]; float s = layout.IconSize * (1 + 0.15f * grow[i]);
-                if (grow[i] < 0.01f) s = MathF.Round(s); var box = new RectangleF(r.X + (layout.Cell - s) / 2, mid - s / 2, s, s); if (grow[i] < 0.01f) box.Location = new(MathF.Round(box.X), MathF.Round(box.Y));
+                var e = apps.Entries[i]; var r = layout.Icons[i]; float s = layout.IconSize * (1 + 0.15f * grow[i] + 0.1f * pulse), up = IconLift(i, r.X + layout.Cell / 2); bool still = grow[i] < 0.01f && up < 0.05f && pulse < 0.01f;
+                if (still) s = MathF.Round(s); var box = new RectangleF(r.X + (layout.Cell - s) / 2, mid - s / 2 - up, s, s); if (still) box.Location = new(MathF.Round(box.X), MathF.Round(box.Y));
                 DrawIcon(e.AppId, e.Name, box, a, ink);
-                if (r.Width > layout.Cell + 20 * S && e.Windows.Count > 0) paint.Text(TitleOf(e), new(r.X + layout.Cell - 3 * S, r.Y, r.Width - layout.Cell - 5 * S, r.Height), 13 * S, I(e.Windows.Any(x => x.Active) ? ink : soft), Align.Left, e.Windows.Any(x => x.Active));
-                if (e.Windows.Count > 0) { bool act = e.Windows.Any(x => x.Active); float w = (act ? 14 : 4) * S, h = 4 * S; paint.Fill(new(r.X + (layout.Cell - w) / 2, layout.Bar.Bottom - 11 * S, w, h), h / 2, I(act ? ink : soft)); }
+                if (r.Width > layout.Cell + 20 * S && e.Windows.Count > 0) paint.Text(TitleOf(e), new(r.X + layout.Cell - 3 * S, r.Y - Lift(r.X + r.Width / 2), r.Width - layout.Cell - 5 * S, r.Height), 13 * S, I(e.Windows.Any(x => x.Active) ? ink : soft), Align.Left, e.Windows.Any(x => x.Active));
+                if (e.Windows.Count > 0) { bool act = e.Windows.Any(x => x.Active); float w = (act ? 14 : 4) * S, h = 4 * S; paint.Fill(new(r.X + (layout.Cell - w) / 2, layout.Bar.Bottom - 11 * S - Lift(r.X + layout.Cell / 2), w, h), h / 2, I(act ? ink : soft)); }
             }
-            if (layout.More is { } m) paint.Text("\uE712", m, 18 * S, I(ink), Align.Center, glyph: true);
-            if (layout.Tray is { } tr0) { growTray += ((hover.Kind == HitKind.Tray ? 1 : 0) - growTray) * 0.2f; paint.Text(panel is { Id: "tray" } && !closing ? "\uE70D" : "\uE70E", tr0, 15 * S * (1 + 0.18f * growTray), I(ink), Align.Center, glyph: true); }
+            if (layout.More is { } m) paint.Text("\uE712", m with { Y = m.Y - Lift(m.X + m.Width / 2) }, 18 * S, I(ink), Align.Center, glyph: true);
+            if (layout.Tray is { } tr0) { growTray += ((hover.Kind == HitKind.Tray ? 1 : 0) - growTray) * 0.2f; paint.Text(panel is { Id: "tray" } && !closing ? "\uE70D" : "\uE70E", tr0 with { Y = tr0.Y - Lift(tr0.X + tr0.Width / 2) }, 15 * S * (1 + 0.18f * growTray), I(ink), Align.Center, glyph: true); }
             PaintStatus(layout.Status, I(ink)); PaintGrips(I(ink));
             float fl = a * Fade(leftOut);
-            if (layout.Left is { } lw && fl > 0) PaintWidget(lw, ink with { A = fl }, fl);
+            if (layout.Left is { } lw && fl > 0) PaintWidget(lw with { Y = lw.Y - Lift(lw.X + lw.W / 2) }, ink with { A = fl }, fl);
         }
         float fr = player.Free ? 1 : reveal * player.Opacity; if (layout.Right is { } rp && player.Shape is not null && lastTrack is { } tr && fr > 0) PaintPlayer(rp, tr, ink with { A = fr }, fr, dark);
         if (tipShape.W > 0 && Tip(Stage.Now) is { } tip) { Backdrop(tipShape, dark, 1); paint.Text(tip.Text, Rect(tipShape), 13 * S, ink, Align.Center); }
@@ -225,21 +225,35 @@ sealed class BarUi : IDisposable {
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
     bool CanStay => settings.PlayerStay && settings.Player && track is not null && !suspended && !native.Peeking && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter) && !Full;
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
-    bool Busy() => panel is not null || player.Moving || marqueeOn || tremble > 0.02f || !player.Free || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
+    bool Busy() => panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || !player.Free || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
         if (lastE > 0.95f) return BarLayout.HitTest(layout, p); if (!player.Usable || layout.Media is not { } m) return default;
         for (int i = m.Count - 1; i >= 0; i--) if (m[i].Contains(p)) return new(HitKind.Media, i); return default;
     }
+    float BassNow => !settings.Bass ? 0 : TestBass ?? (track is { Playing: true } ? bass.Level : 0);
     /// Choc du lecteur contre la barre, et tremblement sur les basses.
     void ShakeBar(float dt) {
         bool animate = st.AnimSeconds > 0; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
         if (!animate || MathF.Abs(pushX) < 0.05f && MathF.Abs(pushV) < 1) pushX = pushV = 0;
-        bass.Active = settings.Bass && animate && track is { Playing: true } && !suspended; float level = settings.Bass && animate ? TestBass ?? (track is { Playing: true } ? bass.Level : 0) : 0;
+        bass.Active = settings.Bass && animate && track is { Playing: true } && !suspended; float level = animate ? BassNow : 0;
         tremble = level > tremble ? level : MathF.Max(0, tremble - dt * 5); shakeClock += dt; double c = shakeClock * 2 * Math.PI; float k = tremble * MathF.Sqrt(tremble) * settings.BassPower * S;
-        shake = k < 0.02f ? default : new((float)Math.Sin(c * 13) * 1.6f * k, -(0.6f + 0.4f * (float)Math.Sin(c * 17)) * 3.4f * k); shift = pushX;
+        float from = layout.Right is { } o && player.Shape is { } ps ? (player.Free ? ps.X + ps.W / 2 : o.X + o.W / 2) : layout.Bar.X + layout.Bar.W / 2;
+        int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if (settings.BassMode != "vague" || !settings.Bass || !animate) waves.Clear();
+        waveFrom = from; st.Glass.WaveFrom = from; st.Glass.WaveTop = layout.Bar.Y; for (int i = 0; i < BassWaves.Max; i++) { var w = waves[i]; st.Glass.Waves[i] = (w.Front * S, w.Lift * settings.BassPower * S, BassWaves.Width * S); }
+        pulse = settings.BassMode == "pulsation" ? tremble * settings.BassPower : 0; hop = settings.BassMode == "saut" ? tremble * settings.BassPower * 9 * S : 0;
+        shake = settings.BassMode != "tremblement" || k < 0.02f ? default : new((float)Math.Sin(c * 13) * 1.6f * k, -(0.6f + 0.4f * (float)Math.Sin(c * 17)) * 3.4f * k); shift = pushX;
         RectangleF M(RectangleF r) { r.Offset(shift + shake.X, shake.Y); return r; }
         if (shift != 0 || shake != default) layout = layout with { Bar = Moved(layout.Bar, shift), Start = M(layout.Start), Icons = layout.Icons.Select(M).ToArray(), More = layout.More is { } m ? M(m) : null, Status = M(layout.Status), Tray = layout.Tray is { } y ? M(y) : null, Left = layout.Left is { } l ? Moved(l) : null };
     }
+    /// Pour les essais : fige la vague quand elle a parcouru `TestFront`.
+    public bool TestHold; public float TestFront = 420;
+    readonly BassWaves waves = new(); float waveFrom, pulse, hop; bool odd;
+    /// Hauteur dont la vague souleve ce qui se trouve en `x`.
+    float Lift(float x) => waves.Any ? waves.At(MathF.Abs(x - waveFrom) / S) * settings.BassPower * S : 0;
+    /// Saut des icones : une sur deux a chaque coup.
+    float IconLift(int i, float x) => hop > 0 ? hop * (i % 2 == 0 == odd ? 1 : 0.3f) : Lift(x);
+    GlassShape Swell(GlassShape g) { float e = 3 * pulse * S; return e < 0.05f ? g : new(g.X, g.Y - e, g.W, g.H + 2 * e, g.Radius + e); }
+    public (float Wave, float Pulse, float Hop) BassLook => (Enumerable.Range(0, 60).Max(i => Lift(st.Win.Bounds.Width * i / 60f)), pulse, hop);
     GlassShape Moved(GlassShape g, float dx = 0) => g with { X = g.X + dx + shake.X, Y = g.Y + shake.Y };
     /// Reporte la place reelle du lecteur dans la disposition, pour le dessin et la souris.
     void PlacePlayer() {
@@ -250,21 +264,21 @@ sealed class BarUi : IDisposable {
     void PaintPlayer(GlassShape s, Track t, Color4 ink, float a, bool dark) {
         if (coverId != t.CoverId) { coverId = t.CoverId; cover?.Dispose(); cover = t.Cover is { } b ? paint.Bitmap(b, Track.CoverPx) : null; tint = t.Cover is { } c ? CoverTint.Pick(c) : new(0.5f, 0.5f, 0.5f); }
         if (settings.PlayerTint && cover is not null) { var o = CoverTint.Tone(tint, dark); float e = 1.5f * S; paint.Fill(RectangleF.Inflate(Rect(s), -e, -e), s.Radius - e, new(o.R, o.G, o.B, 0.5f * a)); }
-        float f = player.Free ? player.Size : 1, k = s.H * 0.65f; var r = new RectangleF(s.X + Mix(11, 17, f) * S, s.Y + (s.H - k) / 2, k, k); var m = BarLayout.MediaRects(s, S);
+        float f = player.Free ? player.Size : 1, k = s.H * 0.65f; var r = new RectangleF(s.X + Mix(11, 17, f) * S, s.Y + (s.H - k) / 2, k, k); r.Y -= Lift(r.X + k / 2); var m = BarLayout.MediaRects(s, S);
         if (cover is not null) paint.Cover(cover, r, 0.22f * k, a); else { paint.Fill(r, 0.22f * k, ink with { A = 0.18f * a }); paint.Text("\uE8D6", r, 0.4f * k, ink, Align.Center, glyph: true); }
-        float x = r.Right + 11 * S, end = Mix(s.Right - 22 * S, m[1].X - 4 * S, f), mid = s.Y + s.H / 2 - (t.Duration > 0 ? Mix(2.5f, 5, f) * S : 0); var box = new RectangleF(x, mid - 21 * S, MathF.Max(1, end - x), 21 * S);
+        float x = r.Right + 11 * S, end = Mix(s.Right - 22 * S, m[1].X - 4 * S, f), rise = Lift((x + end) / 2), mid = s.Y + s.H / 2 - rise - (t.Duration > 0 ? Mix(2.5f, 5, f) * S : 0); var box = new RectangleF(x, mid - 21 * S, MathF.Max(1, end - x), 21 * S);
         // Titre trop long : un tour a chaque nouveau morceau, et quand la souris arrive.
         bool over = hover.Kind == HitKind.Media; string key = t.Title + t.Artist; if (key != songKey || over && !wasOver) { songKey = key; marqueeAt = Stage.Now; } wasOver = over;
         float size = Mix(13, 14, f) * S, long_ = paint.Measure(t.Title, size, true), off = st.AnimSeconds <= 0 ? 0 : Marquee.Offset(Stage.Now - marqueeAt, long_, box.Width, S, out marqueeOn); if (st.AnimSeconds <= 0) marqueeOn = false; if (over && !marqueeOn && Stage.Now - marqueeAt > 8) marqueeAt = Stage.Now;
-        if (off <= 0) paint.Text(t.Title, box, size, ink, Align.Left, true);
+        if (box.Width < 30 * S) marqueeOn = false; else if (off <= 0) paint.Text(t.Title, box, size, ink, Align.Left, true);
         else { paint.Clip(box); float w = long_ + 8 * S; paint.Text(t.Title, box with { X = x - off, Width = w }, size, ink, Align.Left, true); paint.Text(t.Title, box with { X = x - off + long_ + Marquee.Gap * S, Width = w }, size, ink, Align.Left, true); paint.Unclip(); }
-        bool seek = hover == new HitTarget(HitKind.Media, 4) && t.CanSeek; paint.Text(seek ? $"{Timeline.Text(t.Now)} / {Timeline.Text(t.Duration)}" : t.Artist, box with { Y = mid, Height = 19 * S }, Mix(11.5f, 12, f) * S, ink with { A = ink.A * 0.88f });
+        bool seek = hover == new HitTarget(HitKind.Media, 4) && t.CanSeek; if (box.Width >= 30 * S) paint.Text(seek ? $"{Timeline.Text(t.Now)} / {Timeline.Text(t.Duration)}" : t.Artist, box with { Y = mid, Height = 19 * S }, Mix(11.5f, 12, f) * S, ink with { A = ink.A * 0.88f });
         if (t.Duration > 0) {
-            float h = (2.5f + 2 * growGlyph[4]) * S, y = s.Bottom - Mix(8, 12, f) * S - h / 2, x1 = Mix(end, m[4].Right, f), w = MathF.Max(h, (x1 - x) * (float)(t.Now / t.Duration)); if (f > 0.99f) { x = m[4].X; w = MathF.Max(h, (x1 - x) * (float)(t.Now / t.Duration)); }
+            float h = (2.5f + 2 * growGlyph[4]) * S, y = s.Bottom - rise - Mix(8, 12, f) * S - h / 2, x1 = Mix(end, m[4].Right, f), w = MathF.Max(h, (x1 - x) * (float)(t.Now / t.Duration)); if (f > 0.99f) { x = m[4].X; w = MathF.Max(h, (x1 - x) * (float)(t.Now / t.Duration)); }
             paint.Fill(new(x, y, x1 - x, h), h / 2, ink with { A = ink.A * 0.28f }); paint.Fill(new(x, y, w, h), h / 2, ink);
         }
         float v = Math.Clamp((f - 0.6f) / 0.4f, 0, 1); if (v <= 0) return;
-        void B(int i, string g, bool ok, float size) => paint.Text(g, m[i] with { Y = m[i].Y - (t.Duration > 0 ? 4 * S : 0) }, size * S * (1 + (ok ? 0.18f * growGlyph[i] : 0)), ink with { A = ink.A * v * (ok ? 1 : 0.35f) }, Align.Center, glyph: true);
+        void B(int i, string g, bool ok, float size) => paint.Text(g, m[i] with { Y = m[i].Y - Lift(m[i].X + m[i].Width / 2) - (t.Duration > 0 ? 4 * S : 0) }, size * S * (1 + (ok ? 0.18f * growGlyph[i] : 0)), ink with { A = ink.A * v * (ok ? 1 : 0.35f) }, Align.Center, glyph: true);
         B(1, "\uF8AC", t.CanPrev, 16); B(2, t.Playing ? "\uF8AE" : "\uF5B0", true, 19); B(3, "\uF8AD", t.CanNext, 16);
     }
     void MediaClick(int i) {
@@ -301,9 +315,9 @@ sealed class BarUi : IDisposable {
     void InstallUpdate() { SaveIfNeeded(true); if (updates.Install()) st.Quit(); }
     void PaintStatus(RectangleF r, Color4 ink) {
         var s = sys.Now; float w = 35 * S, x = r.X + 8 * S;
-        void G(string g) { paint.Text(g, new(x, r.Y, w, r.Height), 23 * S, ink, Align.Center, glyph: true); x += w; }
+        void G(string g) { paint.Text(g, new(x, r.Y - Lift(x + w / 2), w, r.Height), 23 * S, ink, Align.Center, glyph: true); x += w; }
         G(SpeakerGlyph(s)); G(NetGlyph(s)); if (s.HasBattery) G(BatteryGlyph(s));
-        var t = DateTime.Now; var clock = new RectangleF(r.Right - 88 * S, r.Y, 80 * S, r.Height);
+        var t = DateTime.Now; var clock = new RectangleF(r.Right - 80 * S, r.Y -= Lift(r.Right - 40 * S), 72 * S, r.Height);
         paint.Text(t.ToShortTimeString(), clock with { Y = r.Y + r.Height / 2 - 20 * S, Height = 20 * S }, 14 * S, ink, Align.Right, true);
         paint.Text(t.ToString("d MMM"), clock with { Y = r.Y + r.Height / 2, Height = 18 * S }, 11.5f * S, ink with { A = ink.A * 0.88f }, Align.Right);
     }
@@ -458,6 +472,12 @@ sealed class BarUi : IDisposable {
         new() { Text = "Coin", Glyph = "\uE8AB", Detail = settings.PlayerLeft ? "Gauche" : "Droite", Click = () => { settings.PlayerLeft = !settings.PlayerLeft; dirtySettings = true; panel?.Update(); } },
         Toggle("Mini-format au repos", "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle("Effet de rebond", "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),
         Toggle("Se cacher en pause", "\uE769", () => settings.PlayerFold, v => settings.PlayerFold = v), Toggle("Couleur de la pochette", "\uE790", () => settings.PlayerTint, v => settings.PlayerTint = v)];
+    static readonly (string Id, string Name, string Glyph)[] BassModes = [("vague", "Vague", "\uE945"), ("pulsation", "Pulsation", "\uE95E"), ("saut", "Saut des icônes", "\uE74A"), ("tremblement", "Tremblement", "\uE877")];
+    List<Row> BassRows() {
+        Row Mode(string? id, string name, string glyph) { bool now = id is null ? !settings.Bass : settings.Bass && settings.BassMode == id; return new() { Text = name, Glyph = glyph, Selected = now, Detail = now ? "Choisi" : null, Click = () => { settings.Bass = id is not null; if (id is not null) settings.BassMode = id; dirtySettings = true; panel?.Update(); } }; }
+        return [new() { Header = true, Text = "Effet des basses" }, .. BassModes.Select(k => Mode(k.Id, k.Name, k.Glyph)), Mode(null, "Aucun", "\uE711"),
+            new() { Text = "Force", Glyph = "\uE9E9" }, new() { Glyph = "", Get = () => (settings.BassPower - 0.2f) / 1.8f, Set = v => { settings.BassPower = MathF.Round((0.2f + v * 1.8f) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.BassPower * 100:F0} %" }];
+    }
     List<Row> CustomRows() {
         Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => $"{get() * 100:F0} %" };
         return [new() { Header = true, Text = "Personnalisation" },
@@ -469,7 +489,7 @@ sealed class BarUi : IDisposable {
             Go("Widget", "\uE8AB", Kinds.First(k => k.Id == settings.Widget).Name, "widget", WidgetRows),
             Go("Lecteur de musique", "\uE8D6", settings.Player ? "Oui" : "Non", "player", PlayerRows),
             Toggle("Flèche des applis en arrière-plan", "\uE70E", () => settings.Tray, v => settings.Tray = v),
-            Toggle("Trembler sur les basses", "\uE995", () => settings.Bass, v => settings.Bass = v), Slide("", 0.2f, 2, () => settings.BassPower, v => settings.BassPower = MathF.Round(v * 20) / 20)];
+            Go("Effet des basses", "\uE995", settings.Bass ? BassModes.First(k => k.Id == settings.BassMode).Name : "Aucun", "bass", BassRows)];
     }
     List<Row> SettingsRows() => [new() { Header = true, Text = "Réglages" },
         Go("Personnalisation", "\uE771", null, "custom", CustomRows), Toggle("Mises à jour automatiques", "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),

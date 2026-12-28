@@ -30,6 +30,7 @@ static class Program {
             "--dummy-media" => UiCheck.DummyMedia(),
             "--check-ui" => UiCheck.Run(),
             "--check-player" => UiCheck.Run(true),
+            "--check-exits" => GuardianCheck.Exits(12),
             "--check-tray" => TrayCheck.Run(),
             "--check-system" => UiCheck.System_(),
             _ => App.Run(!args.Contains("--keep-taskbar"), args.SkipWhile(a => a != "--seconds").Skip(1).Select(int.Parse).FirstOrDefault())

@@ -21,6 +21,6 @@ static class App {
         using var ui = new BarUi(st, apps, settings, path, native, sys, media, widgets, updates, replace, tray);
         if (replace) { guard.Beat(); native.Hide(); st.Second += () => { if (Native.IsWindow(st.Win.Handle)) guard.Beat(); native.Enforce(); }; }
         if (seconds > 0) new Thread(() => { Thread.Sleep(seconds * 1000); st.Post(st.Quit); }) { IsBackground = true }.Start();
-        ui.Appear(); st.Run(); return 0;
+        ui.Appear(); st.Run(); native.Restore(); return 0; // d'abord la barre de Windows, puis le reste se ferme
     }
 }

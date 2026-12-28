@@ -16,7 +16,7 @@ sealed class PlayerPose {
     public float Size => Smooth(size); public float Opacity => Free ? 1 : Math.Clamp((Out - 0.55f) / 0.45f, 0, 1);
     public bool Usable => Shape is not null && (Free ? appear > 0.9f : Out >= 0.95f);
     public bool Moving => Free && (!glide.Settled || appear < 1 || size is > 0 and < 1 || glide.Squash > 0);
-    public float TakeHit() => glide.TakeHit();
+    public int Hits => glide.Hits; public float TakeHit() => glide.TakeHit();
     public void Reset() { Free = Docked = false; Out = appear = 0; Shape = null; size = 1; }
     static float Smooth(float t) => t * t * (3 - 2 * t); static float Mix(float a, float b, float t) => a + (b - a) * t;
     static float Go(float v, bool on, float dt, float up, float down) => Math.Clamp(v + (on ? dt / up : -dt / down), 0, 1);

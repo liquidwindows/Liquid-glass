@@ -5,23 +5,25 @@ public sealed class Glide {
     public float X { get; private set; } public float V { get; private set; }
     /// 0 : forme normale ; 1 : tres aplati par le choc.
     public float Squash { get; private set; }
-    public bool Settled { get; private set; } = true; bool touched; float hit;
+    public bool Settled { get; private set; } = true; bool touched, kick; float hit; public int Hits { get; private set; }
     public void Place(float x) { X = x; V = Squash = hit = 0; Settled = true; }
     /// La destination change : on repart.
-    public void Send() { Settled = false; touched = false; }
+    public void Send() { Settled = false; touched = false; kick = true; }
     /// Vitesse du dernier choc, remise a zero apres lecture.
     public float TakeHit() { float h = hit; hit = 0; return h; }
     public void Step(float dt, float target, float wall, bool bounce, float unit = 1) {
         Squash *= MathF.Exp(-9 * dt); if (Squash < 0.01f) Squash = 0;
         if (Settled) { X = target; V = 0; return; }
         const float h = 1 / 240f; int side = Math.Sign(wall - target);
+        // Elan de depart : le choc se voit meme sur un court trajet.
+        if (kick) { kick = false; if (bounce && MathF.Abs(target - X) > 60 * unit) V += Math.Sign(target - X) * 1300 * unit; }
         for (float t = 0; t < dt; t += h) {
-            float k = bounce ? 150 : 260, damp = 2 * MathF.Sqrt(k) * (!bounce ? 1 : touched ? 0.45f : 0.2f);
+            float k = bounce ? 150 : 260, damp = 2 * MathF.Sqrt(k) * (!bounce ? 1 : touched ? 0.3f : 0.12f);
             V += (-k * (X - target) - damp * V) * h; X += V * h;
             if (!bounce || side == 0 || (X - wall) * side < 0) continue;
             X = wall; if (V * side <= 0) continue;
-            if (MathF.Abs(V) > 60 * unit) { hit = V; Squash = MathF.Max(Squash, MathF.Min(1, MathF.Abs(V) / (2600 * unit))); }
-            V *= -0.38f; touched = true;
+            if (MathF.Abs(V) > 60 * unit) { hit = V; Hits++; Squash = MathF.Max(Squash, MathF.Min(1, MathF.Abs(V) / (2600 * unit))); }
+            V *= -0.6f; touched = true;
         }
         if (MathF.Abs(X - target) < 0.5f * unit && MathF.Abs(V) < 14 * unit) { X = target; V = 0; Settled = true; }
     }

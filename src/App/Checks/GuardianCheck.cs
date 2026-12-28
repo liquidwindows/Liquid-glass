@@ -19,6 +19,20 @@ static class GuardianCheck {
         var sw = Stopwatch.StartNew(); while (!ok()) { if (sw.Elapsed.TotalSeconds > max) return double.NaN; Thread.Sleep(20); } return sw.Elapsed.TotalSeconds;
     }
     static Process[] Guards(Process app) => Process.GetProcessesByName(Guardian.ExeName).Where(p => p.StartTime >= app.StartTime).ToArray();
+    /// Sorties normales a la chaine : dit qui traine, l'appli, la barre de Windows ou le gardien.
+    public static int Exits(int n) {
+        var c = new Checker();
+        try { for (int k = 1; k <= n; k++) {
+            var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--guardian-subject") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+            var up = Stopwatch.StartNew(); p.StandardOutput.ReadLine(); double start = up.Elapsed.TotalSeconds; Until(() => !NativeTaskbar.IsVisible, 2); double g = Until(() => Guards(p).Length > 0, 3); Thread.Sleep(k % 3 * 300);
+            var sw = Stopwatch.StartNew(); double gone = double.NaN, shown = double.NaN; p.StandardInput.WriteLine("quit");
+            while (sw.Elapsed.TotalSeconds < 9 && (double.IsNaN(gone) || double.IsNaN(shown))) { if (double.IsNaN(gone) && p.HasExited) gone = sw.Elapsed.TotalSeconds; if (double.IsNaN(shown) && NativeTaskbar.IsVisible) shown = sw.Elapsed.TotalSeconds; Thread.Sleep(10); }
+            Thread.Sleep(500); bool still = NativeTaskbar.IsVisible;
+            c.Check($"{k} : demarrage {start:F1} s, gardien {g:F1} s, appli finie {gone:F2} s, barre {shown:F2} s, encore la {still}, code {(p.HasExited ? p.ExitCode : -9)}", gone < 2 && shown < 2 && still);
+            if (!p.HasExited) p.Kill(); NativeTaskbar.RestoreNow(); Until(() => Guards(p).Length == 0, 3);
+        } } finally { NativeTaskbar.RestoreNow(); }
+        return c.Done("SORTIES");
+    }
     public static int Run() {
         var c = new Checker(); bool before = NativeTaskbar.IsVisible; c.Check("barre de Windows visible au depart", before);
         void Case(string name, double max, Action<Process, nint> act, string? touch = null) {

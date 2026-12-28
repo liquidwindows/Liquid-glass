@@ -34,8 +34,17 @@ public class StretchTests {
     static LayoutResult L(float width, IReadOnlyList<float>? labels = null, bool swap = false) => BarLayout.Compute(5, new SizeF(1920, 700), 1920, 1.25f, width, 176, 206, 0, swap, labels);
     [Fact] public void Les_titres_prennent_la_place_libre_sans_deborder() {
         float[] want = [0, 60, 190, 190, 0]; var l = L(900, want); Assert.True(l.Icons[^1].Right <= l.Status.Left + 0.1f); Assert.Equal(l.Cell, l.Icons[0].Width, 1); Assert.Equal(l.Cell + 60 * 1.25f, l.Icons[1].Width, 1); Assert.Equal(l.Icons[2].Width, l.Icons[3].Width, 1); Assert.True(l.Icons[2].Width > l.Icons[1].Width);
-        var s = L(580, want); Assert.All(s.Icons, r => Assert.Equal(s.Cell, r.Width, 1));
+        var s = L(560, want); Assert.All(s.Icons, r => Assert.Equal(s.Cell, r.Width, 1));
+        var few = BarLayout.Fit([0, 190, 190, 190], 150); Assert.Equal([0f, 75, 75, 0], few);
     }
     [Fact] public void Coin_gauche_les_gouttes_changent_de_cote() { var l = L(0, null, true); Assert.True(l.Right!.Value.Right < l.Bar.X && l.Left!.Value.X > l.Bar.Right); Assert.Equal(new(HitKind.Media, 2), BarLayout.HitTest(l, new(l.Media![2].X + 5, l.Bar.Y + 20))); Assert.Equal(new(HitKind.Media, 4), BarLayout.HitTest(l, new(l.Media[2].X + 5, l.Bar.Bottom - 6))); }
     [Fact] public void Reglages_absurdes() { var s = new Settings { Stretch = "x", BassPower = 90 }; s.Clamp(); Assert.Equal(("titres", 2f), (s.Stretch, s.BassPower)); }
+}
+public class WaveTests {
+    [Fact] public void Une_vague_par_coup_qui_s_eloigne_et_disparait() {
+        var w = new BassWaves(); for (int i = 0; i < 6; i++) w.Step(1 / 60f, 1, 900, true); Assert.Equal(1, w.Beats); Assert.True(w.At(80) > 4);
+        for (int i = 0; i < 24; i++) w.Step(1 / 60f, 0.9f, 900, true); Assert.Equal(1, w.Beats); Assert.True(w.At(80) < 0.1f); Assert.True(w.At(w[0].Front) > 3); for (int i = 0; i < 60; i++) w.Step(1 / 60f, 0, 900, true); Assert.False(w.Any);
+    }
+    [Fact] public void Jamais_plus_de_quatre_vagues() { var w = new BassWaves(); for (int i = 0; i < 200; i++) w.Step(1 / 60f, i % 11 < 5 ? 1 : 0, 5000, true); Assert.True(w.Beats > 10); Assert.Equal(default, w[BassWaves.Max]); Assert.True(w.At(500) < 4 * BassWaves.Height); }
+    [Fact] public void Mode_inconnu() { var s = new Settings { BassMode = "?" }; s.Clamp(); Assert.Equal("vague", s.BassMode); }
 }

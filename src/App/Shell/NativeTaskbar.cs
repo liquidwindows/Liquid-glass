@@ -10,7 +10,8 @@ sealed class NativeTaskbar : IDisposable {
     public bool Peeking => DateTime.UtcNow < peekUntil;
 
     public NativeTaskbar() => onShow = (_, _, h, obj, _, _, _) => { if (obj == 0 && h == Tray) Enforce(); };
-    public static void RestoreNow() { if (Tray is var h && h != 0 && !Native.IsWindowVisible(h)) Native.ShowWindowAsync(h, 8); }
+    /// Sans regarder si elle est visible : un ordre de masquage peut etre encore en attente, et celui-ci doit passer apres.
+    public static void RestoreNow() { if (Tray is var h && h != 0) Native.ShowWindowAsync(h, 8); }
     public void Hide() { hidden = true; Rehook(); Enforce(); }
     public void Restore() { hidden = false; Unhook(); RestoreNow(); }
     public void ShowFor(TimeSpan t) { peekUntil = DateTime.UtcNow + t; RestoreNow(); }

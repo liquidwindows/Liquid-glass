@@ -11,11 +11,12 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Clic sur une appli** : l'ouvrir, l'afficher ou la réduire. Avec plusieurs fenêtres, une liste s'ouvre.
 - **Clic droit sur une appli** : nouvelle fenêtre, épingler, fermer.
 - **Clic à droite, près de l'heure** : son, luminosité, réseau et batterie. La molette règle le son.
-- **Icônes de Discord, Steam, etc.** : « Afficher la barre Windows » la ramène pendant 15 secondes.
-
-- **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Les applis restent groupées au milieu.
+- **Flèche `^`** : les applis en arrière-plan (Discord, Steam, etc.). Clic, double-clic et clic droit marchent comme sous Windows. S'il en manque une, « Afficher la barre Windows » ramène celle d'origine pendant 15 secondes.
+- **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Dans Personnalisation, choisis ce que la place en plus apporte : les titres des fenêtres, une barre plus grosse, ou les applis à gauche.
 - **Spotify, à droite** : titre, pochette, précédent, pause et suivant. Un clic sur le titre ouvre Spotify. La goutte sort du côté de la barre quand Spotify a un morceau chargé.
 - **Widget, à gauche** : météo, horloge, processeur et mémoire, ou note. Clic droit pour en changer.
+- **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format, repli en pause et couleur de la pochette se règlent au même endroit.
+- **Effet des basses** : clic droit sur ⊞, « Personnalisation ». Vague, pulsation, saut des icônes, tremblement ou aucun, avec la force au choix.
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 
 ## Mises à jour
@@ -38,3 +39,5 @@ Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite.
 - Les vidéos protégées, comme Netflix, peuvent paraître noires à travers le verre.
 - La météo vient d'Open-Meteo : seuls le nom de ville que tu tapes et sa position arrondie lui sont envoyés.
 - Aucune image de l'écran n'est enregistrée ni envoyée.
+- Pour l'effet des basses, l'appli mesure le son que joue le PC, jamais le micro. Rien n'est enregistré ni envoyé.
+- Un antivirus peut réagir, car l'appli n'est pas signée. En cas d'alerte, fais analyser le fichier par ton antivirus avant de l'autoriser.

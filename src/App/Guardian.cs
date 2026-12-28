@@ -47,7 +47,10 @@ sealed class Guardian(string? relaunch = null) : IDisposable {
         bool crashed = hung || GetExitCodeProcess(handle, out uint code) && code is not (0 or 1 or uint.MaxValue);
         if (crashed && relaunch.Length > 0 && MayRestart()) Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "LiquidWindows.exe"), relaunch) { UseShellExecute = false });
         else crashed = false;
-        NativeTaskbar.RestoreNow(); Thread.Sleep(300); if (!crashed) NativeTaskbar.RestoreNow(); return 0;
+        NativeTaskbar.RestoreNow(); if (crashed) return 0;
+        // Reste encore 2 s pour s'assurer qu'elle est bien la, sauf si l'appli a ete rouverte entre-temps.
+        for (int i = 0; i < 8; i++) { Thread.Sleep(250); if (Mutex.TryOpenExisting(@"Local\LiquidWindows-instance" + Environment.GetEnvironmentVariable("LIQUID_INSTANCE"), out var again)) { again.Dispose(); break; } if (i == 0 || !NativeTaskbar.IsVisible) NativeTaskbar.RestoreNow(); }
+        return 0;
     }
     /// Au plus deux relances en cinq minutes ; le compte se transmet d'un lancement a l'autre.
     static bool MayRestart() {

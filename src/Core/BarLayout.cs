@@ -11,7 +11,7 @@ public sealed record LayoutResult(GlassShape Bar, RectangleF Start, IReadOnlyLis
 
 /// Place les elements de la barre. Les rectangles sont des cases sur toute la hauteur.
 public static class BarLayout {
-    public const float Height = 76.8f, Gap = 12.8f, MaxIcon = 40, MinIcon = 28, Pad = 16, StatusWidth = 216, Cell = 1.4f, SideGap = 15, GripWidth = 14, MediaButton = 38, MaxLabel = 190, MinLabel = 44, TrayWidth = 34;
+    public const float Height = 76.8f, Gap = 12.8f, MaxIcon = 40, MinIcon = 28, Pad = 16, StatusWidth = 198, Cell = 1.4f, SideGap = 15, GripWidth = 14, MediaButton = 38, MaxLabel = 190, MinLabel = 64, TrayWidth = 34;
     public const float MinWidth = 2 * Pad + StatusWidth + 4 * MinIcon * Cell;
 
     /// `labels` : largeur voulue pour le titre de chaque appli, 0 sans titre.
@@ -44,11 +44,13 @@ public static class BarLayout {
         return [new(m.X, m.Y, from - m.X, m.H), new(from, m.Y, b, m.H), new(from + b, m.Y, b, m.H), new(from + 2 * b, m.Y, b, m.H), new(x, m.Bottom - low, m.Right - 20 * scale - x, low)];
     }
     /// Partage la place entre les titres : les courts gardent leur largeur, les longs sont coupes au meme endroit.
+    /// S'il n'y a pas la place pour tous, les premieres applis en ont un, plutot que personne.
     public static float[] Fit(IReadOnlyList<float> want, float free) {
         var r = want.Select(v => Math.Clamp(v, 0, MaxLabel)).ToArray(); if (r.Sum() <= free) return r;
+        float need = 0; for (int i = 0; i < r.Length; i++) { need += MathF.Min(r[i], MinLabel); if (need > free) { Array.Clear(r, i, r.Length - i); break; } } if (r.Sum() <= free) return r;
         float cap = 0, left = MathF.Max(0, free); int n = r.Count(v => v > 0);
         foreach (var v in r.Where(v => v > 0).Order()) { if ((v - cap) * n > left) { cap += left / n; break; } left -= (v - cap) * n; cap = v; n--; }
-        return cap < MinLabel ? new float[r.Length] : r.Select(v => MathF.Min(v, cap)).ToArray();
+        return r.Select(v => MathF.Min(v, cap)).ToArray();
     }
     public static float Natural(int apps, bool tray = false) => 2 * Pad + StatusWidth + (tray ? TrayWidth : 0) + (apps + 1) * MaxIcon * Cell;
     /// Largeur voulue quand on tire un bord jusqu'a `x` : l'autre bord suit, la barre reste centree.

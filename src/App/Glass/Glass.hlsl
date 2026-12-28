@@ -5,9 +5,10 @@ cbuffer P : register(b0) {
   float2 srcOffset; float strength; float bezel;
   float blur; float tint; float highlight; float hasSource;
   float merge; float count; float theme; float contrast; // theme : 0 textes blancs, 1 textes noirs
-  float shadow; float unit; float2 unused;
+  float shadow; float unit; float waveTop; float waveFrom; // vagues : au-dessous de waveTop, a partir de waveFrom
   float4 rects[8];
   float4 radii[8];
+  float4 waves[4]; // distance parcourue, hauteur, largeur
 };
 float4 VS(uint id : SV_VertexID) : SV_Position {
   float2 uv = float2((id << 1) & 2, id & 2);
@@ -28,6 +29,12 @@ float field(float2 p) {
   for (int i = 0; i < (int)count; i++) d = join(d, box(p, rects[i], radii[i].x));
   return d;
 }
+// Les vagues soulevent la barre et ses gouttes, pas les panneaux au-dessus.
+float lift(float2 p) {
+  float s = 0, x = abs(p.x - waveFrom);
+  for (int i = 0; i < 4; i++) if (waves[i].y != 0) { float d = (x - waves[i].x) / waves[i].z; s += waves[i].y * exp(-d * d); }
+  return s * smoothstep(waveTop - 26 * unit, waveTop - 14 * unit, p.y);
+}
 float3 pick(float2 q) { return src.SampleLevel(smp, q / srcSize, 0).rgb; }
 // Ramene la luminosite du verre dans une plage ou le texte reste lisible, sans changer la teinte.
 float3 readable(float3 col) {
@@ -38,13 +45,14 @@ float3 readable(float3 col) {
   return to < y ? col * to / max(y, 1e-3) : lerp(col, 1, (to - y) / max(1 - y, 1e-3));
 }
 float4 shade(float2 p) {
-  float d = field(p), alpha = saturate(0.5 - d);
+  float2 w = float2(p.x, p.y + lift(p));
+  float d = field(w), alpha = saturate(0.5 - d);
   // Ombre douce autour du verre, pour qu'il se detache d'une page blanche.
   float under = 0;
-  if (alpha < 1 && shadow > 0) { float s = saturate(1 - max(field(p - float2(0, 2 * unit)), 0) / (14 * unit)); under = s * s * shadow; }
+  if (alpha < 1 && shadow > 0) { float s = saturate(1 - max(field(w - float2(0, 2 * unit)), 0) / (14 * unit)); under = s * s * shadow; }
   if (alpha <= 0) return float4(0, 0, 0, under);
   float2 e = float2(1, 0);
-  float2 n = float2(field(p + e.xy) - field(p - e.xy), field(p + e.yx) - field(p - e.yx));
+  float2 n = float2(field(w + e.xy) - field(w - e.xy), field(w + e.yx) - field(w - e.yx));
   n /= max(length(n), 1e-4);
   float t = saturate(1 + d / bezel);
   float2 q = p - n * strength * t * t;
