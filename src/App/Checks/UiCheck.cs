@@ -23,6 +23,7 @@ static class UiCheck {
         var list = new Windows.Media.Playback.MediaPlaybackList();
         foreach (var t in new[] { "Premier morceau au titre vraiment tres long", "Deuxieme morceau" }) {
             var i = new Windows.Media.Playback.MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav))); var p = i.GetDisplayProperties(); p.Type = Windows.Media.MediaPlaybackType.Music; p.MusicProperties.Title = t; p.MusicProperties.Artist = "Artiste d'essai";
+            if (list.Items.Count == 1) { png = Path.Combine(dir.FullName, "b.png"); using var b = new Bitmap(300, 300); using var g = Graphics.FromImage(b); g.Clear(Color.RoyalBlue); g.FillEllipse(Brushes.LimeGreen, 60, 60, 180, 180); b.Save(png, ImageFormat.Png); }
             p.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(Windows.Storage.StorageFile.GetFileFromPathAsync(png).AsTask().Result); i.ApplyDisplayProperties(p); list.Items.Add(i);
         }
         using var player = new Windows.Media.Playback.MediaPlayer { Source = list, Volume = 0 }; player.Play(); using var end = new System.Windows.Forms.Timer { Interval = 105000, Enabled = true }; end.Tick += (_, _) => Application.Exit(); Application.Run(); return 0;
@@ -35,10 +36,10 @@ static class UiCheck {
     }
     static byte[] Dot(int n) { const int k = TrayIcon.Px; var o = new byte[k * k * 4]; for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) if ((x - 15.5) * (x - 15.5) + (y - 15.5) * (y - 15.5) < 230) { int i = (y * k + x) * 4; o[i] = (byte)(n * 30); o[i + 1] = (byte)(255 - n * 25); o[i + 2] = (byte)(n % 2 * 220); o[i + 3] = 255; } return o; }
     static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
-    public static int Run(bool player = false, bool fresh = false) {
+    public static int Run(bool player = false, bool fresh = false, bool music = false) {
         Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
-        var settings = new Settings { Pinned = Apps.ImportPins() };
+        var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
         using var st = new Stage(); using var native = new NativeTaskbar(); using var sys = new SystemMonitor(); using var media = new MediaWatcher("LiquidWindows"); using var widgets = new WidgetData(); using var updates = new Updater(() => false); using var apps = new Apps(settings.Pinned);
         int w = st.Win.Bounds.Width, h = st.Win.Bounds.Height; int[] back = [];
         using var tex = st.Dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.ShaderResource)); st.TestSource = tex;
@@ -61,6 +62,33 @@ static class UiCheck {
                 st.Post(ui.Appear); var start = On(st, () => ui.Layout.Start); Move(Mid(start), 900);
                 c.Check("barre affichee", On(st, () => st.Reveal == 1)); c.Check("icones chargees", On(st, () => ui.IconsReady)); Shot("ui-barre");
                 PointF Btn(int i) => On(st, () => Mid(ui.Layout.Media![i]));
+                if (music) {
+                    PointF At(float dx) => On(st, () => { var s = ui.Layout.Right!.Value; return new PointF(s.X + dx * s.H, s.Y + s.H / 2); }); string Title() => On(st, () => media.Now?.Title ?? ""); static bool Near(Rgb a, Rgb b) => MathF.Abs(a.R - b.R) + MathF.Abs(a.G - b.G) + MathF.Abs(a.B - b.B) < 0.25f;
+                    void Wheel(int n) { Native.PostMessageW(st.Win.Handle, 0x20A, n * 120 << 16, 0); Thread.Sleep(400); } var start1 = Mid(start);
+                    bool Wait(Func<bool> f, int ms = 4000) { var w0 = Stopwatch.StartNew(); while (w0.ElapsedMilliseconds < ms) { if (On(st, f)) return true; Thread.Sleep(60); } return false; }
+                    // Contours
+                    Thread.Sleep(900); var c1 = On(st, () => ui.RimColors); c.Check($"contours rouge et or ({c1.A.R:F1} {c1.A.G:F1} {c1.A.B:F1})", On(st, () => ui.RimForce) > 0.9f && c1.A.R > 0.8f && c1.A.B < 0.5f); Shot("music-contours"); st.Post(() => ui.TestBass = 1); Thread.Sleep(300); Shot("music-basse"); st.Post(() => ui.TestBass = 0); Thread.Sleep(500);
+                    // Changement de morceau par Maj + glisser
+                    var from = At(0.5f); Move(from, 200); st.Post(() => ui.TestShift = true); Thread.Sleep(60); Native.PostMessageW(st.Win.Handle, 0x201, 0, (int)from.Y << 16 | (int)from.X); Move(new(from.X - 120, from.Y), 250); Shot("music-glisse"); Native.PostMessageW(st.Win.Handle, 0x202, 0, (int)from.Y << 16 | (int)from.X - 120); st.Post(() => ui.TestShift = false);
+                    c.Check("Maj + glisser a gauche : morceau suivant", Wait(() => media.Now?.Title.StartsWith("Deux") == true)); c.Check("le lecteur n'a pas bouge", !settings.PlayerPlaced); c.Check("la couleur se propage", Wait(() => ui.Sweeping, 2500)); Thread.Sleep(350); Shot("music-vague"); Thread.Sleep(2200); var c2 = On(st, () => ui.RimColors); c.Check("nouvelle couleur", !Near(c1.A, c2.A) && c2.A.R < 0.6f && !On(st, () => ui.Sweeping));
+                    // Grand lecteur
+                    var cov = At(0.5f); Move(cov, 200); Click(cov); c.Check("clic sur la pochette : grand lecteur", On(st, () => ui.OpenPanel?.Id) == "big"); Thread.Sleep(900); Shot("music-grand");
+                    int cells = On(st, () => ui.OpenPanel!.Rows.FindIndex(r => r.Cells is not null)); PointF Cel(int i) => On(st, () => ui.RowCenter(cells, (i + 0.5f) / 5)); var can = On(st, () => (media.Now?.CanShuffle, media.Now?.CanRepeat, media.Now?.Duration)); Console.WriteLine($"(faux lecteur : aleatoire {can.CanShuffle}, repetition {can.CanRepeat}, duree {can.Duration})");
+                    Click(Cel(2)); c.Check("grand lecteur : pause", Wait(() => media.Now is { Playing: false })); Click(Cel(2)); c.Check("grand lecteur : lecture", Wait(() => media.Now is { Playing: true }));
+                    if (can.CanShuffle == true) { Click(Cel(0)); Thread.Sleep(1600); c.Check("aleatoire", On(st, () => media.Now is { Shuffle: true })); Click(Cel(0)); } if (can.CanRepeat == true) { Click(Cel(4)); Thread.Sleep(1600); c.Check("repetition", On(st, () => media.Now is { Repeat: not 0 })); }
+                    int vol = On(st, () => ui.OpenPanel!.Rows.FindIndex(r => r.GlyphClick is not null)); c.Check("volume du lecteur seul", vol > 0); if (vol > 0) { Click(RowPoint(vol, 0.5f)); Thread.Sleep(1200); var v = Mixer.Read().Where(m => m.Name.Contains("Liquid")).Select(m => m.Volume).FirstOrDefault(); c.Check($"volume a la moitie ({v:F2})", Math.Abs(v - 0.5f) < 0.06f); }
+                    st.Post(ui.CloseNow); Move(At(2.2f), 900); Wheel(2); Thread.Sleep(900); var v2 = Mixer.Read().Where(m => m.Name.Contains("Liquid")).Select(m => m.Volume).FirstOrDefault(); c.Check($"molette : volume du lecteur ({v2:F2})", v2 is > 0.54f and < 0.65f); Move(start1, 300);
+                    // Arret programme
+                    st.Post(() => ui.StopSleep(DateTime.UtcNow.AddSeconds(8))); Native.PostMessageW(st.Win.Handle, 0x2B1, 7, 0); Thread.Sleep(6600); c.Check("session verrouillee : rien d'affiche", On(st, () => !st.Live)); var low = Mixer.Read().Where(m => m.Name.Contains("Liquid")).Select(m => m.Volume).FirstOrDefault(); c.Check($"arret programme : le son baisse ({low:F2})", low < 0.2f); c.Check("arret programme : pause", Wait(() => media.Now is { Playing: false })); Thread.Sleep(3600); var up = Mixer.Read().Where(m => m.Name.Contains("Liquid")).Select(m => m.Volume).FirstOrDefault(); c.Check($"arret programme : volume rendu ({up:F2})", Math.Abs(up - v2) < 0.03f && On(st, () => ui.Sleep.End is null)); Native.PostMessageW(st.Win.Handle, 0x2B1, 8, 0); st.Post(ui.Appear); Thread.Sleep(2200); c.Check("musique arretee : contours eteints", On(st, () => ui.RimForce) < 0.1f); st.Post(media.Toggle); Wait(() => media.Now is { Playing: true });
+                    // Paroles, vinyle, fond, historique
+                    c.Check("paroles eteintes au depart", !new Settings().Lyrics); st.Post(() => { settings.Lyrics = true; settings.Vinyl = settings.CoverBack = true; ui.LyricStore.Put(media.Now!, "[00:00.00]Une phrase d'essai\n[00:08.00]Puis une autre, un peu plus longue\n[00:16.00]Encore une\n[00:24.00]Et la suite\n[00:32.00]Presque fini\n[00:40.00]Fin de l'essai\n[00:50.00]Bis"); }); c.Check("paroles au-dessus du lecteur", Wait(() => ui.Line.Length > 0)); float s0 = On(st, () => ui.Spin); Thread.Sleep(700); c.Check("vinyle tourne", On(st, () => ui.Spin) != s0); Shot("music-paroles"); SetBackOn(true); Shot("music-clair"); SetBackOn(false);
+                    c.Check("historique : 2 morceaux, le dernier devant", On(st, () => ui.Songs.Songs.Count == 2 && ui.Songs.Songs[0].Title.StartsWith("Deux")));
+                    Click(At(0.5f), true); c.Check("reglages du lecteur", On(st, () => ui.OpenPanel?.Id) == "player"); Click(RowOf("Couleurs et effets") is var q && q.Y > 0 && On(st, () => ui.OpenPanel!.ContentHeight > LiquidWindows.Ui.Panel.MaxHeight) ? Reach("Couleurs et effets") : q); c.Check("page des effets", On(st, () => ui.OpenPanel?.Id) == "effects"); Shot("music-effets"); Click(RowOf("Contours de la pochette")); Thread.Sleep(1800); c.Check("contours coupes", !settings.Rim && On(st, () => ui.RimForce) < 0.05f); st.Post(() => { settings.Rim = true; settings.Lyrics = false; ui.CloseNow(); });
+                    // Annonce, barre cachee
+                    st.Post(() => settings.Announce = true); Move(new(5, 5), 1600); c.Check("barre cachee, rien d'affiche", On(st, () => !st.Shown && !st.Live)); media.Previous(); Thread.Sleep(300); c.Check("nouveau morceau : annonce dans le coin", Wait(() => ui.Announcing && st.Live && !st.Shown && ui.Player.Free, 6000)); Thread.Sleep(900); Shot("music-annonce"); c.Check("puis elle repart", Wait(() => !st.Live, 8000));
+                    PointF Reach(string t) { st.Post(() => ui.OpenPanel!.Scroll = 9999); Thread.Sleep(50); st.Post(() => ui.OpenPanel!.Update()); Thread.Sleep(200); return RowOf(t); } void SetBackOn(bool l) { st.Post(() => SetBack(l)); Thread.Sleep(900); }
+                    return;
+                }
                 if (fresh) {
                     void Down(PointF p) => Native.PostMessageW(st.Win.Handle, 0x201, 0, (int)p.Y << 16 | (int)p.X & 0xFFFF);
                     void Up(PointF p) { Native.PostMessageW(st.Win.Handle, 0x202, 0, (int)p.Y << 16 | (int)p.X & 0xFFFF); Thread.Sleep(500); }

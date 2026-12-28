@@ -17,9 +17,14 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Clic sur l'heure** : le calendrier et le minuteur. À la fin du minuteur, la barre monte et fait une vague ; en plein écran, il n'y a qu'un son.
 - **Flèche `^`** : les applis en arrière-plan (Discord, Steam, etc.). Clic, double-clic et clic droit marchent comme sous Windows. S'il en manque une, « Afficher la barre Windows » ramène celle d'origine pendant 15 secondes.
 - **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Dans Personnalisation, choisis ce que la place en plus apporte : les titres des fenêtres, une barre plus grosse, ou les applis à gauche.
-- **Spotify, à droite** : titre, pochette, précédent, pause et suivant. Un clic sur le titre ouvre Spotify. La goutte sort du côté de la barre quand Spotify a un morceau chargé.
+- **Lecteur, à droite** : titre, pochette, précédent, pause et suivant. Il suit Spotify, ou un autre lecteur s'il est le seul à jouer (YouTube dans un navigateur, Deezer, VLC, etc.). Un clic sur le titre ouvre l'appli.
+- **Grand lecteur** : clique sur la pochette. Tu y trouves la progression, l'aléatoire, la répétition, le son du lecteur seul, l'arrêt programmé, les derniers morceaux et le choix du lecteur.
+- **Changer de morceau** : garde Maj enfoncée et glisse la pochette vers la gauche (suivant) ou la droite (précédent). La molette sur le lecteur règle son volume, sans toucher au reste du PC.
+- **Couleurs et effets** : clic droit sur le lecteur. Les contours de la barre prennent les couleurs de la pochette, battent avec les basses et changent en vague au nouveau morceau. Progression sur le contour, pochette floue en fond, vinyle, retournement et égaliseur se règlent au même endroit.
+- **Annonce** : barre cachée, chaque nouveau morceau s'affiche 5 secondes dans le coin. Jamais en plein écran, ni pour les vidéos d'un navigateur.
+- **Paroles** : désactivées au départ. La phrase en cours s'affiche au-dessus du lecteur, quand le morceau a des paroles minutées.
 - **Widget, à gauche** : météo, horloge, processeur et mémoire, note, ou minuteur. Clic droit pour en changer.
-- **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format, repli en pause et couleur de la pochette se règlent au même endroit.
+- **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format et repli en pause se règlent au même endroit.
 - **Déplacer le lecteur** : attrape-le par sa pochette ou son titre, et pose-le où tu veux. Il s'aimante aux bords. Un double-clic sur le titre le remet dans son coin. Dans ses réglages : « Rejoint la barre » et « Rester en plein écran » (désactivé au départ).
 - **Thèmes** : « Personnalisation », puis « Thème ». « Créer un fichier à partager » en pose un sur le Bureau ; tes amis l'ouvrent avec « Ouvrir un thème reçu ».
 - **Mode jeu** : en plein écran, les effets et la capture de l'écran se coupent.
@@ -46,6 +51,8 @@ Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite.
 - Au départ, la barre n'apparaît pas dans les captures, les enregistrements ni les partages d'écran. Pour la montrer : clic droit sur ⊞, « Visible à l'enregistrement ». Le fond dans le verre est alors une photo, refaite quand la barre monte ou quand tu changes de fenêtre, au lieu de bouger en direct. À chaque nouvelle photo, la barre peut disparaître un court instant de l'enregistrement, pas de ton écran.
 - Les vidéos protégées, comme Netflix, peuvent paraître noires à travers le verre.
 - La météo vient d'Open-Meteo : seuls le nom de ville que tu tapes et sa position arrondie lui sont envoyés.
+- Les paroles viennent de LRCLIB : si tu les actives, le titre, l'artiste et la durée de chaque morceau lui sont envoyés. Rien ne part tant que l'option est éteinte.
+- Les 40 derniers morceaux sont gardés dans un fichier de ton PC, jamais envoyés. « Tout effacer » les supprime, et une option coupe l'historique.
 - Aucune image de l'écran n'est enregistrée ni envoyée.
 - Pour les effets du son, l'appli mesure le son que joue le PC, jamais le micro. Rien n'est enregistré ni envoyé.
 - Un antivirus peut réagir, car l'appli n'est pas signée. En cas d'alerte, fais analyser le fichier par ton antivirus avant de l'autoriser.

@@ -30,10 +30,10 @@ sealed class SystemMonitor : IDisposable {
             if (v is not null || m is not null) Audio.Set(v, m);
             if (b is { } x) Brightness.Set(x);
             KeyValuePair<string, (float? Volume, bool? Mute)>[] todo; lock (gate) { todo = wantApps.ToArray(); wantApps.Clear(); } foreach (var (k, w) in todo) SystemState.Mixer.Set(k, w.Volume, w.Mute);
-            if (active && mixerOn) { var l = SystemState.Mixer.Read(); lock (gate) if (wantApps.Count == 0) Mixer = l; }
+            if (mixerOn) { var l = SystemState.Mixer.Read(); lock (gate) if (wantApps.Count == 0) Mixer = l; }
             if (active) { var s = Read(); lock (gate) if (wantVolume is null && wantMute is null && wantBrightness is null) Now = s; }
             } catch (Exception e) { Console.Error.WriteLine($"etat du systeme : {e.Message}"); }
-            wake.WaitOne(active ? 1500 : -1);
+            wake.WaitOne(active || mixerOn ? 1500 : -1);
         }
     }
     public static Snapshot Read() {

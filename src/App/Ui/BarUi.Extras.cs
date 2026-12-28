@@ -112,13 +112,13 @@ sealed partial class BarUi {
     void PaintCells(Row row, RectangleF r, float a, Color4 ink) {
         var c = row.Cells!; int over = PartAt(r, c.Count, Pointer);
         for (int i = 0; i < c.Count; i++) {
-            var q = Part(r, i, c.Count); float h = r.Height - 4 * S, w = MathF.Min(q.Width - 4 * S, MathF.Max(h, paint.Measure(c[i].Text, 13.5f * S, true) + 20 * S)); var pill = new RectangleF(q.X + (q.Width - w) / 2, q.Y + 2 * S, w, h);
+            var q = Part(r, i, c.Count); float h = r.Height - 4 * S, w = MathF.Min(q.Width - 4 * S, c[i].Glyph ? h : MathF.Max(h, paint.Measure(c[i].Text, 13.5f * S, true) + 20 * S)); var pill = new RectangleF(q.X + (q.Width - w) / 2, q.Y + 2 * S, w, h);
             if (c[i].On) paint.Fill(pill, h / 2, ink with { A = 0.92f * a }); else if (i == over && c[i].Click is not null) paint.Fill(pill, h / 2, ink with { A = 0.14f * a });
-            bool black = ink.R < 0.5f; Color4 col = c[i].On ? (black ? new(1, 1, 1, a) : new(0.05f, 0.06f, 0.1f, a)) : ink with { A = a * (c[i].Dim ? 0.5f : 1) }; paint.Text(c[i].Text, q, 13.5f * S, col, Align.Center, c[i].On || c[i].Click is not null);
+            bool black = ink.R < 0.5f; Color4 col = c[i].On ? (black ? new(1, 1, 1, a) : new(0.05f, 0.06f, 0.1f, a)) : ink with { A = a * (c[i].Dim ? 0.5f : 1) }; paint.Text(c[i].Text, q, (c[i].Glyph ? 17 : 13.5f) * S, col, Align.Center, !c[i].Glyph && (c[i].On || c[i].Click is not null), c[i].Glyph);
         }
     }
     // --- Volume par appli ------------------------------------------------------------------
-    void OpenMixer() { sys.MixerOn = true; Open(new("mixer", panel?.Anchor ?? Center(new(HitKind.Status)), 360, MixerRows)); }
+    void OpenMixer() { Open(new("mixer", panel?.Anchor ?? Center(new(HitKind.Status)), 360, MixerRows)); }
     List<Row> MixerRows() {
         var rows = new List<Row> { new() { Header = true, Text = "Volume par appli" } }; var all = sys.Mixer; if (all.Count == 0) rows.Add(new() { Text = "Aucune appli n'utilise le son", Glyph = "\uE74F" });
         foreach (var s in all) {

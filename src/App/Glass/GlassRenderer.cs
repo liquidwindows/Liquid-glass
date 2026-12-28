@@ -14,6 +14,8 @@ record struct GlassLook(float Strength, float Bezel, float Blur, float Tint, flo
     public static readonly GlassLook Default = new(36, 28, 2.5f, 0.08f, 0.8f);
 }
 
+readonly record struct RimLight(Rgb A0, Rgb B0, Rgb A1, Rgb B1, float Force, float Phase, float Front, float From);
+
 sealed unsafe class GlassRenderer : IDisposable {
     public const int MaxShapes = 8;
     [StructLayout(LayoutKind.Sequential)]
@@ -25,6 +27,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         public fixed float Waves[16];
         public float RippleLift, RippleFreq, RipplePhase, Unused;
         public float TintR, TintG, TintB, TintA, GlowR, GlowG, GlowB, GlowA;
+        public System.Numerics.Vector4 RimA0, RimB0, RimA1, RimB1, Track, Done;
     }
     readonly ID3D11Device dev; readonly ID3D11DeviceContext ctx;
     readonly ID3D11VertexShader vs; readonly ID3D11PixelShader ps, lumPs;
@@ -37,6 +40,8 @@ sealed unsafe class GlassRenderer : IDisposable {
     /// Vagues des basses : distance, hauteur et largeur, en pixels, depuis `WaveFrom`.
     public readonly (float X, float Lift, float Width)[] Waves = new (float, float, float)[4]; public float WaveTop, WaveFrom;
     public GlassColors Colors = Themes.Colors("verre", 0, 0);
+    /// Contours a la couleur de la pochette : couleurs d'avant et d'apres le passage de la vague, force, phase du degrade, distance et origine de la vague.
+    public RimLight Rim; public (GlassShape Shape, float Part, float Force) Progress;
     /// Ondulation continue : hauteur, frequence, phase.
     public (float Lift, float Freq, float Phase) Ripple;
     /// Luminosite derriere la barre, de 0 a 1.
@@ -67,7 +72,8 @@ sealed unsafe class GlassRenderer : IDisposable {
             Blur = Look.Blur, Tint = Look.Tint, Highlight = Look.Highlight, HasSource = source is null ? 0 : 1, Merge = merge,
             Count = Math.Min(shapes.Length, MaxShapes),
             Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom, RippleLift = Ripple.Lift, RippleFreq = Ripple.Freq, RipplePhase = Ripple.Phase,
-            TintR = Colors.Tint.R, TintG = Colors.Tint.G, TintB = Colors.Tint.B, TintA = Colors.TintAmount, GlowR = Colors.Glow.R, GlowG = Colors.Glow.G, GlowB = Colors.Glow.B, GlowA = Colors.GlowAmount };
+            TintR = Colors.Tint.R, TintG = Colors.Tint.G, TintB = Colors.Tint.B, TintA = Colors.TintAmount, GlowR = Colors.Glow.R, GlowG = Colors.Glow.G, GlowB = Colors.Glow.B, GlowA = Colors.GlowAmount,
+            RimA0 = V(Rim.A0, Rim.Force), RimB0 = V(Rim.B0, Rim.Phase), RimA1 = V(Rim.A1, Rim.Front), RimB1 = V(Rim.B1, Rim.From), Track = new(Progress.Shape.X, Progress.Shape.Y, Progress.Shape.W, Progress.Shape.H), Done = new(Progress.Part, Progress.Force, 0, 0) };
         for (int i = 0; i < 4; i++) { p.Waves[i * 4] = Waves[i].X; p.Waves[i * 4 + 1] = Waves[i].Lift; p.Waves[i * 4 + 2] = Math.Max(1, Waves[i].Width); }
         if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
         for (int i = 0; i < (int)p.Count; i++) {
@@ -97,6 +103,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         ctx.RSSetState(null); ctx.PSUnsetShaderResource(0);
         ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null!);
     }
+    static System.Numerics.Vector4 V(Rgb c, float a) => new(c.R, c.G, c.B, a);
     // Une image sur dix : on lance le calcul, et on lit le resultat cinq images plus tard pour ne jamais attendre la carte.
     void SampleLuminance() {
         int f = lumFrame++ % 10;

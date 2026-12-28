@@ -30,6 +30,7 @@ static class Program {
             "--dummy-media" => UiCheck.DummyMedia(),
             "--check-ui" => UiCheck.Run(),
             "--check-player" => UiCheck.Run(true),
+            "--check-music" => UiCheck.Run(false, false, true),
             "--check-record" => GlassChecks.Record(),
             "--check-new" => UiCheck.Run(false, true),
             "--check-exits" => GuardianCheck.Exits(12),

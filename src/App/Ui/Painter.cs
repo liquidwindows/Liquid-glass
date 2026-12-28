@@ -48,8 +48,14 @@ sealed class Painter : IDisposable {
     public void Emoji(string s, RectangleF r, float size, float opacity) { brush.Color = new(1, 1, 1, opacity); ctx.DrawText(s, Font("Segoe UI Emoji", size, false, Align.Center), R(r), brush, DrawTextOptions.EnableColorFont); }
     const string TextFont = "Segoe UI Variable Text";
     /// Image aux coins arrondis.
-    public void Cover(ID2D1Bitmap b, RectangleF r, float radius, float opacity) {
-        using var br = ctx.CreateBitmapBrush(b, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Clamp, InterpolationMode = InterpolationMode.HighQualityCubic }, new BrushProperties { Opacity = opacity, Transform = Matrix3x2.CreateScale(r.Width / b.Size.Width) * Matrix3x2.CreateTranslation(r.X, r.Y) });
+    public void Cover(ID2D1Bitmap b, RectangleF r, float radius, float opacity, float narrow = 1, float turn = 0) {
+        var at = new Vector2(r.X + r.Width / 2, r.Y + r.Height / 2); float w = r.Width * narrow;
+        using var br = ctx.CreateBitmapBrush(b, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Clamp, InterpolationMode = InterpolationMode.HighQualityCubic }, new BrushProperties { Opacity = opacity, Transform = Matrix3x2.CreateScale(r.Width / b.Size.Width) * Matrix3x2.CreateTranslation(r.X, r.Y) * Matrix3x2.CreateRotation(turn, at) * Matrix3x2.CreateScale(narrow, 1, at) });
+        ctx.FillRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(at.X - w / 2, r.Top, at.X + w / 2, r.Bottom), RadiusX = radius * narrow, RadiusY = radius }, br);
+    }
+    /// Image etiree sur toute la zone.
+    public void Spread(ID2D1Bitmap b, RectangleF r, float radius, float opacity) {
+        using var br = ctx.CreateBitmapBrush(b, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Clamp, InterpolationMode = InterpolationMode.Cubic }, new BrushProperties { Opacity = opacity, Transform = Matrix3x2.CreateScale(r.Width / b.Size.Width, r.Height / b.Size.Height) * Matrix3x2.CreateTranslation(r.X, r.Y) });
         ctx.FillRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), RadiusX = radius, RadiusY = radius }, br);
     }
     public float Measure(string s, float size, bool bold = false) { using var l = write.CreateTextLayout(s, Font(TextFont, size, bold, Align.Left), 4000, 100); return l.Metrics.WidthIncludingTrailingWhitespace; }
