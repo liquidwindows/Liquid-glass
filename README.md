@@ -2,7 +2,7 @@
 
 Liquid Windows is a free taskbar for Windows 11 made of live liquid glass. It takes the place of the Windows taskbar, bends whatever is behind it in real time, and brings the original back when you quit.
 
-**[Download the latest version](https://github.com/ethanbelmain09-byte/Liquid-glass/releases/latest)** · [Version française](#en-français)
+**[Download the latest version](https://github.com/liquidwindows/Liquid-glass/releases/latest)** · [Version française](#en-français)
 
 ![Liquid Windows on a Windows 11 desktop: weather widget, taskbar and music player in liquid glass (image from the promo video)](apercu-62.jpg)
 
@@ -20,7 +20,7 @@ Liquid Windows is a free taskbar for Windows 11 made of live liquid glass. It ta
 
 ## Install
 
-1. Download `LiquidWindows-….zip` from the [latest release](https://github.com/ethanbelmain09-byte/Liquid-glass/releases/latest), not "Source code".
+1. Download `LiquidWindows-….zip` from the [latest release](https://github.com/liquidwindows/Liquid-glass/releases/latest), not "Source code".
 2. Extract the whole folder.
 3. Open `LiquidWindows.exe`, then touch the bottom of the screen with the mouse.
 
@@ -68,7 +68,7 @@ It works on one screen. Protected video, such as Netflix, can look black through
 
 Liquid Windows est une barre des tâches gratuite en verre liquide pour Windows 11. Elle prend la place de la barre de Windows, déforme en direct ce qui passe derrière elle, et rend la barre d'origine quand tu la quittes.
 
-**[Télécharger la dernière version](https://github.com/ethanbelmain09-byte/Liquid-glass/releases/latest)** : prends `LiquidWindows-….zip`, extrais tout le dossier, puis ouvre `LiquidWindows.exe`. Touche le bas de l'écran avec la souris pour faire monter la barre.
+**[Télécharger la dernière version](https://github.com/liquidwindows/Liquid-glass/releases/latest)** : prends `LiquidWindows-….zip`, extrais tout le dossier, puis ouvre `LiquidWindows.exe`. Touche le bas de l'écran avec la souris pour faire monter la barre.
 
 - **Applis :** aperçu des fenêtres en direct, icônes à ranger, pastilles de messages.
 - **Musique :** lecteur pour Spotify et d'autres, contours aux couleurs de la pochette, paroles mot par mot.
