@@ -64,7 +64,7 @@ sealed partial class BarUi {
     bool EndSwipe(PointF p) { if (!swiping) return false; swiping = false; Native.ReleaseCapture(); float d = p.X - swipeFrom; if (d < -45 * S) media.Next(); else if (d > 45 * S) media.Previous(); return true; }
     AppSound? PlayerSound => (track ?? lastTrack) is { App.Length: > 0 } t ? sys.Mixer.FirstOrDefault(m => m.Path is { } p && Players.Owns(t.App, p)) : null;
     void PlayerVolume(float v) { if (PlayerSound is not { } s) return; sys.SetApp(s.Key, Math.Clamp(v, 0, 1), false); volumeUntil = Stage.Now + 1.3; }
-    bool ShowsVolume => Stage.Now < volumeUntil && PlayerSound is not null; string VolumeText => $"Volume {(PlayerSound?.Volume ?? 0) * 100:F0} %";
+    bool ShowsVolume => Stage.Now < volumeUntil && PlayerSound is not null; string VolumeText => "Volume " + L.Percent((PlayerSound?.Volume ?? 0) * 100);
 
     // --- Annonce et historique ----------------------------------------------------------
     double announceUntil; string lastSong = ""; SongLog? songs; public SongLog Songs => songs ??= new(Path.Combine(Path.GetDirectoryName(settingsPath)!, "morceaux.json")); public bool Announcing => Stage.Now < announceUntil;
@@ -74,8 +74,8 @@ sealed partial class BarUi {
     }
     void SaveSongs() { if (songs is { Dirty: true }) try { songs.Save(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"historique : {e.Message}"); } }
     List<Row> SongRows() {
-        List<Row> rows = [new() { Header = true, Text = "Derniers morceaux" }]; if (Songs.Songs.Count == 0) rows.Add(new() { Text = settings.SongHistory ? "Rien pour l'instant" : "L'historique est désactivé", Glyph = "\uE81C" });
-        rows.AddRange(Songs.Songs.Select(s => new Row { Text = s.Title, Detail = s.Artist, Glyph = "\uE8D6", Click = Then(() => Apps.Open("spotify:search:" + Uri.EscapeDataString($"{s.Title} {s.Artist}"))) })); if (Songs.Songs.Count > 0) rows.Add(new() { Text = "Tout effacer", Glyph = "\uE74D", Click = () => { Songs.Clear(); panel?.Update(); } }); return rows;
+        List<Row> rows = [new() { Header = true, Text = L.T("Derniers morceaux") }]; if (Songs.Songs.Count == 0) rows.Add(new() { Text = settings.SongHistory ? L.T("Rien pour l'instant") : L.T("L'historique est désactivé"), Glyph = "\uE81C" });
+        rows.AddRange(Songs.Songs.Select(s => new Row { Text = s.Title, Detail = s.Artist, Glyph = "\uE8D6", Click = Then(() => Apps.Open("spotify:search:" + Uri.EscapeDataString($"{s.Title} {s.Artist}"))) })); if (Songs.Songs.Count > 0) rows.Add(new() { Text = L.T("Tout effacer"), Glyph = "\uE74D", Click = () => { Songs.Clear(); panel?.Update(); } }); return rows;
     }
     // --- Paroles ----------------------------------------------------------------------------
     const float Bigger = 0.42f; readonly Lyrics lyrics = new(); public Lyrics LyricStore => lyrics; LyricLine? line; float lineWidth, lineShift; float[] wordWidth = []; double lineTime; GlassShape lineShape; float wordSize;
@@ -101,11 +101,11 @@ sealed partial class BarUi {
     }
     int IndexAt(LyricLine l) { int k = 0; for (int i = 0; i < l.Words.Count; i++) if (l.Words[i].At <= lineTime + 0.09) k = i; return k; }
     List<Row> LyricRows() {
-        List<Row> rows = [new() { Header = true, Text = "Paroles" }, Toggle("Afficher les paroles", "\uED1E", () => settings.Lyrics, v => settings.Lyrics = v), new() { Text = "Titre, artiste, durée envoyés à LRCLIB", Glyph = "\uE946" }]; if (!settings.Lyrics) return rows;
-        rows.AddRange([Toggle("Le mot chanté grossit", "\uE8E8", () => settings.Karaoke, v => settings.Karaoke = v),
-            new() { Text = "Taille", Glyph = "\uE8E9" }, new() { Glyph = "", Get = () => settings.LyricSize - 0.8f, Set = v => { settings.LyricSize = MathF.Round((0.8f + v) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.LyricSize * 100:F0} %" },
-            new() { Text = "Décalage", Glyph = "\uE916", Detail = settings.LyricShift == 0 ? "En retard : vers la droite" : "Remettre à zéro", Click = () => { settings.LyricShift = 0; dirtySettings = true; panel?.Update(); } }, new() { Glyph = "", Get = () => (settings.LyricShift + 1.5f) / 3, Set = v => { settings.LyricShift = MathF.Round((v * 3 - 1.5f) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.LyricShift:+0.00;-0.00;0} s" },
-            new() { Text = track is { } t && lyrics.For(t) is { } l ? l.Exact ? "Ce morceau : chaque mot est minuté" : "Ce morceau : mots estimés" : "Ce morceau : pas de paroles", Glyph = "\uE8D6" }]); return rows;
+        List<Row> rows = [new() { Header = true, Text = L.T("Paroles") }, Toggle(L.T("Afficher les paroles"), "\uED1E", () => settings.Lyrics, v => settings.Lyrics = v), new() { Text = L.T("Titre, artiste, durée envoyés à LRCLIB"), Glyph = "\uE946" }]; if (!settings.Lyrics) return rows;
+        rows.AddRange([Toggle(L.T("Le mot chanté grossit"), "\uE8E8", () => settings.Karaoke, v => settings.Karaoke = v),
+            new() { Text = L.T("Taille"), Glyph = "\uE8E9" }, new() { Glyph = "", Get = () => settings.LyricSize - 0.8f, Set = v => { settings.LyricSize = MathF.Round((0.8f + v) * 20) / 20; dirtySettings = true; }, Value = () => L.Percent(settings.LyricSize * 100) },
+            new() { Text = L.T("Décalage"), Glyph = "\uE916", Detail = settings.LyricShift == 0 ? L.T("En retard : vers la droite") : L.T("Remettre à zéro"), Click = () => { settings.LyricShift = 0; dirtySettings = true; panel?.Update(); } }, new() { Glyph = "", Get = () => (settings.LyricShift + 1.5f) / 3, Set = v => { settings.LyricShift = MathF.Round((v * 3 - 1.5f) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.LyricShift:+0.00;-0.00;0} s" },
+            new() { Text = track is { } t && lyrics.For(t) is { } l ? l.Exact ? L.T("Ce morceau : chaque mot est minuté") : L.T("Ce morceau : mots estimés") : L.T("Ce morceau : pas de paroles"), Glyph = "\uE8D6" }]); return rows;
     }
 
     // --- Arret programme -----------------------------------------------------------------------
@@ -118,38 +118,38 @@ sealed partial class BarUi {
     internal void StopSleep(DateTime? next = null) { var v = next is { } n ? sleep.Start(n) : sleep.Cancel(); if (v is { } x && sleepKey is { } k) sys.SetApp(k, x, null); Watch(st.Shown); panel?.Update(); }
     string? SleepText => sleep.End is { } e ? Countdown.Text(e - DateTime.UtcNow) : null;
     List<Row> SleepRows() {
-        Cell M(int m) => new($"{m}", () => StopSleep(DateTime.UtcNow.AddMinutes(m))); List<Row> rows = [new() { Header = true, Text = SleepText ?? "Arrêt programmé", Detail = sleep.End is null ? "en minutes" : null }, new() { Cells = [M(15), M(30), M(45), M(60), M(90)] }, new() { Text = "Le son baisse, puis la musique s'arrête", Glyph = "\uE708" }];
-        if (sleep.End is not null) rows.Add(new() { Text = "Annuler", Glyph = "\uE711", Click = () => StopSleep() }); return rows;
+        Cell M(int m) => new($"{m}", () => StopSleep(DateTime.UtcNow.AddMinutes(m))); List<Row> rows = [new() { Header = true, Text = SleepText ?? L.T("Arrêt programmé"), Detail = sleep.End is null ? L.T("en minutes") : null }, new() { Cells = [M(15), M(30), M(45), M(60), M(90)] }, new() { Text = L.T("Le son baisse, puis la musique s'arrête"), Glyph = "\uE708" }];
+        if (sleep.End is not null) rows.Add(new() { Text = L.T("Annuler"), Glyph = "\uE711", Click = () => StopSleep() }); return rows;
     }
     // --- Grand lecteur ----------------------------------------------------------------------------
     static bool NearPlayer(string id) => id is "player" or "big" or "sleep" or "songs" or "sources" or "effects" or "lyrics"; float? seekTo; float PlayerAnchor => player.Shape is { } s ? s.X + s.W / 2 : layout.Bar.X + layout.Bar.W / 2;
     void OpenBig() { seekTo = null; Open(new("big", PlayerAnchor, 330, BigRows)); }
     void OpenNear(string id, Func<List<Row>> rows) => Open(new(id, panel?.Anchor ?? PlayerAnchor, 340, rows));
     List<Row> BigRows() {
-        if ((track ?? lastTrack) is not { } t) return [new() { Header = true, Text = "Aucun morceau" }]; Track Now() => track ?? lastTrack ?? t;
+        if ((track ?? lastTrack) is not { } t) return [new() { Header = true, Text = L.T("Aucun morceau") }]; Track Now() => track ?? lastTrack ?? t;
         List<Row> rows = [new() { Art = true, Text = t.Title, Detail = t.Artist }];
         if (t.Duration > 0) rows.Add(new() { Glyph = "", Get = () => seekTo ?? (float)(Now().Now / Math.Max(1, Now().Duration)), Set = v => { if (Now().CanSeek) seekTo = v; }, Done = () => { if (seekTo is { } v) media.Seek(v * Now().Duration); seekTo = null; }, Value = () => Timeline.Text(seekTo is { } v ? v * Now().Duration : Now().Now) });
         Cell C(string g, Action? a, bool on = false) => new(g, a, on, a is null, true);
         rows.Add(new() { Cells = [C("\uE8B1", t.CanShuffle ? () => { media.Shuffle(!Now().Shuffle); panel?.Update(); } : null, t.Shuffle), C("\uF8AC", t.CanPrev ? media.Previous : null), C(t.Playing ? "\uF8AE" : "\uF5B0", () => { media.Toggle(); panel?.Update(); }), C("\uF8AD", t.CanNext ? media.Next : null), C(t.Repeat == 1 ? "\uE8ED" : "\uE8EE", t.CanRepeat ? () => { media.SetRepeat((Now().Repeat + 2) % 3); panel?.Update(); } : null, t.Repeat != 0)] });
         if (PlayerSound is not null) rows.Add(new() { Glyph = PlayerSound is { Muted: true } ? "\uE74F" : "\uE995", GlyphClick = () => { if (PlayerSound is { } s) sys.SetApp(s.Key, null, !s.Muted); }, Get = () => PlayerSound is { Muted: false } s ? s.Volume : 0, Set = PlayerVolume });
-        if (media.Sources.Count > 1) rows.Add(new() { Text = "Lecteur", Detail = Players.Name(t.App), Glyph = "\uE8AB", Click = () => OpenNear("sources", SourceRows) });
-        rows.Add(new() { Text = "Arrêt programmé", Detail = SleepText, Glyph = "\uE708", Click = () => OpenNear("sleep", SleepRows) }); rows.Add(new() { Text = "Derniers morceaux", Glyph = "\uE81C", Click = () => OpenNear("songs", SongRows) });
-        rows.Add(new() { Text = "Ouvrir " + Players.Name(t.App), Glyph = "\uE8A7", Click = Then(OpenPlayerApp) }); rows.Add(new() { Text = "Réglages du lecteur", Glyph = "\uE713", Click = () => OpenNear("player", PlayerRows) }); return rows;
+        if (media.Sources.Count > 1) rows.Add(new() { Text = L.T("Lecteur"), Detail = L.T(Players.Name(t.App)), Glyph = "\uE8AB", Click = () => OpenNear("sources", SourceRows) });
+        rows.Add(new() { Text = L.T("Arrêt programmé"), Detail = SleepText, Glyph = "\uE708", Click = () => OpenNear("sleep", SleepRows) }); rows.Add(new() { Text = L.T("Derniers morceaux"), Glyph = "\uE81C", Click = () => OpenNear("songs", SongRows) });
+        rows.Add(new() { Text = L.T("Ouvrir {0}", L.T(Players.Name(t.App))), Glyph = "\uE8A7", Click = Then(OpenPlayerApp) }); rows.Add(new() { Text = L.T("Réglages du lecteur"), Glyph = "\uE713", Click = () => OpenNear("player", PlayerRows) }); return rows;
     }
-    List<Row> SourceRows() => [new() { Header = true, Text = "Lecteur" }, new() { Text = "Automatique", Glyph = "\uE895", Selected = media.Chosen is null, Detail = media.Chosen is null ? "Choisi" : null, Click = () => { media.Choose(null); panel?.Update(); } },
-        .. media.Sources.Select(s => new Row { Text = Players.Name(s.Id), Glyph = "\uE8D6", Selected = media.Chosen == s.Id, Detail = media.Chosen == s.Id ? "Choisi" : s.Playing ? "En lecture" : null, Click = () => { media.Choose(s.Id); panel?.Update(); } })];
+    List<Row> SourceRows() => [new() { Header = true, Text = L.T("Lecteur") }, new() { Text = L.T("Automatique"), Glyph = "\uE895", Selected = media.Chosen is null, Detail = media.Chosen is null ? L.T("Choisi") : null, Click = () => { media.Choose(null); panel?.Update(); } },
+        .. media.Sources.Select(s => new Row { Text = L.T(Players.Name(s.Id)), Glyph = "\uE8D6", Selected = media.Chosen == s.Id, Detail = media.Chosen == s.Id ? L.T("Choisi") : s.Playing ? L.T("En lecture") : null, Click = () => { media.Choose(s.Id); panel?.Update(); } })];
     void PaintArt(Row row, RectangleF r, float a, Color4 ink, Color4 soft) {
         float k = 158 * S; PaintCover(new(r.X + (r.Width - k) / 2 + SwipeShift, r.Y + 6 * S, k, k), a, ink); float y = r.Y + k + 14 * S; paint.Text(row.Text, new(r.X + 10 * S, y, r.Width - 20 * S, 26 * S), 17 * S, ink, Align.Center, true);
         paint.Text(row.Detail ?? "", new(r.X + 34 * S, y + 25 * S, r.Width - 68 * S, 20 * S), 13 * S, soft, Align.Center); if (BarsOn) PaintBars(new(r.Right - 34 * S, y + 26 * S, 24 * S, 16 * S), ink with { A = a });
     }
     // --- Reglages -------------------------------------------------------------------------------------
     List<Row> EffectRows() {
-        List<Row> rows = [new() { Header = true, Text = "Couleurs et effets" }, Toggle("Contours de la pochette", "\uE790", () => settings.Rim, v => settings.Rim = v)];
-        if (settings.Rim) { rows.Add(new() { Glyph = "", Get = () => (settings.RimPower - 0.3f) / 1.2f, Set = v => { settings.RimPower = MathF.Round((0.3f + v * 1.2f) * 20) / 20; dirtySettings = true; }, Value = () => $"{settings.RimPower * 100:F0} %" });
-            rows.AddRange([Toggle("Battent avec les basses", "\uE95E", () => settings.RimBeat, v => settings.RimBeat = v), Toggle("Deux couleurs qui tournent", "\uE895", () => settings.RimDuo, v => settings.RimDuo = v), Toggle("Vague au nouveau morceau", "\uE945", () => settings.RimWave, v => settings.RimWave = v)]); }
-        rows.AddRange([Toggle("Progression sur le contour", "\uE916", () => settings.RimProgress, v => settings.RimProgress = v), Toggle("Pochette floue en fond", "\uE7B3", () => settings.CoverBack, v => settings.CoverBack = v), Toggle("Teinte unie en fond", "\uE771", () => settings.PlayerTint, v => settings.PlayerTint = v),
-            Toggle("Vinyle qui tourne", "\uE93C", () => settings.Vinyl, v => settings.Vinyl = v), Toggle("Pochette qui se retourne", "\uE7AD", () => settings.CoverFlip, v => settings.CoverFlip = v), Toggle("Égaliseur", "\uE9E9", () => settings.Equalizer, v => settings.Equalizer = v)]); return rows;
+        List<Row> rows = [new() { Header = true, Text = L.T("Couleurs et effets") }, Toggle(L.T("Contours de la pochette"), "\uE790", () => settings.Rim, v => settings.Rim = v)];
+        if (settings.Rim) { rows.Add(new() { Glyph = "", Get = () => (settings.RimPower - 0.3f) / 1.2f, Set = v => { settings.RimPower = MathF.Round((0.3f + v * 1.2f) * 20) / 20; dirtySettings = true; }, Value = () => L.Percent(settings.RimPower * 100) });
+            rows.AddRange([Toggle(L.T("Battent avec les basses"), "\uE95E", () => settings.RimBeat, v => settings.RimBeat = v), Toggle(L.T("Deux couleurs qui tournent"), "\uE895", () => settings.RimDuo, v => settings.RimDuo = v), Toggle(L.T("Vague au nouveau morceau"), "\uE945", () => settings.RimWave, v => settings.RimWave = v)]); }
+        rows.AddRange([Toggle(L.T("Progression sur le contour"), "\uE916", () => settings.RimProgress, v => settings.RimProgress = v), Toggle(L.T("Pochette floue en fond"), "\uE7B3", () => settings.CoverBack, v => settings.CoverBack = v), Toggle(L.T("Teinte unie en fond"), "\uE771", () => settings.PlayerTint, v => settings.PlayerTint = v),
+            Toggle(L.T("Vinyle qui tourne"), "\uE93C", () => settings.Vinyl, v => settings.Vinyl = v), Toggle(L.T("Pochette qui se retourne"), "\uE7AD", () => settings.CoverFlip, v => settings.CoverFlip = v), Toggle(L.T("Égaliseur"), "\uE9E9", () => settings.Equalizer, v => settings.Equalizer = v)]); return rows;
     }
-    IEnumerable<Row> MusicRows() => [Go("Couleurs et effets", "\uE790", null, "effects", EffectRows), Toggle("Annoncer le morceau", "\uE789", () => settings.Announce, v => settings.Announce = v), Toggle("Molette : son du lecteur", "\uE995", () => settings.PlayerWheel, v => settings.PlayerWheel = v),
-        Toggle("Tous les lecteurs", "\uE8FD", () => settings.AllPlayers, v => settings.AllPlayers = v), Toggle("Garder les derniers morceaux", "\uE81C", () => settings.SongHistory, v => settings.SongHistory = v), Go("Paroles", "\uED1E", settings.Lyrics ? "Oui" : "Non", "lyrics", LyricRows)];
+    IEnumerable<Row> MusicRows() => [Go(L.T("Couleurs et effets"), "\uE790", null, "effects", EffectRows), Toggle(L.T("Annoncer le morceau"), "\uE789", () => settings.Announce, v => settings.Announce = v), Toggle(L.T("Molette : son du lecteur"), "\uE995", () => settings.PlayerWheel, v => settings.PlayerWheel = v),
+        Toggle(L.T("Tous les lecteurs"), "\uE8FD", () => settings.AllPlayers, v => settings.AllPlayers = v), Toggle(L.T("Garder les derniers morceaux"), "\uE81C", () => settings.SongHistory, v => settings.SongHistory = v), Go(L.T("Paroles"), "\uED1E", settings.Lyrics ? L.T("Oui") : L.T("Non"), "lyrics", LyricRows)];
 }

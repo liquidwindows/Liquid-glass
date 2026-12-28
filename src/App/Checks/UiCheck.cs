@@ -36,8 +36,35 @@ static class UiCheck {
     }
     static byte[] Dot(int n) { const int k = TrayIcon.Px; var o = new byte[k * k * 4]; for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) if ((x - 15.5) * (x - 15.5) + (y - 15.5) * (y - 15.5) < 230) { int i = (y * k + x) * 4; o[i] = (byte)(n * 30); o[i + 1] = (byte)(255 - n * 25); o[i + 2] = (byte)(n % 2 * 220); o[i + 3] = 255; } return o; }
     static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
+    /// Tous les panneaux dans les deux langues : rien d'oublie, rien de coupe. Photos de l'anglais dans out/langue-*.png.
+    public static int Languages() {
+        Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); Thread.Sleep(1500);
+        var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, Clipboard = false, Lyrics = true, Voice = true, Theme = "neon", TimerEnd = DateTime.UtcNow.AddMinutes(12), City = new("Paris", "Île-de-France", 48.85, 2.35) };
+        using var st = new Stage(); using var native = new NativeTaskbar(); using var sys = new SystemMonitor(); using var media = new MediaWatcher("LiquidWindows"); using var widgets = new WidgetData(); using var updates = new Updater(() => false); using var apps = new Apps(settings.Pinned);
+        int w = st.Win.Bounds.Width, h = st.Win.Bounds.Height; var back = new int[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) back[y * w + x] = Backdrop(x, y, false);
+        using var tex = st.Dev.CreateTexture2D(Gpu.Desc(w, h, BindFlags.ShaderResource)); st.TestSource = tex; st.Dev.ImmediateContext.UpdateSubresource(back, tex, 0, (uint)w * 4);
+        using var tray = new Tray { Items = [new TrayIcon(0, 1, Guid.Empty, 0, 0, false, "Discord", Dot(1), 1)] };
+        using var ui = new BarUi(st, apps, settings, Path.Combine(dir.FullName, "reglages.json"), native, sys, media, widgets, updates, false, tray); ui.TestPointer = new(-1, -1); ui.TestBass = ui.TestVoice = 0; string? shot = null; var saved = new ManualResetEventSlim();
+        st.AfterFrame = () => { if (shot is null) return; Save(Gpu.Read(st.Dev, st.Win.Buffer), back, w, h, $"out/{shot}.png"); shot = null; saved.Set(); };
+        new Thread(() => {
+            try {
+                st.Post(() => { ui.Appear(); var s = ui.Layout.Start; ui.TestPointer = new(s.X + s.Width / 2, s.Y + s.Height / 2); }); Thread.Sleep(2500); c.Check("barre affichee", On(st, () => st.Shown));
+                foreach (var lang in new[] { "fr", "en" }) {
+                    int n = On(st, () => { L.Set(lang); settings.Language = lang; return ui.AllPanels().Count; }); var left = new List<string>(); var cut = new List<string>();
+                    for (int i = 0; i < n; i++) {
+                        int k = i; string id = On(st, () => { var p = ui.AllPanels()[k]; cut.AddRange(ui.TooLong(p).Where(t => !t.StartsWith("Premier morceau")).Select(t => p.Id + " : " + t)); foreach (var r in p.Rows) foreach (var t in new[] { r.Text, r.Detail }) if (lang == "en" && t is not null && L.Words.TryGetValue(t, out var e) && e != t && !L.Words.Values.Contains(t)) left.Add(p.Id + " : " + t); ui.CloseNow(); ui.Show(p); return p.Id; });
+                        if (lang == "fr") continue; Thread.Sleep(420); saved.Reset(); st.Post(() => shot = $"langue-{k:00}-{id}"); if (!saved.Wait(1500)) c.Check("photo " + id, false);
+                    }
+                    c.Check($"{lang} : {n} panneaux, aucun texte oublie {string.Join(" | ", left)}", left.Count == 0); c.Check($"{lang} : aucun texte coupe {string.Join(" | ", cut)}", cut.Count == 0);
+                }
+                st.Post(ui.CloseNow); foreach (var k in new[] { "meteo", "horloge", "systeme", "minuteur", "note" }) { st.Post(() => { settings.Widget = k; if (k == "minuteur") settings.TimerEnd = null; st.Refresh(1); }); Thread.Sleep(1100); saved.Reset(); st.Post(() => shot = "langue-w-" + k); if (!saved.Wait(1500)) c.Check("photo " + k, false); }
+            } catch (Exception e) { c.Check(e.ToString(), false); }
+            st.Post(st.Quit);
+        }) { IsBackground = true }.Start();
+        st.Run(); try { song.Kill(); } catch (InvalidOperationException) { } return c.Done("LANGUES");
+    }
     public static int Run(bool player = false, bool fresh = false, bool music = false) {
-        Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
+        L.Set("fr"); Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
         using var st = new Stage(); using var native = new NativeTaskbar(); using var sys = new SystemMonitor(); using var media = new MediaWatcher("LiquidWindows"); using var widgets = new WidgetData(); using var updates = new Updater(() => false); using var apps = new Apps(settings.Pinned);

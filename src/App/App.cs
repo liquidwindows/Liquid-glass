@@ -13,7 +13,7 @@ static class App {
     static void TrySave(Settings s, string path) { try { s.Save(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine(e.Message); } }
     public static int Run(bool replace, int seconds) {
         using var one = new Mutex(true, @"Local\LiquidWindows-instance" + Environment.GetEnvironmentVariable("LIQUID_INSTANCE"), out bool first); if (!first) return 0;
-        var path = SettingsPath; var settings = Settings.Load(path);
+        var path = SettingsPath; var settings = Settings.Load(path); L.Set(settings.Language);
         if (settings.Pinned is null) { settings.Pinned = Apps.ImportPins(); TrySave(settings, path); }
         using var st = new Stage(); using var native = new NativeTaskbar(); using var guard = new Guardian("--relaunched");
         using var sys = new SystemMonitor(); using var media = new MediaWatcher(); using var widgets = new WidgetData(); Updater.CleanUp(); using var updates = new Updater(() => settings.AutoUpdate); using var apps = new Apps(settings.Pinned);

@@ -12,9 +12,9 @@ sealed class Updater : IDisposable {
     static string Here => AppContext.BaseDirectory.TrimEnd('\\');
     readonly CancellationTokenSource stop = new(); readonly Channel? channel = Channel.Load(Here); readonly Func<bool> enabled;
     /// Version prete a etre installee.
-    public volatile Release? Ready; public volatile string Status = "";
+    public volatile Release? Ready; volatile string state = "", part = ""; public string Status => L.T(state, part);
     public string Version => channel?.Version ?? "1.1.0"; public bool Configured => channel is { Manifest.Length: > 0, PublicKey.Length: > 0 } c && Release.SafeUrl(c.Manifest);
-    public Updater(Func<bool> on) { enabled = on; Status = Configured ? "" : "Pas encore reliées"; if (Configured) _ = Loop(); }
+    public Updater(Func<bool> on) { enabled = on; state = Configured ? "" : "Pas encore reliées"; if (Configured) _ = Loop(); }
     async Task Loop() {
         try {
             await Task.Delay(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("LIQUID_UPDATES") is null ? 30 : 1), stop.Token);
@@ -25,11 +25,11 @@ sealed class Updater : IDisposable {
     public async Task Check() {
         if (!Configured || Ready is not null || Interlocked.Exchange(ref busy, 1) == 1) return;
         try {
-            Status = "Recherche…"; using var slow = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); slow.CancelAfter(TimeSpan.FromMinutes(30)); using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) }; http.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows");
+            state = "Recherche…"; using var slow = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); slow.CancelAfter(TimeSpan.FromMinutes(30)); using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) }; http.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows");
             var r = Release.Parse(await http.GetStringAsync(channel!.Manifest, stop.Token));
             if (r is null || !r.IsAuthentic(channel.PublicKey) || !Release.SafeUrl(r.Url)) throw new InvalidDataException("annonce refusee : signature incorrecte");
-            if (!r.IsNewerThan(Version)) { Status = "À jour"; return; }
-            Status = $"Téléchargement de la {r.Version}…"; string dir = Path.Combine(Root, r.Version), zip = dir + ".zip";
+            if (!r.IsNewerThan(Version)) { state = "À jour"; return; }
+            part = r.Version; state = "Téléchargement de la {0}…"; string dir = Path.Combine(Root, r.Version), zip = dir + ".zip";
             if (Directory.Exists(Root)) Directory.Delete(Root, true); Directory.CreateDirectory(Root);
             await using (var from = await http.GetStreamAsync(r.Url, slow.Token)) await using (var to = File.Create(zip)) await from.CopyToAsync(to, slow.Token);
             string hash; await using (var f = File.OpenRead(zip)) hash = Convert.ToHexString(await SHA256.HashDataAsync(f, stop.Token));
@@ -41,9 +41,9 @@ sealed class Updater : IDisposable {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); limit.CancelAfter(TimeSpan.FromSeconds(60));
             try { await p.WaitForExitAsync(limit.Token); } catch (OperationCanceledException) { p.Kill(); throw new InvalidDataException("la nouvelle version ne repond pas"); }
             if (p.ExitCode != 0) throw new InvalidDataException("la nouvelle version ne marche pas sur ce PC");
-            Ready = r; Status = $"Version {r.Version} prête";
+            Ready = r; part = r.Version; state = "Version {0} prête";
         } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception e) { Console.Error.WriteLine($"mise a jour : {e.Message}"); Status = "Échec, nouvel essai plus tard"; }
+        catch (Exception e) { Console.Error.WriteLine($"mise a jour : {e.Message}"); state = "Échec, nouvel essai plus tard"; }
         finally { busy = 0; }
     }
     /// Lance l'installation ; l'appli doit ensuite se fermer.
@@ -52,7 +52,7 @@ sealed class Updater : IDisposable {
         try {
             var i = new ProcessStartInfo(Path.Combine(Root, r.Version, "LiquidWindows.exe")) { UseShellExecute = false }; foreach (var a in new[] { "--install", Environment.ProcessId.ToString(), Here }.Concat(Environment.GetCommandLineArgs().Skip(1).Where(a => a == "--keep-taskbar"))) i.ArgumentList.Add(a);
             Process.Start(i)!.Dispose(); return true;
-        } catch (Exception e) { Console.Error.WriteLine($"installation : {e.Message}"); Ready = null; Status = "Installation impossible"; return false; }
+        } catch (Exception e) { Console.Error.WriteLine($"installation : {e.Message}"); Ready = null; state = "Installation impossible"; return false; }
     }
     /// Execute par la nouvelle version, depuis son dossier provisoire.
     public static int RunInstall(string[] a) {

@@ -30,6 +30,7 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Mode jeu** : en plein écran, les effets et la capture de l'écran se coupent.
 - **Presse-papiers** : désactivé au départ, à activer dans les réglages. Les 15 derniers textes copiés sont dans le menu du bouton ⊞. Ils restent en mémoire, sans être écrits sur le disque ni envoyés, et disparaissent quand tu quittes. Ce que les gestionnaires de mots de passe marquent comme secret n'est pas gardé.
 - **Effets du son** : clic droit sur ⊞, « Personnalisation ». Choisis un effet (vague, pulsation, saut des icônes ou tremblement), puis ce qui le déclenche : les basses de la musique, les sons du PC (jeux, vidéos, notifications) quand aucune musique ne joue. « Voix et mélodie » ajoute une ondulation continue, désactivée au départ. Chacun a sa force.
+- **Langue** : français si ton Windows est en français, anglais sinon. Clic droit sur ⊞, « Réglages », puis « Langue / Language » pour choisir.
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 
 ## Mises à jour

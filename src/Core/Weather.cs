@@ -9,7 +9,7 @@ public sealed record Weather(int Temp, int Feels, int Code, bool IsDay, IReadOnl
     static string N(double d) => Math.Round(d, 2).ToString(CultureInfo.InvariantCulture);
     // Coordonnees arrondies a un kilometre environ : le service n'a pas besoin de mieux.
     public static string Url(City c) => $"https://api.open-meteo.com/v1/forecast?latitude={N(c.Lat)}&longitude={N(c.Lon)}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5";
-    public static string SearchUrl(string name) => $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=5&language=fr&format=json";
+    public static string SearchUrl(string name) => $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(name)}&count=5&language={L.Code}&format=json";
 
     public static Weather Parse(string json) {
         using var doc = JsonDocument.Parse(json); var c = doc.RootElement.GetProperty("current"); var d = doc.RootElement.GetProperty("daily");

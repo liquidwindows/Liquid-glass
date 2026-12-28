@@ -28,6 +28,7 @@ static class Program {
             "--watch-media" => WatchMedia(args[1]),
             "--icon-sheet" => IconSheet.Run(),
             "--dummy-media" => UiCheck.DummyMedia(),
+            "--check-lang" => UiCheck.Languages(),
             "--check-ui" => UiCheck.Run(),
             "--check-player" => UiCheck.Run(true),
             "--check-music" => UiCheck.Run(false, false, true),

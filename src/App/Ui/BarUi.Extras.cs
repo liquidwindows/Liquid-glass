@@ -19,7 +19,7 @@ sealed partial class BarUi {
 
     /// Les miniatures sont des fenetres a part : elles suivent le meme choix.
     void ApplyRecord() { st.Record = settings.Record; if (previews.Recordable != settings.Record) { previews.Sync([]); previews.Recordable = settings.Record; } }
-    Row RecordRow() => new() { Text = "Visible à l'enregistrement", Glyph = "\uE7C8", Detail = settings.Record ? "Oui" : "Non", Click = () => { settings.Record = !settings.Record; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
+    Row RecordRow() => new() { Text = L.T("Visible à l'enregistrement"), Glyph = "\uE7C8", Detail = settings.Record ? L.T("Oui") : L.T("Non"), Click = () => { settings.Record = !settings.Record; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
 
     // --- Plein ecran -------------------------------------------------------------
     bool quiet;
@@ -99,7 +99,7 @@ sealed partial class BarUi {
             var c = Part(r, i, t.Count); if (i == over) paint.Fill(RectangleF.Inflate(c, -2 * S, 0), 12 * S, ink with { A = 0.14f * a }); float x = 0;
             if (i == over) { x = 24 * S; bool on = Cross(c).Contains(Pointer); paint.Text("\uE8BB", Cross(c), (on ? 12.5f : 10.5f) * S, ink, Align.Center, glyph: true); }
             paint.Text(t[i].Title, new(c.X + 10 * S, c.Y, c.Width - 18 * S - x, ThumbTitle * S), 12.5f * S, ink, Align.Left, t[i].Active);
-            if (Native.IsIconic(t[i].Handle)) { float s = 44 * S; DrawIcon(row.IconId!, row.Text, new(c.X + (c.Width - s) / 2, c.Y + (c.Height - s) / 2 + 4 * S, s, s), a, ink); paint.Text("Réduite", new(c.X, c.Bottom - 34 * S, c.Width, 20 * S), 11.5f * S, soft, Align.Center); }
+            if (Native.IsIconic(t[i].Handle)) { float s = 44 * S; DrawIcon(row.IconId!, row.Text, new(c.X + (c.Width - s) / 2, c.Y + (c.Height - s) / 2 + 4 * S, s, s), a, ink); paint.Text(L.T("Réduite"), new(c.X, c.Bottom - 34 * S, c.Width, 20 * S), 11.5f * S, soft, Align.Center); }
         }
     }
     RectangleF Cross(RectangleF c) => new(c.Right - 32 * S, c.Y + 2 * S, 26 * S, 26 * S);
@@ -120,10 +120,10 @@ sealed partial class BarUi {
     // --- Volume par appli ------------------------------------------------------------------
     void OpenMixer() { Open(new("mixer", panel?.Anchor ?? Center(new(HitKind.Status)), 360, MixerRows)); }
     List<Row> MixerRows() {
-        var rows = new List<Row> { new() { Header = true, Text = "Volume par appli" } }; var all = sys.Mixer; if (all.Count == 0) rows.Add(new() { Text = "Aucune appli n'utilise le son", Glyph = "\uE74F" });
+        var rows = new List<Row> { new() { Header = true, Text = L.T("Volume par appli") } }; var all = sys.Mixer; if (all.Count == 0) rows.Add(new() { Text = L.T("Aucune appli n'utilise le son"), Glyph = "\uE74F" });
         foreach (var s in all) {
             var key = s.Key; AppSound? Now() => sys.Mixer.FirstOrDefault(x => x.Key == key); if (s.Path is not null) LoadIcon(s.Path);
-            rows.Add(new() { Text = s.Name, IconId = s.Path, Glyph = s.Path is null ? "\uE977" : null, Detail = s.Muted ? "Muet" : null, Click = () => { sys.SetApp(key, null, !(Now()?.Muted ?? false)); panel?.Update(); } });
+            rows.Add(new() { Text = s.Name, IconId = s.Path, Glyph = s.Path is null ? "\uE977" : null, Detail = s.Muted ? L.T("Muet") : null, Click = () => { sys.SetApp(key, null, !(Now()?.Muted ?? false)); panel?.Update(); } });
             rows.Add(new() { Glyph = "", Get = () => Now() is { Muted: false } n ? n.Volume : 0, Set = v => sys.SetApp(key, v, false) });
         }
         return rows;
@@ -140,52 +140,52 @@ sealed partial class BarUi {
     void StepTimer() {
         if (TimerLeft is not { } left || left > TimeSpan.Zero) return; settings.TimerEnd = null; dirtySettings = true; if (left < TimeSpan.FromMinutes(-10)) return;
         ringUntil = Stage.Now + 8; ringWave = 0; if (TestPointer is null) System.Media.SystemSounds.Exclamation.Play(); if (Full || suspended || native.Peeking) return;
-        Appear(); Open(new("ring", layout.Bar.X + layout.Bar.W / 2, 300, () => [new() { Header = true, Text = "C'est l'heure !" }, new() { Text = "Encore 5 minutes", Glyph = "\uE916", Click = () => { StopRing(); StartTimer(TimeSpan.FromMinutes(5)); } }, new() { Text = "Arrêter", Glyph = "\uE73E", Click = StopRing }]));
+        Appear(); Open(new("ring", layout.Bar.X + layout.Bar.W / 2, 300, () => [new() { Header = true, Text = L.T("C'est l'heure !") }, new() { Text = L.T("Encore 5 minutes"), Glyph = "\uE916", Click = () => { StopRing(); StartTimer(TimeSpan.FromMinutes(5)); } }, new() { Text = L.T("Arrêter"), Glyph = "\uE73E", Click = StopRing }]));
     }
     void StopRing() { ringUntil = 0; ClosePanel(); }
     void StepRing(double now) { if (Ringing) { if (st.AnimSeconds > 0 && now > ringWave && now < ringUntil - 2) { ringWave = now + 0.6; waves.Emit(1); } } else if (panel is { Id: "ring" } && !closing) ClosePanel(); }
     void OpenTimer() => Open(new("timer", panel?.Anchor ?? WidgetAnchor, 340, TimerRows));
     List<Row> TimerRows() {
         Cell M(int m) => new($"{m}", () => StartTimer(TimeSpan.FromMinutes(m)));
-        List<Row> rows = [new() { Header = true, Text = TimerLeft is { } l ? Countdown.Text(l) : "Minuteur", Detail = TimerLeft is null ? "en minutes" : null }, new() { Cells = [M(1), M(5), M(10), M(15), M(25), M(45)] }];
-        if (TimerLeft is not null) { rows.Add(new() { Text = "Une minute de plus", Glyph = "\uE710", Click = () => { settings.TimerEnd += TimeSpan.FromMinutes(1); dirtySettings = true; panel?.Update(); } }); rows.Add(new() { Text = "Arrêter le minuteur", Glyph = "\uE71A", Click = () => { settings.TimerEnd = null; dirtySettings = true; panel?.Update(); } }); }
+        List<Row> rows = [new() { Header = true, Text = TimerLeft is { } l ? Countdown.Text(l) : L.T("Minuteur"), Detail = TimerLeft is null ? L.T("en minutes") : null }, new() { Cells = [M(1), M(5), M(10), M(15), M(25), M(45)] }];
+        if (TimerLeft is not null) { rows.Add(new() { Text = L.T("Une minute de plus"), Glyph = "\uE710", Click = () => { settings.TimerEnd += TimeSpan.FromMinutes(1); dirtySettings = true; panel?.Update(); } }); rows.Add(new() { Text = L.T("Arrêter le minuteur"), Glyph = "\uE71A", Click = () => { settings.TimerEnd = null; dirtySettings = true; panel?.Update(); } }); }
         return rows;
     }
     bool OnClock(PointF p) => p.X >= layout.Status.Right - 82 * S;
     void OpenCalendar() { month = 0; Open(new("calendar", layout.Status.Right - 40 * S, 340, CalendarRows)); }
     List<Row> CalendarRows() {
-        var today = DateOnly.FromDateTime(DateTime.Now); var m = new DateOnly(today.Year, today.Month, 1).AddMonths(month); void Go(int d) { month = d == 0 ? 0 : Math.Clamp(month + d, -1200, 1200); panel?.Update(); } string name = m.ToString("MMMM");
-        List<Row> rows = [new() { Header = true, Text = char.ToUpper(name[0]) + name[1..], Detail = m.Year.ToString() }, new() { Cells = [new("‹", () => Go(-1)), new("Aujourd'hui", () => Go(0)), new("›", () => Go(1))] }, new() { Cells = "LMMJVSD".Select(c => new Cell(c.ToString(), null, Dim: true)).ToArray() }];
+        var today = DateOnly.FromDateTime(DateTime.Now); var m = new DateOnly(today.Year, today.Month, 1).AddMonths(month); void Go(int d) { month = d == 0 ? 0 : Math.Clamp(month + d, -1200, 1200); panel?.Update(); } string name = m.ToString("MMMM", L.Culture);
+        List<Row> rows = [new() { Header = true, Text = char.ToUpper(name[0]) + name[1..], Detail = m.Year.ToString() }, new() { Cells = [new("‹", () => Go(-1)), new(L.T("Aujourd'hui"), () => Go(0)), new("›", () => Go(1))] }, new() { Cells = L.T("LMMJVSD").Select(c => new Cell(c.ToString(), null, Dim: true)).ToArray() }];
         rows.AddRange(MonthGrid.Weeks(m.Year, m.Month).Select(w => new Row { Cells = w.Select(d => new Cell(d.Day.ToString(), null, d == today, d.Month != m.Month)).ToArray() }));
-        rows.Add(new() { Text = "Minuteur", Detail = TimerLeft is { } l ? Countdown.Text(l) : null, Glyph = "\uE916", Click = OpenTimer }); return rows;
+        rows.Add(new() { Text = L.T("Minuteur"), Detail = TimerLeft is { } l ? Countdown.Text(l) : null, Glyph = "\uE916", Click = OpenTimer }); return rows;
     }
     // --- Themes ----------------------------------------------------------------------------------
     string themeNote = "";
     List<Row> ThemeRows() {
         void Set(Action a) { a(); settings.Clamp(); ApplyLook(); dirtySettings = true; }
-        List<Row> rows = [new() { Header = true, Text = "Thème" }, .. Themes.All.Select(t => new Row { Text = t.Name, Glyph = t.Id switch { "clair" => "\uE706", "sombre" => "\uE708", "colore" => "\uE790", "neon" => "\uE945", _ => "\uE81E" }, Selected = settings.Theme == t.Id, Detail = settings.Theme == t.Id ? "Choisi" : null, Click = () => { Set(() => settings.Theme = t.Id); panel?.Update(); } })];
-        if (settings.Theme is "colore" or "neon") { rows.Add(new() { Text = "Couleur", Glyph = "\uE790" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeHue, Set = v => Set(() => settings.ThemeHue = v), Value = () => "" }); }
-        if (settings.Theme != "verre") { rows.Add(new() { Text = "Intensité", Glyph = "\uE9E9" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeAmount, Set = v => Set(() => settings.ThemeAmount = v), Value = () => $"{settings.ThemeAmount * 100:F0} %" }); }
-        rows.Add(new() { Text = "Créer un fichier à partager", Glyph = "\uE72D", Detail = themeNote, Click = ExportTheme }); rows.Add(new() { Text = "Ouvrir un thème reçu", Glyph = "\uE8E5", Click = ImportTheme }); return rows;
+        List<Row> rows = [new() { Header = true, Text = L.T("Thème") }, .. Themes.All.Select(t => new Row { Text = L.T(t.Name), Glyph = t.Id switch { "clair" => "\uE706", "sombre" => "\uE708", "colore" => "\uE790", "neon" => "\uE945", _ => "\uE81E" }, Selected = settings.Theme == t.Id, Detail = settings.Theme == t.Id ? L.T("Choisi") : null, Click = () => { Set(() => settings.Theme = t.Id); panel?.Update(); } })];
+        if (settings.Theme is "colore" or "neon") { rows.Add(new() { Text = L.T("Couleur"), Glyph = "\uE790" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeHue, Set = v => Set(() => settings.ThemeHue = v), Value = () => "" }); }
+        if (settings.Theme != "verre") { rows.Add(new() { Text = L.T("Intensité"), Glyph = "\uE9E9" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeAmount, Set = v => Set(() => settings.ThemeAmount = v), Value = () => L.Percent(settings.ThemeAmount * 100) }); }
+        rows.Add(new() { Text = L.T("Créer un fichier à partager"), Glyph = "\uE72D", Detail = L.T(themeNote), Click = ExportTheme }); rows.Add(new() { Text = L.T("Ouvrir un thème reçu"), Glyph = "\uE8E5", Click = ImportTheme }); return rows;
     }
     void ExportTheme() {
-        try { var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); string f = Path.Combine(dir, "Mon thème" + ThemeFile.Extension); for (int i = 2; File.Exists(f); i++) f = Path.Combine(dir, $"Mon thème {i}{ThemeFile.Extension}"); File.WriteAllText(f, ThemeFile.Export(settings)); themeNote = "Sur le Bureau"; }
+        try { var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); string f = Path.Combine(dir, L.T("Mon thème") + ThemeFile.Extension); for (int i = 2; File.Exists(f); i++) f = Path.Combine(dir, L.T("Mon thème") + $" {i}{ThemeFile.Extension}"); File.WriteAllText(f, ThemeFile.Export(settings)); themeNote = "Sur le Bureau"; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { themeNote = "Impossible"; } panel?.Update();
     }
     void ImportTheme() {
         ClosePanel(); var t = new Thread(() => {
-            using var d = new OpenFileDialog { Title = "Ouvrir un thème Liquid Windows", Filter = $"Thème|*{ThemeFile.Extension}" }; if (d.ShowDialog() != DialogResult.OK) return; string text = "";
+            using var d = new OpenFileDialog { Title = L.T("Ouvrir un thème Liquid Windows"), Filter = L.T("Thème") + $"|*{ThemeFile.Extension}" }; if (d.ShowDialog() != DialogResult.OK) return; string text = "";
             try { if (new FileInfo(d.FileName).Length < 100000) text = File.ReadAllText(d.FileName); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            st.Post(() => { if (ApplyTheme(text)) Appear(); else MessageBox.Show("Ce fichier n'est pas un thème Liquid Windows.", "Liquid Windows"); });
+            st.Post(() => { if (ApplyTheme(text)) Appear(); else MessageBox.Show(L.T("Ce fichier n'est pas un thème Liquid Windows."), "Liquid Windows"); });
         }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     public bool ApplyTheme(string text) { if (!ThemeFile.Import(text, settings)) return false; ApplyLook(); dirtySettings = true; return true; }
     // --- Presse-papiers ----------------------------------------------------------------------------
     List<Row> ClipRows() {
-        List<Row> rows = [new() { Header = true, Text = "Presse-papiers" }]; if (clips.Items.Count == 0) rows.Add(new() { Text = "Copie un texte, il apparaîtra ici", Glyph = "\uE77F" });
-        rows.AddRange(clips.Items.Select(c => new Row { Text = string.Join(' ', c[..Math.Min(c.Length, 200)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), Glyph = "\uE8C8", Click = Then(() => clips.Put(c)) })); if (clips.Items.Count > 0) rows.Add(new() { Text = "Tout effacer", Glyph = "\uE74D", Click = () => { clips.Clear(); panel?.Update(); } }); return rows;
+        List<Row> rows = [new() { Header = true, Text = L.T("Presse-papiers") }]; if (clips.Items.Count == 0) rows.Add(new() { Text = L.T("Copie un texte, il apparaîtra ici"), Glyph = "\uE77F" });
+        rows.AddRange(clips.Items.Select(c => new Row { Text = string.Join(' ', c[..Math.Min(c.Length, 200)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), Glyph = "\uE8C8", Click = Then(() => clips.Put(c)) })); if (clips.Items.Count > 0) rows.Add(new() { Text = L.T("Tout effacer"), Glyph = "\uE74D", Click = () => { clips.Clear(); panel?.Update(); } }); return rows;
     }
     void OpenClips() => Open(new("clips", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 360, ClipRows));
-    List<Row> AppRows() => [new() { Header = true, Text = "Applis" }, Toggle("Aperçu des fenêtres", "\uE7F4", () => settings.Previews, v => settings.Previews = v), Toggle("Pastilles de notification", "\uEA8F", () => settings.Badges, v => settings.Badges = v),
-        new() { Text = "Ordre", Detail = settings.Order is null ? "Glisse une appli" : "Remettre celui d'origine", Glyph = "\uE8CB", Click = () => { settings.Order = null; apps.SetOrder(null); easeUntil = Stage.Now + 0.6; dirtySettings = true; panel?.Update(); } }];
+    List<Row> AppRows() => [new() { Header = true, Text = L.T("Applis") }, Toggle(L.T("Aperçu des fenêtres"), "\uE7F4", () => settings.Previews, v => settings.Previews = v), Toggle(L.T("Pastilles de notification"), "\uEA8F", () => settings.Badges, v => settings.Badges = v),
+        new() { Text = L.T("Ordre"), Detail = settings.Order is null ? L.T("Glisse une appli") : L.T("Remettre celui d'origine"), Glyph = "\uE8CB", Click = () => { settings.Order = null; apps.SetOrder(null); easeUntil = Stage.Now + 0.6; dirtySettings = true; panel?.Update(); } }];
 }

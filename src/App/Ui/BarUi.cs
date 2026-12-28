@@ -120,7 +120,7 @@ sealed partial class BarUi : IDisposable {
     void OpenTray() => Open(new("tray", Center(new(HitKind.Tray)), PerRow * 46 + 2 * Panel.Pad, TrayRows));
     List<Row> TrayRows() {
         var all = tray?.Items ?? []; var named = hoverTile >= 0 && hoverTile < all.Count ? all[hoverTile].Tip.Split('\n')[0].Trim() : "";
-        return [new() { Header = true, Text = named.Length > 0 ? named : "En arrière-plan" }, .. all.Chunk(PerRow).Select(c => new Row { Tiles = c }), new() { Text = "Afficher la barre Windows", Detail = "15 s", Glyph = "\uE7C4", Click = Peek }];
+        return [new() { Header = true, Text = named.Length > 0 ? named : L.T("En arrière-plan") }, .. all.Chunk(PerRow).Select(c => new Row { Tiles = c }), new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }];
     }
     static RectangleF Tile(RectangleF r, int i) => new(r.X + i * r.Width / PerRow, r.Y, r.Width / PerRow, r.Height);
     int TileAt(PointF p) { if (panel is not { Id: "tray" } || !Viewport.Contains(p)) return -1; int n = 0; foreach (var (_, row, r) in RowRects()) if (row.Tiles is { } t) { for (int i = 0; i < t.Count; i++) if (Tile(r, i).Contains(p)) return n + i; n += t.Count; } return -1; }
@@ -139,7 +139,7 @@ sealed partial class BarUi : IDisposable {
         HitKind.Media when layout.Media is { } m => h.Index == 0 ? new RectangleF(m[0].X + 6 * S, m[0].Y, m[0].Width - 8 * S, m[0].Height) : m[h.Index], _ => null };
     (string Text, float X)? Tip(double now) {
         if (now - hoverSince < 0.5 || CellOf(hover) is not { } c) return null;
-        string? t = hover.Kind switch { HitKind.Start => "Démarrer", HitKind.App => apps.Entries[hover.Index].Name, HitKind.More => "Autres applis", HitKind.Tray when panel is null => "Applis en arrière-plan", _ => null };
+        string? t = hover.Kind switch { HitKind.Start => L.T("Démarrer"), HitKind.App => apps.Entries[hover.Index].Name, HitKind.More => L.T("Autres applis"), HitKind.Tray when panel is null => L.T("Applis en arrière-plan"), _ => null };
         return t is null ? null : (t, Center(hover));
     }
     void BuildPanel(Scene scene, float dt, double now, PointF p) {
@@ -207,18 +207,18 @@ sealed partial class BarUi : IDisposable {
         var icon = new RectangleF(s.X + 14 * S, s.Y, 38 * S, s.H); var text = new RectangleF(icon.Right + 9 * S, s.Y, s.Right - icon.Right - 24 * S, s.H); var now = DateTime.Now;
         switch (settings.Widget) {
             case "meteo":
-                if (settings.City is not { } c) { paint.Emoji("🌤️", icon, 25 * S, a); TwoLines("Météo", "Choisir ma ville", text, ink); break; }
-                if (widgets.Weather is not { } w) { paint.Emoji("🌤️", icon, 25 * S, a); TwoLines(c.Name, widgets.Failed ? "Pas de réseau" : "Chargement…", text, ink); break; }
+                if (settings.City is not { } c) { paint.Emoji("🌤️", icon, 25 * S, a); TwoLines(L.T("Météo"), L.T("Choisir ma ville"), text, ink); break; }
+                if (widgets.Weather is not { } w) { paint.Emoji("🌤️", icon, 25 * S, a); TwoLines(c.Name, widgets.Failed ? L.T("Pas de réseau") : L.T("Chargement…"), text, ink); break; }
                 var d = Weather.Describe(w.Code, w.IsDay); paint.Emoji(d.Icon, icon, 25 * S, a); TwoLines($"{w.Temp}°", c.Name, text, ink, 17); break;
-            case "horloge": paint.Text("\uE823", icon, 22 * S, ink, Align.Center, glyph: true); TwoLines(now.ToString("HH:mm:ss"), now.ToString("ddd d MMMM"), text, ink, 16); break;
+            case "horloge": paint.Text("\uE823", icon, 22 * S, ink, Align.Center, glyph: true); TwoLines(now.ToString("HH:mm:ss"), L.Day(now, true), text, ink, 16); break;
             case "systeme":
                 for (int i = 0; i < 2; i++) {
                     int v = i == 0 ? widgets.Cpu : widgets.Memory; float x = s.X + 22 * S, y = s.Y + s.H / 2 + (i == 0 ? -20 : 2) * S, w2 = s.W - 44 * S, h = 5 * S;
-                    paint.Text(i == 0 ? "Processeur" : "Mémoire", new(x, y, w2, 14 * S), 11.5f * S, ink); paint.Text($"{v} %", new(x, y, w2, 14 * S), 11.5f * S, ink, Align.Right, true);
+                    paint.Text(i == 0 ? L.T("Processeur") : L.T("Mémoire"), new(x, y, w2, 14 * S), 11.5f * S, ink); paint.Text(L.Percent(v), new(x, y, w2, 14 * S), 11.5f * S, ink, Align.Right, true);
                     paint.Fill(new(x, y + 15 * S, w2, h), h / 2, ink with { A = ink.A * 0.25f }); if (v > 0) paint.Fill(new(x, y + 15 * S, MathF.Max(h, w2 * v / 100), h), h / 2, ink);
                 } break;
-            case "minuteur": paint.Text("\uE916", icon, 22 * S, ink, Align.Center, glyph: true); TwoLines(TimerLeft is { } tl ? Countdown.Text(tl) : "Minuteur", TimerLeft is null ? "Démarrer" : "restant", text, ink, TimerLeft is null ? 14 : 17); break;
-            case "note": paint.Text("\uE70B", icon, 20 * S, ink, Align.Center, glyph: true); paint.Text(settings.Note.Length > 0 ? settings.Note : "Écrire une note", text, 13.5f * S, ink, Align.Left, true); break;
+            case "minuteur": paint.Text("\uE916", icon, 22 * S, ink, Align.Center, glyph: true); TwoLines(TimerLeft is { } tl ? Countdown.Text(tl) : L.T("Minuteur"), TimerLeft is null ? L.T("Démarrer") : L.T("restant"), text, ink, TimerLeft is null ? 14 : 17); break;
+            case "note": paint.Text("\uE70B", icon, 20 * S, ink, Align.Center, glyph: true); paint.Text(settings.Note.Length > 0 ? settings.Note : L.T("Écrire une note"), text, 13.5f * S, ink, Align.Left, true); break;
         }
     }
     // --- Lecteur ----------------------------------------------------------------
@@ -295,27 +295,27 @@ sealed partial class BarUi : IDisposable {
             default: TitleClick(); break; }
     }
     void OpenPlayerApp() {
-        string name = Players.Name(lastTrack is { App.Length: > 0 } t ? t.App : "spotify"); if (apps.Entries.FirstOrDefault(e => e.AppId.Contains(name, StringComparison.OrdinalIgnoreCase) || e.Name.Contains(name, StringComparison.OrdinalIgnoreCase)) is { } sp) { if (sp.Windows.Count > 0) Apps.Activate(sp.Windows[0].Handle); else apps.Launch(sp); } else if (name == "Spotify") Apps.Open("spotify:");
+        string name = Players.Name(lastTrack is { App.Length: > 0 } t ? t.App : "spotify"); if (apps.Entries.FirstOrDefault(e => e.AppId.Contains(name, StringComparison.OrdinalIgnoreCase) || e.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || e.Name.Contains(L.T(name), StringComparison.OrdinalIgnoreCase)) is { } sp) { if (sp.Windows.Count > 0) Apps.Activate(sp.Windows[0].Handle); else apps.Launch(sp); } else if (name == "Spotify") Apps.Open("spotify:");
     }
     // --- Panneaux du widget ---------------------------------------------------
     string typed = "";
     static readonly (string Id, string Name, string Glyph)[] Kinds = [("meteo", "Météo", "\uE706"), ("horloge", "Horloge", "\uE823"), ("systeme", "Processeur et mémoire", "\uE9D9"), ("note", "Note", "\uE70B"), ("minuteur", "Minuteur", "\uE916"), ("aucun", "Aucun", "\uE711")];
-    List<Row> WidgetRows() => [new() { Header = true, Text = "Widget" }, .. Kinds.Select(k => new Row { Text = k.Name, Glyph = k.Glyph, Selected = settings.Widget == k.Id, Detail = settings.Widget == k.Id ? "Choisi" : null, Click = () => PickWidget(k.Id) })];
+    List<Row> WidgetRows() => [new() { Header = true, Text = "Widget" }, .. Kinds.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Glyph, Selected = settings.Widget == k.Id, Detail = settings.Widget == k.Id ? L.T("Choisi") : null, Click = () => PickWidget(k.Id) })];
     void PickWidget(string id) { settings.Widget = id; dirtySettings = true; Watch(st.Shown); if (id == "meteo" && settings.City is null) OpenCity(); else if (id == "note") OpenNote(); else if (id == "minuteur") OpenTimer(); else ClosePanel(); }
     float WidgetAnchor => layout.Left is { } l ? l.X + l.W / 2 : layout.Bar.X;
     void OpenCity() { typed = ""; widgets.Search(""); Ask(new("city", WidgetAnchor, 330, CityRows)); }
-    void OpenNote() { typed = settings.Note; Ask(new("note", WidgetAnchor, 330, () => [new() { Header = true, Text = "Ma note" }, new() { Glyph = "\uE70B", Text = "Écris ici", Input = () => typed }, new() { Glyph = "\uE73E", Text = "Enregistrer", Click = SaveNote }])); }
+    void OpenNote() { typed = settings.Note; Ask(new("note", WidgetAnchor, 330, () => [new() { Header = true, Text = L.T("Ma note") }, new() { Glyph = "\uE70B", Text = L.T("Écris ici"), Input = () => typed }, new() { Glyph = "\uE73E", Text = L.T("Enregistrer"), Click = SaveNote }])); }
     void SaveNote() { settings.Note = typed.Trim(); dirtySettings = true; ClosePanel(); }
     void Ask(Panel p) { Open(p); if (TestPointer is null) Native.SetForegroundWindow(st.Win.Handle); }
-    List<Row> CityRows() => [new() { Header = true, Text = "Ma ville" }, new() { Glyph = "\uE721", Text = "Tape le nom de ta ville", Input = () => typed },
-        .. widgets.Found.Select(c => new Row { Text = c.Name, Detail = c.Region, Glyph = "\uE707", Click = () => PickCity(c) }), .. widgets.SearchState is { Length: > 0 } s ? new Row[] { new() { Text = s, Glyph = "\uE946" } } : []];
+    List<Row> CityRows() => [new() { Header = true, Text = L.T("Ma ville") }, new() { Glyph = "\uE721", Text = L.T("Tape le nom de ta ville"), Input = () => typed },
+        .. widgets.Found.Select(c => new Row { Text = c.Name, Detail = c.Region, Glyph = "\uE707", Click = () => PickCity(c) }), .. widgets.SearchState is { Length: > 0 } s ? new Row[] { new() { Text = L.T(s), Glyph = "\uE946" } } : []];
     void PickCity(City c) { settings.City = c; widgets.City = c; dirtySettings = true; ClosePanel(); }
     List<Row> WeatherRows() {
         var rows = new List<Row>(); if (settings.City is { } c && widgets.Weather is { } w) {
-            rows.Add(new() { Header = true, Text = c.Name, Detail = $"{w.Temp}°, ressenti {w.Feels}°" });
-            foreach (var d in w.Days) { var x = Weather.Describe(d.Code); string n = d.Date.ToString("dddd"); rows.Add(new() { Emoji = x.Icon, Text = d.Date == DateOnly.FromDateTime(DateTime.Now) ? "Aujourd'hui" : char.ToUpper(n[0]) + n[1..], Detail = $"{x.Text}   {d.Min}° / {d.Max}°" }); }
-        } else rows.Add(new() { Header = true, Text = settings.City?.Name ?? "Météo", Detail = "Pas encore reçue" });
-        rows.Add(new() { Text = "Changer de ville", Glyph = "\uE707", Click = OpenCity }); rows.Add(new() { Text = "Changer de widget", Glyph = "\uE8AB", Click = () => Open(new("widget", WidgetAnchor, 300, WidgetRows)) }); return rows;
+            rows.Add(new() { Header = true, Text = c.Name, Detail = L.T("{0}°, ressenti {1}°", w.Temp, w.Feels) });
+            foreach (var d in w.Days) { var x = Weather.Describe(d.Code); string n = d.Date.ToString("dddd", L.Culture); rows.Add(new() { Emoji = x.Icon, Text = d.Date == DateOnly.FromDateTime(DateTime.Now) ? L.T("Aujourd'hui") : char.ToUpper(n[0]) + n[1..], Detail = $"{L.T(x.Text)}   {d.Min}° / {d.Max}°" }); }
+        } else rows.Add(new() { Header = true, Text = settings.City?.Name ?? L.T("Météo"), Detail = L.T("Pas encore reçue") });
+        rows.Add(new() { Text = L.T("Changer de ville"), Glyph = "\uE707", Click = OpenCity }); rows.Add(new() { Text = L.T("Changer de widget"), Glyph = "\uE8AB", Click = () => Open(new("widget", WidgetAnchor, 300, WidgetRows)) }); return rows;
     }
     void Typed(char ch) {
         if (panel is null || !panel.Rows.Any(r => r.Input is not null)) return;
@@ -331,7 +331,7 @@ sealed partial class BarUi : IDisposable {
         G(SpeakerGlyph(s)); G(NetGlyph(s)); if (s.HasBattery) G(BatteryGlyph(s));
         var t = DateTime.Now; var clock = new RectangleF(r.Right - 80 * S, r.Y -= Lift(r.Right - 40 * S), 72 * S, r.Height);
         paint.Text(t.ToShortTimeString(), clock with { Y = r.Y + r.Height / 2 - 20 * S, Height = 20 * S }, 14 * S, ink, Align.Right, true);
-        paint.Text(t.ToString("d MMM"), clock with { Y = r.Y + r.Height / 2, Height = 18 * S }, 11.5f * S, ink with { A = ink.A * 0.88f }, Align.Right);
+        paint.Text(t.ToString(L.English ? "MMM d" : "d MMM", L.Culture), clock with { Y = r.Y + r.Height / 2, Height = 18 * S }, 11.5f * S, ink with { A = ink.A * 0.88f }, Align.Right);
     }
     static string SpeakerGlyph(Snapshot s) => s.Muted || !s.HasAudio ? "\uE74F" : s.Volume < 0.01f ? "\uE992" : s.Volume < 0.34f ? "\uE993" : s.Volume < 0.67f ? "\uE994" : "\uE995";
     static string NetGlyph(Snapshot s) => s.Network is null ? "\uEB5E" : !s.Wifi ? "\uE839" : s.Bars switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" };
@@ -458,71 +458,73 @@ sealed partial class BarUi : IDisposable {
     AppEntry? Find(string id) => apps.Entries.FirstOrDefault(e => e.AppId.Equals(id, StringComparison.OrdinalIgnoreCase));
     Action Then(Action a) => () => { ClosePanel(); a(); };
     List<Row> WindowRows(string id) => Find(id) is { } e ? e.Windows.Select(w => new Row { Text = w.Title, IconId = id, Selected = w.Active, Click = Then(() => Apps.Activate(w.Handle)) }).ToList() : [];
-    List<Row> MoreRows() => apps.Entries.Skip(layout.Icons.Count).Select(e => new Row { Text = e.Name, IconId = e.AppId, Detail = e.Windows.Count > 1 ? $"{e.Windows.Count} fenêtres" : null, Selected = e.Windows.Any(w => w.Active),
+    List<Row> MoreRows() => apps.Entries.Skip(layout.Icons.Count).Select(e => new Row { Text = e.Name, IconId = e.AppId, Detail = e.Windows.Count > 1 ? L.T("{0} fenêtres", e.Windows.Count) : null, Selected = e.Windows.Any(w => w.Active),
         Click = () => { ClosePanel(); if (apps.Click(e) == ClickResult.ShowList) Open(new("w" + e.AppId, panel?.Anchor ?? layout.Bar.X, 340, () => WindowRows(e.AppId))); } }).ToList();
     List<Row> AppMenu(string id) {
         if (Find(id) is not { } e) return [];
-        var rows = new List<Row> { new() { Text = e.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", Glyph = "\uE8A7", Click = Then(() => apps.Launch(e)) },
-            new() { Text = e.Pinned ? "Désépingler" : "Épingler", Glyph = e.Pinned ? "\uE77A" : "\uE718", Click = Then(() => { apps.TogglePin(e); settings.Pinned = apps.Pinned; dirtySettings = true; }) } };
-        if (e.Windows.Count > 0) rows.Add(new() { Text = e.Windows.Count > 1 ? $"Fermer les {e.Windows.Count} fenêtres" : "Fermer", Glyph = "\uE8BB", Click = Then(() => Apps.Close(e)) });
+        var rows = new List<Row> { new() { Text = e.Windows.Count > 0 ? L.T("Nouvelle fenêtre") : L.T("Ouvrir"), Glyph = "\uE8A7", Click = Then(() => apps.Launch(e)) },
+            new() { Text = e.Pinned ? L.T("Désépingler") : L.T("Épingler"), Glyph = e.Pinned ? "\uE77A" : "\uE718", Click = Then(() => { apps.TogglePin(e); settings.Pinned = apps.Pinned; dirtySettings = true; }) } };
+        if (e.Windows.Count > 0) rows.Add(new() { Text = e.Windows.Count > 1 ? L.T("Fermer les {0} fenêtres", e.Windows.Count) : L.T("Fermer"), Glyph = "\uE8BB", Click = Then(() => Apps.Close(e)) });
         return rows;
     }
     List<Row> MainMenu() => [
-        .. updates.Ready is { } up ? new Row[] { new() { Text = $"Installer la version {up.Version}", Glyph = "\uE896", Click = Then(InstallUpdate) } } : [],
-        new() { Text = "Afficher la barre Windows", Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = "Presse-papiers", Glyph = "\uE77F", Click = OpenClips } } : [], RecordRow(), new() { Text = "Réglages", Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
-        new() { Text = "Personnalisation", Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
-        new() { Text = "Quitter", Glyph = "\uE7E8", Click = st.Quit }];
+        .. updates.Ready is { } up ? new Row[] { new() { Text = L.T("Installer la version {0}", up.Version), Glyph = "\uE896", Click = Then(InstallUpdate) } } : [],
+        new() { Text = L.T("Afficher la barre Windows"), Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = L.T("Presse-papiers"), Glyph = "\uE77F", Click = OpenClips } } : [], RecordRow(), new() { Text = L.T("Réglages"), Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
+        new() { Text = L.T("Personnalisation"), Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
+        new() { Text = L.T("Quitter"), Glyph = "\uE7E8", Click = st.Quit }];
     Action Peek => Then(() => { native.ShowFor(TimeSpan.FromSeconds(15)); edge.Enabled = false; });
     List<Row> ControlRows() {
-        var s = sys.Now; var t = DateTime.Now; var rows = new List<Row> { new() { Header = true, Text = t.ToString("dddd d MMMM") is var d ? char.ToUpper(d[0]) + d[1..] : "", Detail = t.ToShortTimeString() } };
+        var s = sys.Now; var t = DateTime.Now; var rows = new List<Row> { new() { Header = true, Text = L.Day(t), Detail = t.ToShortTimeString() } };
         if (s.HasAudio) rows.Add(new() { Glyph = SpeakerGlyph(s), GlyphClick = sys.ToggleMute, Get = () => sys.Now.Muted ? 0 : sys.Now.Volume, Set = sys.SetVolume });
-        if (s.HasAudio) rows.Add(new() { Text = "Volume par appli", Glyph = "\uE9E9", Click = OpenMixer });
+        if (s.HasAudio) rows.Add(new() { Text = L.T("Volume par appli"), Glyph = "\uE9E9", Click = OpenMixer });
         if (s.HasBrightness) rows.Add(new() { Glyph = "\uE706", Get = () => sys.Now.Brightness / 100f, Set = sys.SetBrightness });
-        rows.Add(new() { Text = s.Network ?? "Non connecté", Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : "Réseau", Glyph = NetGlyph(s), Click = Then(() => OpenUri("ms-availablenetworks:")) });
-        if (s.HasBattery) rows.Add(new() { Text = $"Batterie {s.Battery} %", Detail = s.Charging ? "Sur secteur" : null, Glyph = BatteryGlyph(s) });
-        rows.Add(new() { Text = "Afficher la barre Windows", Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
+        rows.Add(new() { Text = s.Network ?? L.T("Non connecté"), Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : L.T("Réseau"), Glyph = NetGlyph(s), Click = Then(() => OpenUri("ms-availablenetworks:")) });
+        if (s.HasBattery) rows.Add(new() { Text = L.T("Batterie {0}", L.Percent(s.Battery)), Detail = s.Charging ? L.T("Sur secteur") : null, Glyph = BatteryGlyph(s) });
+        rows.Add(new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
     }
     static void OpenUri(string u) => Apps.Open(u);
-    Row Toggle(string text, string glyph, Func<bool> get, Action<bool> set) => new() { Text = text, Glyph = glyph, Detail = get() ? "Oui" : "Non", Click = () => { set(!get()); dirtySettings = true; Watch(st.Shown); panel?.Update(); } };
+    Row Toggle(string text, string glyph, Func<bool> get, Action<bool> set) => new() { Text = text, Glyph = glyph, Detail = get() ? L.T("Oui") : L.T("Non"), Click = () => { set(!get()); dirtySettings = true; Watch(st.Shown); panel?.Update(); } };
     Row Go(string text, string glyph, string? detail, string id, Func<List<Row>> rows) => new() { Text = text, Glyph = glyph, Detail = detail, Click = () => Open(new(id, panel!.Anchor, 340, rows)) };
     static readonly (string Id, string Name, string Glyph)[] Stretches = [("titres", "Titres des fenêtres", "\uE8A4"), ("taille", "Tout grossit", "\uE740"), ("classique", "Classique, applis à gauche", "\uE8E4")];
-    List<Row> StretchRows() => [new() { Header = true, Text = "Barre étirée" }, .. Stretches.Select(k => new Row { Text = k.Name, Glyph = k.Glyph, Selected = settings.Stretch == k.Id, Detail = settings.Stretch == k.Id ? "Choisi" : null, Click = () => { settings.Stretch = k.Id; dirtySettings = true; panel?.Update(); } }),
-        new() { Text = "Largeur", Detail = settings.Width > 0 ? "Remettre en auto" : "Auto : tire un bord", Glyph = "\uE76F", Click = () => { settings.Width = 0; dirtySettings = true; panel?.Update(); } }];
-    List<Row> PlayerRows() => [new() { Header = true, Text = "Lecteur de musique" },
-        Toggle("Afficher le lecteur", "\uE8D6", () => settings.Player, v => settings.Player = v), Toggle("Toujours affiché", "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
-        new() { Text = "Coin", Glyph = "\uE8AB", Detail = settings.PlayerPlaced ? "Remettre" : settings.PlayerLeft ? "Gauche" : "Droite", Click = () => { settings.PlayerLeft = !settings.PlayerLeft; settings.PlayerPlaced = false; dirtySettings = true; panel?.Update(); } },
-        Toggle("Rejoint la barre", "\uE74B", () => settings.PlayerJoin, v => settings.PlayerJoin = v), Toggle("Rester en plein écran", "\uE740", () => settings.PlayerFull, v => settings.PlayerFull = v),
-        Toggle("Mini-format au repos", "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle("Effet de rebond", "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),
-        Toggle("Se cacher en pause", "\uE769", () => settings.PlayerFold, v => settings.PlayerFold = v), .. MusicRows()];
+    List<Row> StretchRows() => [new() { Header = true, Text = L.T("Barre étirée") }, .. Stretches.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Glyph, Selected = settings.Stretch == k.Id, Detail = settings.Stretch == k.Id ? L.T("Choisi") : null, Click = () => { settings.Stretch = k.Id; dirtySettings = true; panel?.Update(); } }),
+        new() { Text = L.T("Largeur"), Detail = settings.Width > 0 ? L.T("Remettre en auto") : L.T("Auto : tire un bord"), Glyph = "\uE76F", Click = () => { settings.Width = 0; dirtySettings = true; panel?.Update(); } }];
+    List<Row> PlayerRows() => [new() { Header = true, Text = L.T("Lecteur de musique") },
+        Toggle(L.T("Afficher le lecteur"), "\uE8D6", () => settings.Player, v => settings.Player = v), Toggle(L.T("Toujours affiché"), "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
+        new() { Text = L.T("Coin"), Glyph = "\uE8AB", Detail = settings.PlayerPlaced ? L.T("Remettre") : settings.PlayerLeft ? L.T("Gauche") : L.T("Droite"), Click = () => { settings.PlayerLeft = !settings.PlayerLeft; settings.PlayerPlaced = false; dirtySettings = true; panel?.Update(); } },
+        Toggle(L.T("Rejoint la barre"), "\uE74B", () => settings.PlayerJoin, v => settings.PlayerJoin = v), Toggle(L.T("Rester en plein écran"), "\uE740", () => settings.PlayerFull, v => settings.PlayerFull = v),
+        Toggle(L.T("Mini-format au repos"), "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle(L.T("Effet de rebond"), "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),
+        Toggle(L.T("Se cacher en pause"), "\uE769", () => settings.PlayerFold, v => settings.PlayerFold = v), .. MusicRows()];
     static readonly (string Id, string Name, string Glyph)[] BassModes = [("vague", "Vague", "\uE945"), ("pulsation", "Pulsation", "\uE95E"), ("saut", "Saut des icônes", "\uE74A"), ("tremblement", "Tremblement", "\uE877")];
     internal List<Row> BassRows() {
-        Row Mode(string id, string name, string glyph) { bool now = settings.BassMode == id; return new() { Text = name, Glyph = glyph, Selected = now, Detail = now ? "Choisi" : null, Click = () => { settings.BassMode = id; dirtySettings = true; panel?.Update(); } }; }
-        Row Force(Func<float> get, Action<float> set) => new() { Glyph = "", Get = () => (get() - 0.2f) / 1.8f, Set = v => { set(MathF.Round((0.2f + v * 1.8f) * 20) / 20); dirtySettings = true; }, Value = () => $"{get() * 100:F0} %" };
-        List<Row> rows = [new() { Header = true, Text = "Effets du son" }, .. BassModes.Select(k => Mode(k.Id, k.Name, k.Glyph))];
-        rows.Add(Toggle("Basses de la musique", "\uE8D6", () => settings.Bass, v => settings.Bass = v)); if (settings.Bass) rows.Add(Force(() => settings.BassPower, v => settings.BassPower = v));
-        rows.Add(Toggle("Sons du PC", "\uE977", () => settings.PcSound, v => settings.PcSound = v)); if (settings.PcSound) rows.Add(Force(() => settings.PcPower, v => settings.PcPower = v));
-        rows.Add(Toggle("Voix et mélodie", "\uE720", () => settings.Voice, v => settings.Voice = v)); if (settings.Voice) rows.Add(Force(() => settings.VoicePower, v => settings.VoicePower = v));
+        Row Mode(string id, string name, string glyph) { bool now = settings.BassMode == id; return new() { Text = name, Glyph = glyph, Selected = now, Detail = now ? L.T("Choisi") : null, Click = () => { settings.BassMode = id; dirtySettings = true; panel?.Update(); } }; }
+        Row Force(Func<float> get, Action<float> set) => new() { Glyph = "", Get = () => (get() - 0.2f) / 1.8f, Set = v => { set(MathF.Round((0.2f + v * 1.8f) * 20) / 20); dirtySettings = true; }, Value = () => L.Percent(get() * 100) };
+        List<Row> rows = [new() { Header = true, Text = L.T("Effets du son") }, .. BassModes.Select(k => Mode(k.Id, L.T(k.Name), k.Glyph))];
+        rows.Add(Toggle(L.T("Basses de la musique"), "\uE8D6", () => settings.Bass, v => settings.Bass = v)); if (settings.Bass) rows.Add(Force(() => settings.BassPower, v => settings.BassPower = v));
+        rows.Add(Toggle(L.T("Sons du PC"), "\uE977", () => settings.PcSound, v => settings.PcSound = v)); if (settings.PcSound) rows.Add(Force(() => settings.PcPower, v => settings.PcPower = v));
+        rows.Add(Toggle(L.T("Voix et mélodie"), "\uE720", () => settings.Voice, v => settings.Voice = v)); if (settings.Voice) rows.Add(Force(() => settings.VoicePower, v => settings.VoicePower = v));
         return rows;
     }
     List<Row> CustomRows() {
-        Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => $"{get() * 100:F0} %" };
-        return [new() { Header = true, Text = "Personnalisation" },
-            Go("Thème", "\uE771", Themes.All.First(t => t.Id == settings.Theme).Name, "theme", ThemeRows), Go("Applis", "\uE71D", null, "apps", AppRows),
-            new() { Text = "Taille", Glyph = "\uE740" }, Slide("", 0.8f, 1.3f, () => settings.Size, v => settings.Size = MathF.Round(v * 20) / 20),
-            new() { Text = "Déformation du verre", Glyph = "\uE790" }, Slide("", 0, 2, () => settings.Strength, v => settings.Strength = MathF.Round(v * 20) / 20),
-            new() { Text = "Flou", Glyph = "\uE7B3" }, Slide("", 0, 3, () => settings.Blur, v => settings.Blur = MathF.Round(v * 20) / 20),
-            new() { Text = "Lisibilité", Glyph = "\uE706" }, Slide("", 0, 1, () => settings.Contrast, v => settings.Contrast = MathF.Round(v * 20) / 20),
-            Go("Barre étirée", "\uE76F", Stretches.First(k => k.Id == settings.Stretch).Name.Split(',')[0], "stretch", StretchRows),
-            Go("Widget", "\uE8AB", Kinds.First(k => k.Id == settings.Widget).Name, "widget", WidgetRows),
-            Go("Lecteur de musique", "\uE8D6", settings.Player ? "Oui" : "Non", "player", PlayerRows),
-            Toggle("Flèche des applis en arrière-plan", "\uE70E", () => settings.Tray, v => settings.Tray = v),
-            Go("Effets du son", "\uE995", settings.Bass || settings.PcSound ? BassModes.First(k => k.Id == settings.BassMode).Name : settings.Voice ? "Voix" : "Aucun", "bass", BassRows)];
+        Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => L.Percent(get() * 100) };
+        return [new() { Header = true, Text = L.T("Personnalisation") },
+            Go(L.T("Thème"), "\uE771", L.T(Themes.All.First(t => t.Id == settings.Theme).Name), "theme", ThemeRows), Go(L.T("Applis"), "\uE71D", null, "apps", AppRows),
+            new() { Text = L.T("Taille"), Glyph = "\uE740" }, Slide("", 0.8f, 1.3f, () => settings.Size, v => settings.Size = MathF.Round(v * 20) / 20),
+            new() { Text = L.T("Déformation du verre"), Glyph = "\uE790" }, Slide("", 0, 2, () => settings.Strength, v => settings.Strength = MathF.Round(v * 20) / 20),
+            new() { Text = L.T("Flou"), Glyph = "\uE7B3" }, Slide("", 0, 3, () => settings.Blur, v => settings.Blur = MathF.Round(v * 20) / 20),
+            new() { Text = L.T("Lisibilité"), Glyph = "\uE706" }, Slide("", 0, 1, () => settings.Contrast, v => settings.Contrast = MathF.Round(v * 20) / 20),
+            Go(L.T("Barre étirée"), "\uE76F", L.T(Stretches.First(k => k.Id == settings.Stretch).Name).Split(',')[0], "stretch", StretchRows),
+            Go("Widget", "\uE8AB", L.T(Kinds.First(k => k.Id == settings.Widget).Name), "widget", WidgetRows),
+            Go(L.T("Lecteur de musique"), "\uE8D6", settings.Player ? L.T("Oui") : L.T("Non"), "player", PlayerRows),
+            Toggle(L.T("Flèche des applis en arrière-plan"), "\uE70E", () => settings.Tray, v => settings.Tray = v),
+            Go(L.T("Effets du son"), "\uE995", settings.Bass || settings.PcSound ? L.T(BassModes.First(k => k.Id == settings.BassMode).Name) : settings.Voice ? L.T("Voix") : L.T("Aucun"), "bass", BassRows)];
     }
-    List<Row> SettingsRows() => [new() { Header = true, Text = "Réglages" },
-        Go("Personnalisation", "\uE771", null, "custom", CustomRows), Toggle("Mises à jour automatiques", "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
-        Toggle("Mode jeu en plein écran", "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), Toggle("Historique du presse-papiers", "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
+    List<Row> LangRows() => [new() { Header = true, Text = "Langue / Language" }, .. L.All.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Id == "auto" ? "\uE895" : "\uE774", Selected = settings.Language == k.Id, Detail = settings.Language == k.Id ? L.T("Choisi") : null, Click = () => { settings.Language = k.Id; L.Set(k.Id); dirtySettings = true; panel?.Update(); st.Refresh(0.5); } })];
+    List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") },
+        Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
+        Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
+        Go("Langue / Language", "\uE774", L.T(L.All.First(k => k.Id == settings.Language).Name), "lang", LangRows),
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },
-        new() { Text = "Lancer au démarrage", Detail = settings.Autostart ? "Oui" : "Non", Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];
+        new() { Text = L.T("Lancer au démarrage"), Detail = settings.Autostart ? L.T("Oui") : L.T("Non"), Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];
     void SaveIfNeeded(bool now) { if (!dirtySettings || !now && Stage.Now < nextSave) return; nextSave = Stage.Now + 1; Stage.Mark = "reglages"; try { settings.Save(settingsPath); dirtySettings = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"reglages non enregistres, nouvel essai : {e.Message}"); } LoadIcons(); }
     public void Dispose() { if (sleep.Cancel() is { } v && sleepKey is { } k) Mixer.Set(k, v, null); SaveSongs(); oldCover?.Dispose(); back?.Dispose(); clips.Watch(false); previews.Dispose(); SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); foreach (var b in trayIcons.Values) b?.Dispose(); cover?.Dispose(); bass.Dispose(); edge.Dispose(); paint.Dispose(); }
 }

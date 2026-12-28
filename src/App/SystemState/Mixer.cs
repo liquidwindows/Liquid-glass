@@ -34,7 +34,7 @@ static class Mixer {
     static unsafe string? PathOf(uint pid) { nint p = Native.OpenProcess(0x1000, false, pid); if (p == 0) return null; var b = stackalloc char[1024]; uint n = 1024; bool ok = Native.QueryFullProcessImageNameW(p, 0, b, ref n); Native.CloseHandle(p); return ok ? new(b, 0, (int)n) : null; }
     static readonly Dictionary<string, string> names = new();
     static string NameOf(string? path) {
-        if (path is null) return "Sons du système"; if (names.TryGetValue(path, out var n)) return n; n = System.IO.Path.GetFileNameWithoutExtension(path);
+        if (path is null) return Core.L.T("Sons du système"); if (names.TryGetValue(path, out var n)) return n; n = System.IO.Path.GetFileNameWithoutExtension(path);
         try { if (FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } d) n = d.Trim(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } return names[path] = n;
     }
     public static List<AppSound> Read() { var l = new List<AppSound>(); Each((_, v, key, path) => { if (l.Exists(a => a.Key == key) || v.Get(out var x) != 0) return; v.GetMute(out var m); l.Add(new(key, NameOf(path), path, x, m != 0)); }); return l.OrderBy(a => a.Path is null).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); }

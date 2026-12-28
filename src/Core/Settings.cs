@@ -46,6 +46,8 @@ public sealed class Settings {
     public bool Player { get; set; } = true; public bool AutoUpdate { get; set; } = true;
     /// meteo, horloge, systeme, note ou aucun.
     public string Widget { get; set; } = "meteo"; public City? City { get; set; } public string Note { get; set; } = "";
+    /// auto (celle de Windows), fr ou en.
+    public string Language { get; set; } = "auto";
     public bool Autostart { get; set; }
     /// null tant que les favorites de Windows n'ont pas ete reprises.
     public List<PinnedApp>? Pinned { get; set; }
@@ -65,7 +67,7 @@ public sealed class Settings {
     public void Clamp() { PlayerX = Unit(PlayerX, 1); PlayerY = Unit(PlayerY, 1); ThemeHue = Unit(ThemeHue, 0.55f); ThemeAmount = Unit(ThemeAmount, 0.6f); if (!Themes.All.Any(t => t.Id == Theme)) Theme = "verre"; Order?.RemoveAll(o => o is null);
         Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); Contrast = Math.Clamp(Contrast, 0, 1); BassPower = Math.Clamp(BassPower, 0.2f, 2); PcPower = Math.Clamp(PcPower, 0.2f, 2); VoicePower = Math.Clamp(VoicePower, 0.2f, 2); LyricSize = float.IsFinite(LyricSize) ? Math.Clamp(LyricSize, 0.8f, 1.8f) : 1; LyricShift = float.IsFinite(LyricShift) ? Math.Clamp(LyricShift, -1.5f, 1.5f) : 0; RimPower = float.IsFinite(RimPower) ? Math.Clamp(RimPower, 0.3f, 1.5f) : 1; if (BassMode is not ("vague" or "pulsation" or "saut" or "tremblement")) BassMode = "vague"; if (Stretch is not ("titres" or "taille" or "classique")) Stretch = "titres";
         Width = Width <= 0 || !float.IsFinite(Width) ? 0 : Math.Clamp(Width, BarLayout.MinWidth, 8000); if (Widget is not ("meteo" or "horloge" or "systeme" or "note" or "minuteur" or "aucun")) Widget = "meteo";
-        Note ??= ""; if (Note.Length > 80) Note = Note[..80]; if (City?.Name is null) City = null; }
+        if (Language is not ("auto" or "fr" or "en")) Language = "auto"; Note ??= ""; if (Note.Length > 80) Note = Note[..80]; if (City?.Name is null) City = null; }
     public void Save(string path) {
         if (Locked) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
