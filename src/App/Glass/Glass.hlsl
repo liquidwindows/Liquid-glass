@@ -10,6 +10,8 @@ cbuffer P : register(b0) {
   float4 radii[8];
   float4 waves[4]; // distance parcourue, hauteur, largeur
   float4 ripple;   // hauteur, frequence, phase
+  float4 color;    // teinte du verre et sa force
+  float4 glow;     // lueur des bords et sa force
 };
 float4 VS(uint id : SV_VertexID) : SV_Position {
   float2 uv = float2((id << 1) & 2, id & 2);
@@ -52,7 +54,7 @@ float4 shade(float2 p) {
   // Ombre douce autour du verre, pour qu'il se detache d'une page blanche.
   float under = 0;
   if (alpha < 1 && shadow > 0) { float s = saturate(1 - max(field(w - float2(0, 2 * unit)), 0) / (14 * unit)); under = s * s * shadow; }
-  if (alpha <= 0) return float4(0, 0, 0, under);
+  if (alpha <= 0) { float s = glow.a > 0 ? saturate(1 - max(d, 0) / (13 * unit)) : 0, g = s * s * 0.6 * glow.a; return float4(glow.rgb * g, max(under, g)); }
   float2 e = float2(1, 0);
   float2 n = float2(field(w + e.xy) - field(w - e.xy), field(w + e.yx) - field(w - e.yx));
   n /= max(length(n), 1e-4);
@@ -73,11 +75,12 @@ float4 shade(float2 p) {
     }
     col /= 16;
   }
-  col = readable(lerp(col, 1, tint));
+  col = readable(lerp(lerp(col, 1, tint), color.rgb, color.a));
   float rim = saturate(1 - abs(d + 1.0) / 1.5);
   float light = 0.35 + 0.65 * pow(abs(dot(n, normalize(float2(-0.6, -0.8)))), 2);
   col = lerp(col, 1, saturate(rim * light) * highlight);
   col *= 1 - theme * contrast * 0.22 * rim;
+  col = lerp(col, glow.rgb, saturate(saturate(1 + d / (7 * unit)) * 0.35 + rim) * glow.a);
   return float4(col * alpha, alpha + under * (1 - alpha));
 }
 #ifdef REFERENCE

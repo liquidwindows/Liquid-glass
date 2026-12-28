@@ -7,6 +7,8 @@ public sealed class BassWaves {
     readonly List<(float Age, float Power)> all = new(); float last, since = 1;
     public int Beats { get; private set; } public bool Any => all.Count > 0;
     public void Clear() { all.Clear(); last = 0; since = 1; }
+    /// Une vague de plus, sans attendre une basse.
+    public void Emit(float power) { if (all.Count == Max) all.RemoveAt(0); all.Add((0, power)); }
     /// `length` : distance apres laquelle la vague a quitte la barre.
     public void Step(float dt, float level, float length, bool emit) {
         since += dt; for (int i = all.Count - 1; i >= 0; i--) { var w = all[i]; w.Age += dt; if (w.Age * Speed > length + 2.5f * Width) all.RemoveAt(i); else all[i] = w; }

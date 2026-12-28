@@ -14,6 +14,10 @@ sealed class SystemMonitor : IDisposable {
     volatile bool active, stop; float? wantVolume; bool? wantMute; int? wantBrightness;
     public volatile Snapshot Now = Snapshot.Empty;
     public SystemMonitor() { thread = new Thread(Loop) { IsBackground = true }; thread.SetApartmentState(ApartmentState.MTA); thread.Start(); }
+    /// Volumes par appli, lus seulement quand leur panneau est ouvert.
+    volatile bool mixerOn; public volatile IReadOnlyList<AppSound> Mixer = []; readonly Dictionary<string, (float? Volume, bool? Mute)> wantApps = new();
+    public bool MixerOn { set { if (mixerOn == value) return; mixerOn = value; if (value) wake.Set(); } }
+    public void SetApp(string key, float? v, bool? m) { lock (gate) { var old = wantApps.GetValueOrDefault(key); wantApps[key] = (v ?? old.Volume, m ?? old.Mute); } Mixer = Mixer.Select(a => a.Key == key ? a with { Volume = v ?? a.Volume, Muted = m ?? a.Muted } : a).ToList(); wake.Set(); }
     public bool Active { set { if (active == value) return; active = value; if (value) wake.Set(); } }
     // La valeur affichee change tout de suite ; seule la derniere demande est appliquee.
     public void SetVolume(float v) { v = Math.Clamp(v, 0, 1); lock (gate) { wantVolume = v; if (v > 0) wantMute = false; } Now = Now with { Volume = v, Muted = Now.Muted && v <= 0 }; wake.Set(); }
@@ -25,6 +29,8 @@ sealed class SystemMonitor : IDisposable {
             try {
             if (v is not null || m is not null) Audio.Set(v, m);
             if (b is { } x) Brightness.Set(x);
+            KeyValuePair<string, (float? Volume, bool? Mute)>[] todo; lock (gate) { todo = wantApps.ToArray(); wantApps.Clear(); } foreach (var (k, w) in todo) SystemState.Mixer.Set(k, w.Volume, w.Mute);
+            if (active && mixerOn) { var l = SystemState.Mixer.Read(); lock (gate) if (wantApps.Count == 0) Mixer = l; }
             if (active) { var s = Read(); lock (gate) if (wantVolume is null && wantMute is null && wantBrightness is null) Now = s; }
             } catch (Exception e) { Console.Error.WriteLine($"etat du systeme : {e.Message}"); }
             wake.WaitOne(active ? 1500 : -1);

@@ -7,7 +7,7 @@ using Color4 = LiquidWindows.Ui.Ink;
 
 namespace LiquidWindows.Ui;
 
-sealed class BarUi : IDisposable {
+sealed partial class BarUi : IDisposable {
     const float Merge = 24, PanelGap = 15;
     readonly Stage st; readonly Apps apps; readonly Settings settings; readonly string settingsPath; readonly NativeTaskbar native; readonly SystemMonitor sys; readonly EdgeTrigger edge; readonly MediaWatcher media; readonly WidgetData widgets; readonly Updater updates; readonly BassListener bass = new(); readonly PlayerPose player = new(); readonly Tray? tray; readonly Dictionary<int, ID2D1Bitmap?> trayIcons = new(); int hoverTile = -1; double tileClick; TrayIcon? lastTile;
     const int PerRow = 6; bool HasTray => settings.Tray && tray is { Items.Count: > 0 };
@@ -22,45 +22,47 @@ sealed class BarUi : IDisposable {
     float BaseScale => st.Scale * settings.Size; float zoom = 1; float S => BaseScale * zoom;
 
     public BarUi(Stage stage, Apps a, Settings s, string path, NativeTaskbar n, SystemMonitor m, MediaWatcher music, WidgetData data, Updater up, bool replaceTaskbar, Tray? background = null) {
-        tray = background;
+        tray = background; clips = new(() => st!.Win.Handle);
         media = music; widgets = data; updates = up; widgets.City = s.City;
         st = stage; apps = a; settings = s; settingsPath = path; native = n; sys = m; replace = replaceTaskbar; paint = new(st.Dev); edge = new(st.Screen);
         st.Build = Build; st.Paint = Paint; st.Message = OnMessage; st.Second += OnSecond; st.WindowChanged += OnWindow; st.Hidden += OnHidden; st.BeforeFrame = Decide; st.Busy = Busy;
         edge.Touched += () => { if (TestPointer is null && !native.Peeking && !Desktop.IsFullscreen(st.Screen)) { edgeTouched = true; Appear(); } };
-        apps.Changed += LoadIcons; OnWindow(); edge.Enabled = true;
+        apps.SetOrder(settings.Order); apps.Changed += LoadIcons; OnWindow(); edge.Enabled = true;
     }
     bool suspended;
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend(bool on) { suspended = on; if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
-    void OnWindow() { dragRow = -1; player.Reset(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
+    void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
         paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); ApplyLook(); Relayout(); }
-    void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; }
+    void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
-        if (!st.Shown) { Prepare(); visibility.Update(new(true, false, false, false), Time); }
+        if (!st.Shown) Prepare(); visibility.Update(new(true, false, false, false), Time);
         apps.Watch(true); apps.Refresh(); sys.Active = true; Watch(true); Relayout(); st.Show();
     }
-    void Prepare() { st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.UseCapture = Desktop.Transparency && st.TestSource is null; }
+    void Prepare() { quiet = Full && settings.GameMode; st.NoSource = quiet; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.UseCapture = Desktop.Transparency && st.TestSource is null && !quiet; }
     static TimeSpan Time => TimeSpan.FromSeconds(Stage.Now);
     void Watch(bool on) { media.Active = settings.Player && !suspended && (on || settings.PlayerStay); widgets.Active = on && settings.Widget is "meteo" or "systeme" && on; }
-    void OnHidden() { dragRow = -1; EndGrip(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
+    void OnHidden() { dragRow = -1; EndGrip(); EndAppDrag(); previews.Sync([]); sys.MixerOn = false; Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
     void OnSecond() {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
+        StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
         UpdateTrack(); if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         // Une mise a jour prete s'installe quand la barre est cachee et qu'aucune appli n'est en plein ecran.
         if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !full && !native.Peeking && Stage.Now - hiddenAt > 5) InstallUpdate();
     }
     PointF Pointer => st.Pointer();
     void Decide() {
-        var p = Pointer; float x0 = MathF.Min(layout.Left?.X ?? layout.Bar.X, MathF.Min(layout.Right?.X ?? layout.Bar.X, layout.Bar.X)), x1 = MathF.Max(layout.Left?.Right ?? 0, MathF.Max(layout.Right?.Right ?? 0, layout.Bar.Right));
+        StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
+        var p = Pointer; float x0 = MathF.Min(layout.Left?.X ?? layout.Bar.X, MathF.Min(side?.X ?? layout.Bar.X, layout.Bar.X)), x1 = MathF.Max(layout.Left?.Right ?? 0, MathF.Max(side?.Right ?? 0, layout.Bar.Right));
         bool inside = new RectangleF(x0, layout.Bar.Y, x1 - x0, st.Win.Bounds.Height - layout.Bar.Y).Contains(p) || panel is not null && RectangleF.Inflate(Rect(panelShape), 0, PanelGap * S).Contains(p);
         bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null; edgeTouched = false;
         bool pressed = (Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) < 0 && TestPointer is null;
         if (pressed && panel is not null && !inside && dragRow < 0) ClosePanel();
-        if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping, Full), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
+        if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping || dragApp is not null || Ringing, Full), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
         SaveIfNeeded(false);
     }
-    bool Full => TestPointer is null && Desktop.IsFullscreen(st.Screen);
+    bool Full => TestFull ?? TestPointer is null && Desktop.IsFullscreen(st.Screen);
     static RectangleF Rect(GlassShape s) => new(s.X, s.Y, s.W, s.H);
     const float WidgetWidth = 176, PlayerWidth = 316, CompactPlayer = 206;
     // Place disponible de part et d'autre d'une barre elargie : le lecteur se resserre avant de la bloquer.
@@ -86,17 +88,17 @@ sealed class BarUi : IDisposable {
         if (width > 0 && settings.Stretch == "taille" && BarLayout.Natural(n, HasTray) is var nat && width > nat) { z = Math.Clamp(width / nat, 1, MaxZoom(nat)); width = nat; }
         if (z != zoom) { zoom = z; ApplyLook(); }
         layout = BarLayout.Compute(n, st.Win.Bounds.Size, st.Screen.Width, S, width, settings.Widget == "aucun" ? 0 : WidgetWidth, playerOn ? (width > 0 ? SideFor(width) : PlayerWidth) : 0, width > 0 ? MaxBar : 0, settings.PlayerLeft, labels.Length == n && n > 0 ? labels : null, HasTray);
-        Panel.MaxHeight = MathF.Min(380, (st.Win.Bounds.Height - layout.Bar.H) / S - BarLayout.Gap - PanelGap - 2 * Panel.Pad - 8); if (grow.Length != layout.Icons.Count) Array.Resize(ref grow, layout.Icons.Count);
+        Panel.MaxHeight = MathF.Min(440, (st.Win.Bounds.Height - layout.Bar.H) / S - BarLayout.Gap - PanelGap - 2 * Panel.Pad - 8); if (grow.Length != layout.Icons.Count) Array.Resize(ref grow, layout.Icons.Count);
     }
 
     // --- Verre -------------------------------------------------------------
     void Build(Scene scene, float e, double dtd) {
-        float dt = (float)dtd; bool up = st.Wanted || e > 0; if (up) { Stage.Mark = "applis"; apps.Refresh(); StepLabels(dt); } Stage.Mark = "scene"; UpdateTrack(); lastE = e;
-        if (track is not null) lastTrack = track; playerOn = track is not null || player.Shape is not null; if (gripping) Grip(Pointer); Relayout(); var p = Pointer; double now = Stage.Now;
+        float dt = (float)dtd; bool up = st.Wanted || e > 0; if (up) { Stage.Mark = "applis"; apps.Refresh(); StepAppDrag(Pointer); StepLabels(dt); } Stage.Mark = "scene"; UpdateTrack(); lastE = e;
+        if (track is not null) lastTrack = track; playerOn = track is not null || player.Shape is not null; if (gripping) Grip(Pointer); Relayout(); var p = Pointer; double now = Stage.Now; StepGrab(p); StepRing(now);
         var dock = layout.Right; float step = st.AnimSeconds <= 0 ? 1 : dt; bool ready = st.Wanted && e > 0.9f;
         player.Step(dock, layout.Bar, st.Win.Bounds.Size, S, dt, now, st.Wanted, ready, e <= 0, CanStay, track is not null, settings, st.AnimSeconds > 0, p); st.Stay = player.Free || CanStay;
         if (player.TakeHit() is var v and not 0 && player.Docked) pushV += (settings.PlayerLeft ? -v : v) * 0.14f;
-        ShakeBar(dt); PlacePlayer(); var hit = Hit(p); if (hit != hover) { hover = hit; hoverSince = now; }
+        ShakeBar(dt); PlacePlayer(); var hit = Hit(p); if (hit != hover) { if (settle) settle = false; else if (hit.Kind != hover.Kind || hit.Index != hover.Index) peekMute = false; hover = hit; hoverSince = now; } StepPeek(now, p);
         scene.Merge = Merge * S; var bar = st.Rising(layout.Bar, e, S); if (up) scene.Shapes.Add(Swell(bar));
         leftOut = Slide(leftOut, ready && layout.Left is not null, step);
         if (layout.Left is { } lw && leftOut > 0) scene.Shapes.Add(Swell(PlayerPose.Emerge(lw, bar, leftOut))); if (player.Shape is { } pl) scene.Shapes.Add(Swell(Moved(pl)));
@@ -105,7 +107,7 @@ sealed class BarUi : IDisposable {
         // Bouton Demarrer, puis precedent, lecture, suivant et progression.
         for (int i = 0; i < 5; i++) { float t = hover == (i == 0 ? new HitTarget(HitKind.Start) : new HitTarget(HitKind.Media, i)) ? 1 : 0; growGlyph[i] += (t - growGlyph[i]) * MathF.Min(1, dt * 14); }
         BuildPanel(scene, dt, now, p);
-        if (panel is null && Tip(now) is { } tip) {
+        SyncPreviews(); if (panel is null && !grabbed && dragApp is null && Tip(now) is { } tip) {
             float size = 13 * S, w = paint.Measure(tip.Text, size) + 26 * S, h = 32 * S, x = Math.Clamp(tip.X - w / 2, 4, st.Win.Bounds.Width - w - 4);
             tipShape = new(x, layout.Bar.Y - h - PanelGap * S, w, h, h / 2); scene.Shapes.Add(tipShape);
         } else tipShape = default;
@@ -147,6 +149,8 @@ sealed class BarUi : IDisposable {
         if (closing && open <= 0) { panel = null; closing = false; return; }
         float k = open * open * (3 - 2 * open), w = Mix(56, panel.Width, k) * S, h = Mix(40, panel.Height, k) * S;
         float cx = Math.Clamp(panel.Anchor, w / 2 + 6, st.Win.Bounds.Width - w / 2 - 6), y = Mix(layout.Bar.Y + 8 * S, layout.Bar.Y - (panel.Height + PanelGap) * S, k);
+        // Reglages d'un lecteur pose loin de la barre : a cote de lui.
+        if (panel.Id == "player" && player.Free && !player.Docked && player.Shape is { } at) { float room = st.Win.Bounds.Height - h - 6; y = Math.Clamp(at.Y + at.H / 2 < st.Win.Bounds.Height / 2f ? at.Bottom + PanelGap * S * k : at.Y - PanelGap * S * k - h, 6, MathF.Max(6, room)); }
         panelShape = new(cx - w / 2, y, w, h, 26 * S); scene.Shapes.Add(panelShape);
         hoverRow = open > 0.9f ? RowAt(p) : -1; int tile = open > 0.9f ? TileAt(p) : -1; if (tile != hoverTile) { hoverTile = tile; if (panel.Id == "tray") panel.Update(); }
         if (dragRow >= 0) Drag(p);
@@ -163,9 +167,9 @@ sealed class BarUi : IDisposable {
             var sr = layout.Start; float q = layout.IconSize * 0.27f * (1 + 0.15f * growGlyph[0]), g = q * 0.18f, cx = sr.X + layout.Cell / 2, ms = mid - IconLift(-1, cx);
             foreach (var (dx, dy) in new[] { (-1, -1), (0, -1), (-1, 0), (0, 0) }) paint.Fill(new(cx + dx * (q + g) + g / 2, ms + dy * (q + g) + g / 2, q, q), q * 0.22f, I(ink));
             for (int i = 0; i < layout.Icons.Count && i < apps.Entries.Count; i++) {
-                var e = apps.Entries[i]; var r = layout.Icons[i]; float s = layout.IconSize * (1 + 0.15f * grow[i] + 0.1f * pulse), up = IconLift(i, r.X + layout.Cell / 2); bool still = grow[i] < 0.01f && MathF.Abs(up) < 0.05f && pulse < 0.01f;
+                var e = apps.Entries[i]; var r = layout.Icons[i]; bool held = dragApp is not null && e.AppId.Equals(dragApp, StringComparison.OrdinalIgnoreCase); r.X = IconX(i, e.AppId, r.X); float s = layout.IconSize * (1 + 0.15f * (held ? 1 : grow[i]) + 0.1f * pulse), up = IconLift(i, r.X + layout.Cell / 2) + (held ? 7 * S : 0); bool still = grow[i] < 0.01f && MathF.Abs(up) < 0.05f && pulse < 0.01f;
                 if (still) s = MathF.Round(s); var box = new RectangleF(r.X + (layout.Cell - s) / 2, mid - s / 2 - up, s, s); if (still) box.Location = new(MathF.Round(box.X), MathF.Round(box.Y));
-                DrawIcon(e.AppId, e.Name, box, a, ink);
+                DrawIcon(e.AppId, e.Name, box, a, ink); PaintBadge(BadgeOf(e), box, a);
                 if (r.Width > layout.Cell + 20 * S && e.Windows.Count > 0) paint.Text(TitleOf(e), new(r.X + layout.Cell - 3 * S, r.Y - Lift(r.X + r.Width / 2), r.Width - layout.Cell - 5 * S, r.Height), 13 * S, I(e.Windows.Any(x => x.Active) ? ink : soft), Align.Left, e.Windows.Any(x => x.Active));
                 if (e.Windows.Count > 0) { bool act = e.Windows.Any(x => x.Active); float w = (act ? 14 : 4) * S, h = 4 * S; paint.Fill(new(r.X + (layout.Cell - w) / 2, layout.Bar.Bottom - 11 * S - Lift(r.X + layout.Cell / 2), w, h), h / 2, I(act ? ink : soft)); }
             }
@@ -213,6 +217,7 @@ sealed class BarUi : IDisposable {
                     paint.Text(i == 0 ? "Processeur" : "Mémoire", new(x, y, w2, 14 * S), 11.5f * S, ink); paint.Text($"{v} %", new(x, y, w2, 14 * S), 11.5f * S, ink, Align.Right, true);
                     paint.Fill(new(x, y + 15 * S, w2, h), h / 2, ink with { A = ink.A * 0.25f }); if (v > 0) paint.Fill(new(x, y + 15 * S, MathF.Max(h, w2 * v / 100), h), h / 2, ink);
                 } break;
+            case "minuteur": paint.Text("\uE916", icon, 22 * S, ink, Align.Center, glyph: true); TwoLines(TimerLeft is { } tl ? Countdown.Text(tl) : "Minuteur", TimerLeft is null ? "Démarrer" : "restant", text, ink, TimerLeft is null ? 14 : 17); break;
             case "note": paint.Text("\uE70B", icon, 20 * S, ink, Align.Center, glyph: true); paint.Text(settings.Note.Length > 0 ? settings.Note : "Écrire une note", text, 13.5f * S, ink, Align.Left, true); break;
         }
     }
@@ -223,7 +228,7 @@ sealed class BarUi : IDisposable {
         if (track is not { Playing: false }) pausedAt = -1; else if (pausedAt < 0) pausedAt = Stage.Now;
     }
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
-    bool CanStay => settings.PlayerStay && settings.Player && track is not null && !suspended && !native.Peeking && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter) && !Full;
+    bool CanStay => settings.PlayerStay && settings.Player && track is not null && !suspended && !native.Peeking && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
     bool Busy() => panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
@@ -231,17 +236,17 @@ sealed class BarUi : IDisposable {
         for (int i = m.Count - 1; i >= 0; i--) if (m[i].Contains(p)) return new(HitKind.Media, i); return default;
     }
     /// Pendant un morceau, seules les basses comptent ; sinon, les sons du PC.
-    bool Song => track is { Playing: true }; bool Reacts => Song ? settings.Bass : settings.PcSound; float Power => Song ? settings.BassPower : settings.PcPower;
+    bool Song => track is { Playing: true }; bool Reacts => Song ? settings.Bass : settings.PcSound; float Power => Ringing ? 1.4f : Song ? settings.BassPower : settings.PcPower;
     float BassNow => !Reacts ? 0 : TestBass ?? (Song ? bass.Level : bass.Sound);
     float VoiceNow => !settings.Voice ? 0 : TestVoice ?? bass.Voice; float voice; double ripplePhase;
     /// Choc du lecteur contre la barre, et tremblement sur les basses.
     void ShakeBar(float dt) {
-        bool animate = st.AnimSeconds > 0; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
+        bool animate = st.AnimSeconds > 0 && !quiet; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
         if (!animate || MathF.Abs(pushX) < 0.05f && MathF.Abs(pushV) < 1) pushX = pushV = 0;
         bass.Active = (Reacts || settings.Voice) && animate && !suspended; float level = animate ? BassNow : 0;
         tremble = level > tremble ? level : MathF.Max(0, tremble - dt * 5); shakeClock += dt; double c = shakeClock * 2 * Math.PI; float k = tremble * MathF.Sqrt(tremble) * Power * S;
         float from = layout.Right is { } o && player.Shape is { } ps ? (player.Free ? ps.X + ps.W / 2 : o.X + o.W / 2) : layout.Bar.X + layout.Bar.W / 2;
-        int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if (settings.BassMode != "vague" || !Reacts || !animate) waves.Clear();
+        int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if ((settings.BassMode != "vague" || !Reacts) && !Ringing || !animate) waves.Clear();
         voice += ((animate ? VoiceNow : 0) - voice) * MathF.Min(1, dt * 9); if (voice < 0.01f && VoiceNow == 0) voice = 0; ripplePhase = (ripplePhase + dt * 7) % (2 * Math.PI); st.Glass.Ripple = (voice * settings.VoicePower * 3.2f * S, 1 / (30 * S), (float)ripplePhase);
         waveFrom = from; st.Glass.WaveFrom = from; st.Glass.WaveTop = layout.Bar.Y; for (int i = 0; i < BassWaves.Max; i++) { var w = waves[i]; st.Glass.Waves[i] = (w.Front * S, w.Lift * Power * S, BassWaves.Width * S); }
         pulse = settings.BassMode == "pulsation" ? tremble * Power : 0; hop = settings.BassMode == "saut" ? tremble * Power * 9 * S : 0;
@@ -287,13 +292,16 @@ sealed class BarUi : IDisposable {
     }
     void MediaClick(int i) {
         switch (i) { case 1: media.Previous(); break; case 2: media.Toggle(); break; case 3: media.Next(); break;
-            default: if (apps.Entries.FirstOrDefault(e => e.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase) || e.Name.Contains("spotify", StringComparison.OrdinalIgnoreCase)) is { } sp) { if (sp.Windows.Count > 0) Apps.Activate(sp.Windows[0].Handle); else apps.Launch(sp); } else Apps.Open("spotify:"); break; }
+            default: TitleClick(); break; }
+    }
+    void OpenPlayerApp() {
+        if (apps.Entries.FirstOrDefault(e => e.AppId.Contains("spotify", StringComparison.OrdinalIgnoreCase) || e.Name.Contains("spotify", StringComparison.OrdinalIgnoreCase)) is { } sp) { if (sp.Windows.Count > 0) Apps.Activate(sp.Windows[0].Handle); else apps.Launch(sp); } else Apps.Open("spotify:");
     }
     // --- Panneaux du widget ---------------------------------------------------
     string typed = "";
-    static readonly (string Id, string Name, string Glyph)[] Kinds = [("meteo", "Météo", "\uE706"), ("horloge", "Horloge", "\uE823"), ("systeme", "Processeur et mémoire", "\uE9D9"), ("note", "Note", "\uE70B"), ("aucun", "Aucun", "\uE711")];
+    static readonly (string Id, string Name, string Glyph)[] Kinds = [("meteo", "Météo", "\uE706"), ("horloge", "Horloge", "\uE823"), ("systeme", "Processeur et mémoire", "\uE9D9"), ("note", "Note", "\uE70B"), ("minuteur", "Minuteur", "\uE916"), ("aucun", "Aucun", "\uE711")];
     List<Row> WidgetRows() => [new() { Header = true, Text = "Widget" }, .. Kinds.Select(k => new Row { Text = k.Name, Glyph = k.Glyph, Selected = settings.Widget == k.Id, Detail = settings.Widget == k.Id ? "Choisi" : null, Click = () => PickWidget(k.Id) })];
-    void PickWidget(string id) { settings.Widget = id; dirtySettings = true; Watch(st.Shown); if (id == "meteo" && settings.City is null) OpenCity(); else if (id == "note") OpenNote(); else ClosePanel(); }
+    void PickWidget(string id) { settings.Widget = id; dirtySettings = true; Watch(st.Shown); if (id == "meteo" && settings.City is null) OpenCity(); else if (id == "note") OpenNote(); else if (id == "minuteur") OpenTimer(); else ClosePanel(); }
     float WidgetAnchor => layout.Left is { } l ? l.X + l.W / 2 : layout.Bar.X;
     void OpenCity() { typed = ""; widgets.Search(""); Ask(new("city", WidgetAnchor, 330, CityRows)); }
     void OpenNote() { typed = settings.Note; Ask(new("note", WidgetAnchor, 330, () => [new() { Header = true, Text = "Ma note" }, new() { Glyph = "\uE70B", Text = "Écris ici", Input = () => typed }, new() { Glyph = "\uE73E", Text = "Enregistrer", Click = SaveNote }])); }
@@ -341,6 +349,7 @@ sealed class BarUi : IDisposable {
         int tiles = 0; foreach (var (i, row, r) in RowRects()) {
             if (row.Tiles is { } tl) { PaintTiles(tl, r, tiles, a, ink); tiles += tl.Count; continue; }
             if (r.Bottom < Viewport.Top || r.Top > Viewport.Bottom) continue;
+            if (row.Thumbs is not null) { PaintThumbs(row, r, a, ink, soft); continue; } if (row.Cells is not null) { PaintCells(row, r, a, ink); continue; }
             if (i == hoverRow && (row.Click is not null || row.Get is not null)) paint.Fill(r, 12 * S, ink with { A = 0.12f * a });
             var left = new RectangleF(r.X, r.Y, 44 * S, r.Height);
             if (row.Emoji is not null) paint.Emoji(row.Emoji, left, 18 * S, a); else if (row.IconId is not null) { float s = 22 * S; DrawIcon(row.IconId, row.Text, new(left.X + (left.Width - s) / 2, r.Y + (r.Height - s) / 2, s, s), a, ink); }
@@ -375,18 +384,20 @@ sealed class BarUi : IDisposable {
 
     // --- Souris -------------------------------------------------------------
     nint? OnMessage(uint m, nint w, nint l) {
+        if (m == ShellHook) { OnShell(w, l); return 0; }
         if (m == NativeTaskbar.TaskbarCreated) { if (replace) native.OnExplorerRestart(); return 0; }
         var p = new PointF((short)(l & 0xFFFF), (short)(l >> 16 & 0xFFFF));
         switch (m) {
             case 0x21: return 3; // clic sans prendre le focus
             case 0x20: Native.SetCursor(Native.LoadCursorW(0, gripping || panel is null && hover.Kind == HitKind.Grip ? 32644 : 32512)); return 1;
+            case 0x31D: clips.Changed(); return 0;
             case 0x102: Typed((char)w); return 0;
             case 0x201: Down(p); return 0;
             case 0x202: Up(p); return 0;
             case 0x205: Right(p); return 0;
             case 0x20A: Wheel((short)(w >> 16) / 120f); return 0;
             case 0x10: st.Quit(); return 0;
-            case 0x215: dragRow = -1; gripping = false; return 0; // souris reprise par Windows (verrouillage, UAC)
+            case 0x215: dragRow = -1; gripping = false; pressApp = dragApp = null; if (grabbing) EndGrab(Pointer); return 0; // souris reprise par Windows (verrouillage, UAC)
             case 0x2B1: if (w is 7 or 8) Suspend(w == 7); return 0;
             case 0x218 when w == 0x8013: Suspend(System.Runtime.InteropServices.Marshal.ReadInt32(l, 20) == 0); return 1;
             case 0x7E or 0x2E0: st.Post(st.Rebuild); return 0;
@@ -395,6 +406,9 @@ sealed class BarUi : IDisposable {
         return null;
     }
     void Down(PointF p) {
+        peekMute = true; bool onPanel = panel is not null && Rect(panelShape).Contains(p);
+        if (!onPanel && Hit(p) is { Kind: HitKind.App } ap) { pressApp = apps.Entries[ap.Index].AppId; pressAt = p; Native.SetCapture(st.Win.Handle); return; }
+        if (!onPanel && Hit(p) is { Kind: HitKind.Media, Index: 0 }) { StartGrab(p); return; }
         if ((panel is null || !Rect(panelShape).Contains(p)) && Hit(p).Kind == HitKind.Grip) {
             // Double-clic sur un bord : retour a la largeur automatique.
             if (Stage.Now - gripTime < 0.4) { settings.Width = 0; dirtySettings = true; gripTime = 0; return; }
@@ -407,17 +421,19 @@ sealed class BarUi : IDisposable {
     void Drag(PointF p) { if (panel is null || dragRow >= panel.Rows.Count) return; var t = SliderTrack(RowRects().First(x => x.I == dragRow).R); panel.Rows[dragRow].Set?.Invoke(Math.Clamp((p.X - t.X) / t.Width, 0, 1)); }
     void Up(PointF p) {
         if (gripping) { EndGrip(); return; }
+        if (EndGrab(p) || EndAppDrag()) return;
         if (dragRow >= 0) { dragRow = -1; Native.ReleaseCapture(); return; }
-        if (panel is not null && Rect(panelShape).Contains(p)) { if (ClickTile(p, false)) return; int i = RowAt(p); if (i >= 0) { var r = panel.Rows[i]; if (r.Get is not null) r.GlyphClick?.Invoke(); else r.Click?.Invoke(); } return; }
+        if (panel is not null && Rect(panelShape).Contains(p)) { if (ClickTile(p, false)) return; int i = RowAt(p); if (i >= 0) { var r = panel.Rows[i]; if (ClickParts(r, RowRects().First(x => x.I == i).R, p)) return; if (r.Get is not null) r.GlyphClick?.Invoke(); else r.Click?.Invoke(); } return; }
         var h = Hit(p); string? was = closing ? null : panel?.Id; ClosePanel();
         switch (h.Kind) {
             case HitKind.Start: Desktop.OpenStart(); break;
             case HitKind.App: var e = apps.Entries[h.Index]; if (apps.Click(e) == ClickResult.ShowList && was != "w" + e.AppId) Open(new("w" + e.AppId, Center(h), 340, () => WindowRows(e.AppId))); break;
             case HitKind.More when was != "more": Open(new("more", Center(h), 340, MoreRows)); break;
             case HitKind.Media: if (h.Index == 4) { if (track is { CanSeek: true } t && layout.Media is { } mr) media.Seek(Math.Clamp((p.X - mr[4].X) / mr[4].Width, 0, 1) * t.Duration); } else MediaClick(h.Index); break;
-            case HitKind.Widget when was is not ("weather" or "widget" or "city" or "note"):
-                if (settings.Widget == "meteo") { if (settings.City is null) OpenCity(); else Open(new("weather", WidgetAnchor, 360, WeatherRows)); } else if (settings.Widget == "note") OpenNote(); else Open(new("widget", WidgetAnchor, 300, WidgetRows)); break;
+            case HitKind.Widget when was is not ("weather" or "widget" or "city" or "note" or "timer"):
+                if (settings.Widget == "meteo") { if (settings.City is null) OpenCity(); else Open(new("weather", WidgetAnchor, 360, WeatherRows)); } else if (settings.Widget == "note") OpenNote(); else if (settings.Widget == "minuteur") OpenTimer(); else Open(new("widget", WidgetAnchor, 300, WidgetRows)); break;
             case HitKind.Tray when was != "tray": OpenTray(); break;
+            case HitKind.Status when OnClock(p): if (was != "calendar") OpenCalendar(); break;
             case HitKind.Status when was != "control": Open(new("control", Center(h), 360, ControlRows)); break;
         }
     }
@@ -433,10 +449,10 @@ sealed class BarUi : IDisposable {
         else if (h.Kind == HitKind.Media && layout.Right is { } pl) Open(new("player", pl.X + pl.W / 2, 340, PlayerRows));
         else if (h.Kind == HitKind.Start) Open(new("menu", Center(h), 280, MainMenu));
     }
-    void Wheel(float n) { if (panel is not null) { panel.Scroll -= n * 60; panel.Update(); } else if (hover.Kind == HitKind.Status) sys.SetVolume(sys.Now.Volume + n * 0.02f); }
+    void Wheel(float n) { if (panel is { Id: "calendar" }) { month += n > 0 ? -1 : 1; panel.Update(); } else if (panel is not null) { panel.Scroll -= n * 60; panel.Update(); } else if (hover.Kind == HitKind.Status) sys.SetVolume(sys.Now.Volume + n * 0.02f); }
     float Center(HitTarget h) => CellOf(h) is { } c ? c.X + (h.Kind == HitKind.App ? layout.Cell : c.Width) / 2 : layout.Bar.X;
-    internal void Open(Panel p) { panel = p; open = 0; closing = false; dragRow = -1; panelTick = Stage.Now; }
-    void ClosePanel() { if (panel is not null) closing = true; }
+    internal void Open(Panel p) { panel = p; sys.MixerOn = p.Id == "mixer"; open = 0; closing = false; dragRow = -1; panelTick = Stage.Now; }
+    void ClosePanel() { if (panel is not null) closing = true; sys.MixerOn = false; }
 
     // --- Contenu des panneaux -------------------------------------------------
     AppEntry? Find(string id) => apps.Entries.FirstOrDefault(e => e.AppId.Equals(id, StringComparison.OrdinalIgnoreCase));
@@ -453,13 +469,14 @@ sealed class BarUi : IDisposable {
     }
     List<Row> MainMenu() => [
         .. updates.Ready is { } up ? new Row[] { new() { Text = $"Installer la version {up.Version}", Glyph = "\uE896", Click = Then(InstallUpdate) } } : [],
-        new() { Text = "Afficher la barre Windows", Glyph = "\uE7C4", Click = Peek }, new() { Text = "Réglages", Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
+        new() { Text = "Afficher la barre Windows", Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = "Presse-papiers", Glyph = "\uE77F", Click = OpenClips } } : [], new() { Text = "Réglages", Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
         new() { Text = "Personnalisation", Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
         new() { Text = "Quitter", Glyph = "\uE7E8", Click = st.Quit }];
     Action Peek => Then(() => { native.ShowFor(TimeSpan.FromSeconds(15)); edge.Enabled = false; });
     List<Row> ControlRows() {
         var s = sys.Now; var t = DateTime.Now; var rows = new List<Row> { new() { Header = true, Text = t.ToString("dddd d MMMM") is var d ? char.ToUpper(d[0]) + d[1..] : "", Detail = t.ToShortTimeString() } };
         if (s.HasAudio) rows.Add(new() { Glyph = SpeakerGlyph(s), GlyphClick = sys.ToggleMute, Get = () => sys.Now.Muted ? 0 : sys.Now.Volume, Set = sys.SetVolume });
+        if (s.HasAudio) rows.Add(new() { Text = "Volume par appli", Glyph = "\uE9E9", Click = OpenMixer });
         if (s.HasBrightness) rows.Add(new() { Glyph = "\uE706", Get = () => sys.Now.Brightness / 100f, Set = sys.SetBrightness });
         rows.Add(new() { Text = s.Network ?? "Non connecté", Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : "Réseau", Glyph = NetGlyph(s), Click = Then(() => OpenUri("ms-availablenetworks:")) });
         if (s.HasBattery) rows.Add(new() { Text = $"Batterie {s.Battery} %", Detail = s.Charging ? "Sur secteur" : null, Glyph = BatteryGlyph(s) });
@@ -473,7 +490,8 @@ sealed class BarUi : IDisposable {
         new() { Text = "Largeur", Detail = settings.Width > 0 ? "Remettre en auto" : "Auto : tire un bord", Glyph = "\uE76F", Click = () => { settings.Width = 0; dirtySettings = true; panel?.Update(); } }];
     List<Row> PlayerRows() => [new() { Header = true, Text = "Lecteur de musique" },
         Toggle("Afficher le lecteur", "\uE8D6", () => settings.Player, v => settings.Player = v), Toggle("Toujours affiché", "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
-        new() { Text = "Coin", Glyph = "\uE8AB", Detail = settings.PlayerLeft ? "Gauche" : "Droite", Click = () => { settings.PlayerLeft = !settings.PlayerLeft; dirtySettings = true; panel?.Update(); } },
+        new() { Text = "Coin", Glyph = "\uE8AB", Detail = settings.PlayerPlaced ? "Remettre" : settings.PlayerLeft ? "Gauche" : "Droite", Click = () => { settings.PlayerLeft = !settings.PlayerLeft; settings.PlayerPlaced = false; dirtySettings = true; panel?.Update(); } },
+        Toggle("Rejoint la barre", "\uE74B", () => settings.PlayerJoin, v => settings.PlayerJoin = v), Toggle("Rester en plein écran", "\uE740", () => settings.PlayerFull, v => settings.PlayerFull = v),
         Toggle("Mini-format au repos", "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle("Effet de rebond", "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),
         Toggle("Se cacher en pause", "\uE769", () => settings.PlayerFold, v => settings.PlayerFold = v), Toggle("Couleur de la pochette", "\uE790", () => settings.PlayerTint, v => settings.PlayerTint = v)];
     static readonly (string Id, string Name, string Glyph)[] BassModes = [("vague", "Vague", "\uE945"), ("pulsation", "Pulsation", "\uE95E"), ("saut", "Saut des icônes", "\uE74A"), ("tremblement", "Tremblement", "\uE877")];
@@ -489,6 +507,7 @@ sealed class BarUi : IDisposable {
     List<Row> CustomRows() {
         Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => $"{get() * 100:F0} %" };
         return [new() { Header = true, Text = "Personnalisation" },
+            Go("Thème", "\uE771", Themes.All.First(t => t.Id == settings.Theme).Name, "theme", ThemeRows), Go("Applis", "\uE71D", null, "apps", AppRows),
             new() { Text = "Taille", Glyph = "\uE740" }, Slide("", 0.8f, 1.3f, () => settings.Size, v => settings.Size = MathF.Round(v * 20) / 20),
             new() { Text = "Déformation du verre", Glyph = "\uE790" }, Slide("", 0, 2, () => settings.Strength, v => settings.Strength = MathF.Round(v * 20) / 20),
             new() { Text = "Flou", Glyph = "\uE7B3" }, Slide("", 0, 3, () => settings.Blur, v => settings.Blur = MathF.Round(v * 20) / 20),
@@ -501,8 +520,9 @@ sealed class BarUi : IDisposable {
     }
     List<Row> SettingsRows() => [new() { Header = true, Text = "Réglages" },
         Go("Personnalisation", "\uE771", null, "custom", CustomRows), Toggle("Mises à jour automatiques", "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
+        Toggle("Mode jeu en plein écran", "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), Toggle("Historique du presse-papiers", "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },
         new() { Text = "Lancer au démarrage", Detail = settings.Autostart ? "Oui" : "Non", Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];
     void SaveIfNeeded(bool now) { if (!dirtySettings || !now && Stage.Now < nextSave) return; nextSave = Stage.Now + 1; Stage.Mark = "reglages"; try { settings.Save(settingsPath); dirtySettings = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"reglages non enregistres, nouvel essai : {e.Message}"); } LoadIcons(); }
-    public void Dispose() { SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); foreach (var b in trayIcons.Values) b?.Dispose(); cover?.Dispose(); bass.Dispose(); edge.Dispose(); paint.Dispose(); }
+    public void Dispose() { clips.Watch(false); previews.Dispose(); SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); foreach (var b in trayIcons.Values) b?.Dispose(); cover?.Dispose(); bass.Dispose(); edge.Dispose(); paint.Dispose(); }
 }

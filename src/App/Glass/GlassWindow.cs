@@ -59,6 +59,7 @@ sealed class GlassWindow : IDisposable {
         Native.SetWindowLongPtrW(Handle, ExStyle, on ? s | Transparent : s & ~(nint)Transparent);
     }
     public void Show() { Visible = true; Native.ShowWindow(Handle, 8); Native.SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x13); }
+    public void Raise() { if (Visible) Native.SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x13); }
     public void Hide() { Visible = false; SetClickThrough(true); Native.ShowWindow(Handle, 0); }
     public void Present() { var r = chain.Present(1, PresentFlags.DoNotWait); if (r.Code != unchecked((int)0x887A000A)) r.CheckError(); } // WAS_STILL_DRAWING : image sautee
     public void Dispose() { visual.Dispose(); target.Dispose(); comp.Dispose(); Target.Dispose(); Buffer.Dispose(); chain.Dispose(); Native.CloseHandle(frameReady); all.Remove(Handle); Native.DestroyWindow(Handle); }

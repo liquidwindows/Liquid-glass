@@ -24,6 +24,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         public fixed float Radii[MaxShapes * 4];
         public fixed float Waves[16];
         public float RippleLift, RippleFreq, RipplePhase, Unused;
+        public float TintR, TintG, TintB, TintA, GlowR, GlowG, GlowB, GlowA;
     }
     readonly ID3D11Device dev; readonly ID3D11DeviceContext ctx;
     readonly ID3D11VertexShader vs; readonly ID3D11PixelShader ps, lumPs;
@@ -35,6 +36,7 @@ sealed unsafe class GlassRenderer : IDisposable {
     public float Theme;
     /// Vagues des basses : distance, hauteur et largeur, en pixels, depuis `WaveFrom`.
     public readonly (float X, float Lift, float Width)[] Waves = new (float, float, float)[4]; public float WaveTop, WaveFrom;
+    public GlassColors Colors = Themes.Colors("verre", 0, 0);
     /// Ondulation continue : hauteur, frequence, phase.
     public (float Lift, float Freq, float Phase) Ripple;
     /// Luminosite derriere la barre, de 0 a 1.
@@ -64,15 +66,14 @@ sealed unsafe class GlassRenderer : IDisposable {
         var p = new Params { W = size.Width, H = size.Height, OffX = offset.X, OffY = offset.Y, Strength = Look.Strength, Bezel = Look.Bezel,
             Blur = Look.Blur, Tint = Look.Tint, Highlight = Look.Highlight, HasSource = source is null ? 0 : 1, Merge = merge,
             Count = Math.Min(shapes.Length, MaxShapes),
-            Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom, RippleLift = Ripple.Lift, RippleFreq = Ripple.Freq, RipplePhase = Ripple.Phase };
+            Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom, RippleLift = Ripple.Lift, RippleFreq = Ripple.Freq, RipplePhase = Ripple.Phase,
+            TintR = Colors.Tint.R, TintG = Colors.Tint.G, TintB = Colors.Tint.B, TintA = Colors.TintAmount, GlowR = Colors.Glow.R, GlowG = Colors.Glow.G, GlowB = Colors.Glow.B, GlowA = Colors.GlowAmount };
         for (int i = 0; i < 4; i++) { p.Waves[i * 4] = Waves[i].X; p.Waves[i * 4 + 1] = Waves[i].Lift; p.Waves[i * 4 + 2] = Math.Max(1, Waves[i].Width); }
         if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
-        float l = float.MaxValue, t = float.MaxValue, r = 0, b = 0;
         for (int i = 0; i < (int)p.Count; i++) {
             var s = shapes[i]; var k = i * 4;
             p.Rects[k] = s.X; p.Rects[k + 1] = s.Y; p.Rects[k + 2] = s.W; p.Rects[k + 3] = s.H;
             p.Radii[k] = Math.Min(s.Radius, Math.Min(s.W, s.H) / 2);
-            l = Math.Min(l, s.X); t = Math.Min(t, s.Y); r = Math.Max(r, s.Right); b = Math.Max(b, s.Bottom);
         }
         ctx.UpdateSubresource(in p, cb);
         ctx.ClearRenderTargetView(target, new Color4(0, 0, 0, 0));
@@ -85,8 +86,15 @@ sealed unsafe class GlassRenderer : IDisposable {
         ctx.OMSetRenderTargets(target); ctx.RSSetViewport(0, 0, size.Width, size.Height);
         ctx.PSSetShader(ps);
         // Rien a calculer loin du verre : seule sa zone et son ombre passent par la carte graphique.
-        const int around = 24; ctx.RSSetState(crop); ctx.RSSetScissorRect(Math.Max(0, (int)l - around), Math.Max(0, (int)t - around), Math.Min(size.Width, (int)r + around) - Math.Max(0, (int)l - around), Math.Min(size.Height, (int)b + around) - Math.Max(0, (int)t - around));
-        if (p.Count > 0) ctx.Draw(3, 0); ctx.RSSetState(null); ctx.PSUnsetShaderResource(0);
+        const int around = 28; ctx.RSSetState(crop); Span<Rectangle> zones = stackalloc Rectangle[MaxShapes]; int zs = 0;
+        // Les formes proches partagent une zone ; un lecteur pose loin de la barre a la sienne.
+        for (int i = 0; i < (int)p.Count; i++) {
+            var s = shapes[i]; var z = Rectangle.FromLTRB((int)s.X - around, (int)s.Y - around, (int)s.Right + around, (int)s.Bottom + around);
+            for (int j = 0; j < zs; j++) if (zones[j].IntersectsWith(z)) { z = Rectangle.Union(z, zones[j]); zones[j] = zones[--zs]; j = -1; }
+            zones[zs++] = z;
+        }
+        for (int i = 0; i < zs; i++) { var z = Rectangle.Intersect(zones[i], new(Point.Empty, size)); if (z.Width <= 0 || z.Height <= 0) continue; ctx.RSSetScissorRect(z.X, z.Y, z.Width, z.Height); ctx.Draw(3, 0); }
+        ctx.RSSetState(null); ctx.PSUnsetShaderResource(0);
         ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null!);
     }
     // Une image sur dix : on lance le calcul, et on lit le resultat cinq images plus tard pour ne jamais attendre la carte.

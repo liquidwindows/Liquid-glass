@@ -25,7 +25,7 @@ sealed unsafe class Stage : IDisposable {
     public Action<bool>? Paint;
     public Func<uint, nint, nint, nint?>? Message; public event Action? Hidden; public event Action? WindowChanged;
     /// Image de remplacement pour les essais, a la place de l'ecran.
-    public ID3D11Texture2D? TestSource; public Action? BeforeFrame, AfterFrame;
+    public ID3D11Texture2D? TestSource; public bool NoSource; public Action? BeforeFrame, AfterFrame;
     public bool UseCapture = true; public event Action? Second; double nextSecond;
     readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false);
     readonly List<double> gaps = new(); readonly Scene scene = new();
@@ -45,7 +45,7 @@ sealed unsafe class Stage : IDisposable {
     }
     void CreateWindow() {
         Screen = new(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); Scale = Native.GetDpiForMonitor(Native.MonitorFromPoint(default, 1), 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
-        int w = Screen.Width, h = Math.Min(Screen.Height, (int)((PanelSpace + BarHeight + Gap) * Scale));
+        int w = Screen.Width, h = Screen.Height - 1; // tout l'ecran pour y poser le lecteur, moins une ligne pour ne pas passer pour du plein ecran
         Win = new(Dev, new((Screen.Width - w) / 2, Screen.Height - h, w, h)) { Message = (m, a, b) => Message?.Invoke(m, a, b) };
         Glass.Look = GlassLook.Default with { Strength = 36 * Scale / 1.25f, Bezel = 28 * Scale / 1.25f, Blur = 2.5f * Scale / 1.25f, Unit = Scale };
         strip = Win.Bounds;
@@ -55,6 +55,8 @@ sealed unsafe class Stage : IDisposable {
         bool was = shown; Cap.Stop(); shown = live = token = false; reveal = last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
         if (was && !Wanted) Hidden?.Invoke(); else if (was) wake.Set();
     }
+    /// Coupe ou reprend la capture de l'ecran sans rien masquer.
+    public void SetCapture(bool on) { if (on == UseCapture) return; UseCapture = on; if (on) { Fallback = true; retryAt = 0; } else { Cap.Stop(); Fallback = true; } }
     /// Tout masquer tout de suite (session verrouillee, ecran eteint).
     public void Cut() { Wanted = Stay = false; if (!live) return; bool was = shown; shown = false; reveal = 0; Sleep(); if (was) Hidden?.Invoke(); }
     void Sleep() { Win.Hide(); Cap.Stop(); live = token = false; last = tick = 0; }
@@ -100,7 +102,7 @@ sealed unsafe class Stage : IDisposable {
         if (!live) { live = true; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
         if (Wanted && !shown) { shown = true; reveal = 0; }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
-        ID3D11Texture2D? tex = TestSource; bool have = TestSource is not null || Cap.TryGetLatest(out tex);
+        ID3D11Texture2D? tex = TestSource; bool have = TestSource is not null && !NoSource || UseCapture && Cap.TryGetLatest(out tex);
         if (have) Fallback = false;
         // Pas d'animation avant une image fraiche ; au-dela de 0,5 s, on passe au fond uni.
         if (!have && !Fallback) {
@@ -120,7 +122,7 @@ sealed unsafe class Stage : IDisposable {
         Win.SetClickThrough(!PointerOnGlass());
         Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
-        float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 && !Stay ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
+        if (Glass.Colors.Text >= 0) dark = Glass.Colors.Text == 1; float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 && !Stay ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
         Mark = "dessin"; Paint?.Invoke(dark);
         Mark = "present"; AfterFrame?.Invoke(); Win.Present(); token = false; drawn = Cap.Frames; drawnAt = now;
         if (!Win.Visible) Win.Show();
