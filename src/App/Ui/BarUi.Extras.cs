@@ -12,10 +12,14 @@ sealed partial class BarUi {
     [DllImport("user32")] static extern bool RegisterShellHookWindow(nint h);
     static readonly uint ShellHook = Native.RegisterWindowMessageW("SHELLHOOK");
     readonly Previews previews = new(); readonly Clips clips; public bool? TestFull; public Clips Clipboard => clips; public Previews Previews => previews;
-    void WatchWindow() { RegisterShellHookWindow(st.Win.Handle); clips.Watch(settings.Clipboard); }
+    void WatchWindow() { ApplyRecord(); RegisterShellHookWindow(st.Win.Handle); clips.Watch(settings.Clipboard); }
     /// Une fenetre demande l'attention ; elle ne l'a plus des qu'on y va.
-    void OnShell(nint what, nint h) { if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
+    void OnShell(nint what, nint h) { if ((what & 0x7FFF) is 4 or 2 or 1 or 5 && previews.Count == 0) st.Refresh(0.35); if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
     readonly HashSet<nint> flashing = new();
+
+    /// Les miniatures sont des fenetres a part : elles suivent le meme choix.
+    void ApplyRecord() { st.Record = settings.Record; if (previews.Recordable != settings.Record) { previews.Sync([]); previews.Recordable = settings.Record; } }
+    Row RecordRow() => new() { Text = "Visible à l'enregistrement", Glyph = "\uE7C8", Detail = settings.Record ? "Oui" : "Non", Click = () => { settings.Record = !settings.Record; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
 
     // --- Plein ecran -------------------------------------------------------------
     bool quiet;

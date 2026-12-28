@@ -19,6 +19,8 @@ public sealed class Settings {
     public bool PlayerPlaced { get; set; } public float PlayerX { get; set; } = 1; public float PlayerY { get; set; } = 1; public bool PlayerJoin { get; set; } = true; public bool PlayerFull { get; set; }
     /// En plein ecran, ni effets ni capture de l'ecran.
     public bool GameMode { get; set; } = true;
+    /// Visible dans les enregistrements et les partages d'ecran ; le fond du verre est alors fige.
+    public bool Record { get; set; }
     public bool Previews { get; set; } = true; public bool Badges { get; set; } = true; public bool Clipboard { get; set; }
     /// Ordre des applis choisi en les glissant ; null : ordre d'origine.
     public List<string>? Order { get; set; }

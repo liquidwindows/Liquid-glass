@@ -10,9 +10,9 @@ sealed class Previews : IDisposable {
     [DllImport("dwmapi")] static extern int DwmQueryThumbnailSourceSize(nint thumb, out Size size);
     [DllImport("dwmapi")] static extern int DwmUpdateThumbnailProperties(nint thumb, in Props p);
     [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(nint h, int a, in int v, int n);
-    sealed class One { public nint Source, Window, Thumb; public Rectangle Slot, At; }
+    sealed class One { public nint Source, Window, Thumb; public Rectangle At; }
     static readonly Native.WndProc proc = (h, m, w, l) => m == 0x84 ? -1 : m == 0x21 ? 3 : Native.DefWindowProcW(h, m, w, l); static bool registered;
-    readonly List<One> all = new();
+    readonly List<One> all = new(); public bool Recordable;
     public int Count => all.Count; public IEnumerable<Rectangle> Places => all.Select(o => o.At);
     /// Montre exactement ces fenetres, chacune centree dans sa place a l'ecran.
     public void Sync(IReadOnlyList<(nint Source, Rectangle Slot)> want) {
@@ -26,10 +26,10 @@ sealed class Previews : IDisposable {
             Native.SetWindowPos(one.Window, -1, at.X, at.Y, w, h, 0x50);
         }
     }
-    static One? Create(nint src) {
+    One? Create(nint src) {
         if (!registered) { var c = new Native.WNDCLASS { proc = proc, name = "LiquidWindowsPreview" }; Native.RegisterClassW(ref c); registered = true; }
         nint w = Native.CreateWindowExW(0x8 | 0x20 | 0x80 | 0x8000000, "LiquidWindowsPreview", "", 0x80000000, 0, 0, 8, 8, 0, 0, 0, 0); if (w == 0) return null;
-        DwmSetWindowAttribute(w, 33, 3, 4); if (Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is null) Native.SetWindowDisplayAffinity(w, 0x11);
+        DwmSetWindowAttribute(w, 33, 3, 4); if (!Recordable && Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is null) Native.SetWindowDisplayAffinity(w, 0x11);
         if (DwmRegisterThumbnail(w, src, out var t) != 0) { Native.DestroyWindow(w); return null; } return new() { Source = src, Window = w, Thumb = t };
     }
     static void Remove(One o) { DwmUnregisterThumbnail(o.Thumb); Native.DestroyWindow(o.Window); }

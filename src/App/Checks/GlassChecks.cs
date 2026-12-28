@@ -68,6 +68,26 @@ static class GlassChecks {
         glass.Render(src, rtv, new(w, H), shapes, merge); return Gpu.Read(dev, dst);
     }
     /// Place une mire derriere la barre et compare la bande capturee, en memoire seulement.
+    /// La barre doit se voir dans une capture sans se filmer elle-meme, y compris apres un changement de fond.
+    public static int Record() {
+        using var st = new Stage(); var c = new Checker(); var bar = st.BarShape(900); var b = st.Win.Bounds; var a = Rectangle.Intersect(new(b.X + (int)bar.X - 32, b.Y + (int)bar.Y - 32, 964, (int)bar.H + 64), st.Screen);
+        Bitmap Paper(int seed) { var r = new Random(seed); var m = new Bitmap(a.Width, a.Height, PixelFormat.Format32bppRgb); using var g = Graphics.FromImage(m); for (int y = 0; y < a.Height; y += 16) for (int x = 0; x < a.Width; x += 16) { using var br = new SolidBrush(Color.FromArgb(r.Next(256), r.Next(256), r.Next(256))); g.FillRectangle(br, x, y, 16, 16); } return m; }
+        using var one = Paper(1); using var two = Paper(2); var ready = new ManualResetEventSlim(); Form? form = null, other = null;
+        var ui = new Thread(() => { other = new Pattern(two, a); form = new Pattern(one, a); form.Shown += (_, _) => ready.Set(); Application.Run(form); }); ui.SetApartmentState(ApartmentState.STA); ui.Start(); ready.Wait();
+        static int[] Px(Bitmap m) { var o = new int[m.Width * m.Height]; var d = m.LockBits(new(0, 0, m.Width, m.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); Marshal.Copy(d.Scan0, o, 0, o.Length); m.UnlockBits(d); return o; }
+        static double Off(int[] x, int[] y) { int n = 0; for (int i = 0; i < x.Length; i++) for (int s = 0; s < 24; s += 8) if (Math.Abs((x[i] >> s & 255) - (y[i] >> s & 255)) > 6) { n++; break; } return 100.0 * n / x.Length; }
+        int[] Seen() { using var m = new Bitmap(a.Width, a.Height, PixelFormat.Format32bppRgb); using (var g = Graphics.FromImage(m)) g.CopyFromScreen(a.Location, Point.Empty, a.Size); return Px(m); }
+        int[] Behind() { int[]? r = null; using var done = new ManualResetEventSlim(); st.Post(() => { if (st.Cap.TryGetLatest(out var tex)) { var all = Gpu.Read(st.Dev, tex!); r = new int[a.Width * a.Height]; for (int y = 0; y < a.Height; y++) Array.Copy(all, (y + a.Y - b.Y) * b.Width + a.X - b.X, r, y * a.Width, a.Width); } done.Set(); }); done.Wait(3000); return r ?? new int[a.Width * a.Height]; }
+        new Thread(() => { try {
+            int[] p1 = Px(one), p2 = Px(two); st.Post(st.Show); Thread.Sleep(1200); c.Check($"option eteinte : absente des captures ({Off(Seen(), p1):F1} %)", Off(Seen(), p1) < 1);
+            st.Post(() => st.Record = true); Thread.Sleep(900); c.Check($"option activee : visible ({Off(Seen(), p1):F1} %)", Off(Seen(), p1) > 25); c.Check($"elle ne se filme pas ({Off(Behind(), p1):F1} %)", Off(Behind(), p1) < 1);
+            st.Post(st.Hide); Thread.Sleep(900); st.Post(st.Show); Thread.Sleep(900); c.Check("cachee puis remontee : visible, fond propre", Off(Seen(), p1) > 25 && Off(Behind(), p1) < 1);
+            form!.Invoke(() => { other!.Show(); other.BringToFront(); }); Thread.Sleep(100); st.Post(st.Win.Raise); Thread.Sleep(100); st.Post(() => st.Refresh()); bool blank = false; for (int i = 0; i < 25; i++) { Thread.Sleep(20); blank |= st.Fallback; }
+            Thread.Sleep(300); c.Check($"fond change : nouvelle image propre ({Off(Behind(), p2):F1} %)", Off(Behind(), p2) < 1); c.Check("sans passer par le fond uni", !blank); c.Check($"toujours visible ({Off(Seen(), p2):F1} %)", Off(Seen(), p2) > 25);
+            st.Post(() => st.Record = false); Thread.Sleep(900); c.Check("option eteinte : en direct et absente", Off(Seen(), p2) < 1 && Off(Behind(), p2) < 1 && !st.Cap.Held);
+        } catch (Exception e) { c.Check(e.Message, false); } finally { st.Post(st.Quit); } }) { IsBackground = true }.Start();
+        st.Run(); form!.Invoke(form.Close); ui.Join(); return c.Done("ENREGISTREMENT");
+    }
     public static int Align() {
         using var st = new Stage(); var bar = st.BarShape(900); var b = st.Win.Bounds;
         var a = Rectangle.Intersect(new(b.X + (int)bar.X - 32, b.Y + (int)bar.Y - 32, 964, (int)bar.H + 64), st.Screen);

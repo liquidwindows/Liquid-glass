@@ -55,11 +55,24 @@ sealed unsafe class Stage : IDisposable {
         bool was = shown; Cap.Stop(); shown = live = token = false; reveal = last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
         if (was && !Wanted) Hidden?.Invoke(); else if (was) wake.Set();
     }
+    /// Visible dans les enregistrements. Le verre se filmerait alors lui-meme : il garde une image du fond, prise fenetre cachee des captures,
+    /// et n'en reprend une que sur demande.
+    public bool Record { get => record; set { if (record == value) return; record = Cap.Whole = value; if (live) Restart(); } }
+    bool record; double refreshAt, grabAt; const double Settle = 0.08;
+    /// Reprend une image du fond dans `delay` secondes. Sans effet quand le verre suit l'ecran en direct.
+    public void Refresh(double delay = 0) { if (record && live) { refreshAt = Now + delay; wake.Set(); } }
+    void Restart() { Cap.Stop(); Fallback = true; refreshAt = grabAt = 0; Win.Exclude(!record || UseCapture); retryAt = Now + Settle; }
+    void StepRecord(bool have, double now) {
+        if (!record || TestSource is not null) return; if (!UseCapture) { Win.Exclude(false); return; }
+        if (have && !Cap.Held && !Cap.Waiting) { Cap.Hold(); Win.Exclude(false); grabAt = 0; }
+        if (!Cap.Held) return;
+        if (grabAt > 0 && now >= grabAt) { grabAt = 0; Cap.Resume(); } else if (refreshAt > 0 && now >= refreshAt && grabAt == 0) { refreshAt = 0; grabAt = now + Settle; Win.Exclude(true); }
+    }
     /// Coupe ou reprend la capture de l'ecran sans rien masquer.
-    public void SetCapture(bool on) { if (on == UseCapture) return; UseCapture = on; if (on) { Fallback = true; retryAt = 0; } else { Cap.Stop(); Fallback = true; } }
+    public void SetCapture(bool on) { if (on == UseCapture) return; UseCapture = on; Restart(); }
     /// Tout masquer tout de suite (session verrouillee, ecran eteint).
     public void Cut() { Wanted = Stay = false; if (!live) return; bool was = shown; shown = false; reveal = 0; Sleep(); if (was) Hidden?.Invoke(); }
-    void Sleep() { Win.Hide(); Cap.Stop(); live = token = false; last = tick = 0; }
+    void Sleep() { Win.Hide(); Cap.Stop(); Win.Exclude(true); refreshAt = grabAt = 0; live = token = false; last = tick = 0; }
     /// Barre pleine largeur `w`, dans les coordonnees de la fenetre.
     public GlassShape BarShape(float w) {
         float h = BarHeight * Scale; return new((Win.Bounds.Width - w) / 2, Win.Bounds.Height - h - Gap * Scale, w, h, h / 2);
@@ -100,10 +113,10 @@ sealed unsafe class Stage : IDisposable {
         double now = Now;
         bool rest = live && !Wanted && reveal <= 0 && Busy?.Invoke() != true; Cap.Slow = rest;
         if (!live) { live = true; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
-        if (Wanted && !shown) { shown = true; reveal = 0; }
+        if (Wanted && !shown) { if (Cap.Held) Refresh(); shown = true; reveal = 0; }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
         ID3D11Texture2D? tex = TestSource; bool have = TestSource is not null && !NoSource || UseCapture && Cap.TryGetLatest(out tex);
-        if (have) Fallback = false;
+        if (have) Fallback = false; StepRecord(have, now);
         // Pas d'animation avant une image fraiche ; au-dela de 0,5 s, on passe au fond uni.
         if (!have && !Fallback) {
             if (now - showAt < 0.5) { if (Wanted || Stay) { Thread.Sleep(2); return; } }

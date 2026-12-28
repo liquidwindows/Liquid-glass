@@ -447,7 +447,7 @@ sealed partial class BarUi : IDisposable {
         if (h.Kind == HitKind.App) { var id = apps.Entries[h.Index].AppId; Open(new("m" + id, Center(h), 260, () => AppMenu(id))); }
         else if (h.Kind == HitKind.Widget) Open(new("widget", WidgetAnchor, 300, WidgetRows));
         else if (h.Kind == HitKind.Media && layout.Right is { } pl) Open(new("player", pl.X + pl.W / 2, 340, PlayerRows));
-        else if (h.Kind == HitKind.Start) Open(new("menu", Center(h), 280, MainMenu));
+        else if (h.Kind == HitKind.Start) Open(new("menu", Center(h), 310, MainMenu));
     }
     void Wheel(float n) { if (panel is { Id: "calendar" }) { month += n > 0 ? -1 : 1; panel.Update(); } else if (panel is not null) { panel.Scroll -= n * 60; panel.Update(); } else if (hover.Kind == HitKind.Status) sys.SetVolume(sys.Now.Volume + n * 0.02f); }
     float Center(HitTarget h) => CellOf(h) is { } c ? c.X + (h.Kind == HitKind.App ? layout.Cell : c.Width) / 2 : layout.Bar.X;
@@ -469,7 +469,7 @@ sealed partial class BarUi : IDisposable {
     }
     List<Row> MainMenu() => [
         .. updates.Ready is { } up ? new Row[] { new() { Text = $"Installer la version {up.Version}", Glyph = "\uE896", Click = Then(InstallUpdate) } } : [],
-        new() { Text = "Afficher la barre Windows", Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = "Presse-papiers", Glyph = "\uE77F", Click = OpenClips } } : [], new() { Text = "Réglages", Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
+        new() { Text = "Afficher la barre Windows", Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = "Presse-papiers", Glyph = "\uE77F", Click = OpenClips } } : [], RecordRow(), new() { Text = "Réglages", Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
         new() { Text = "Personnalisation", Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
         new() { Text = "Quitter", Glyph = "\uE7E8", Click = st.Quit }];
     Action Peek => Then(() => { native.ShowFor(TimeSpan.FromSeconds(15)); edge.Enabled = false; });

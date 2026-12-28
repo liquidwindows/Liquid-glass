@@ -43,7 +43,7 @@ Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite.
 
 ## Bon à savoir
 
-- La barre n'apparaît pas dans les captures ni les partages d'écran.
+- Au départ, la barre n'apparaît pas dans les captures, les enregistrements ni les partages d'écran. Pour la montrer : clic droit sur ⊞, « Visible à l'enregistrement ». Le fond dans le verre est alors une photo, refaite quand la barre monte ou quand tu changes de fenêtre, au lieu de bouger en direct. À chaque nouvelle photo, la barre peut disparaître un court instant de l'enregistrement, pas de ton écran.
 - Les vidéos protégées, comme Netflix, peuvent paraître noires à travers le verre.
 - La météo vient d'Open-Meteo : seuls le nom de ville que tu tapes et sa position arrondie lui sont envoyés.
 - Aucune image de l'écran n'est enregistrée ni envoyée.
