@@ -48,3 +48,15 @@ public class WaveTests {
     [Fact] public void Jamais_plus_de_quatre_vagues() { var w = new BassWaves(); for (int i = 0; i < 200; i++) w.Step(1 / 60f, i % 11 < 5 ? 1 : 0, 5000, true); Assert.True(w.Beats > 10); Assert.Equal(default, w[BassWaves.Max]); Assert.True(w.At(500) < 4 * BassWaves.Height); }
     [Fact] public void Mode_inconnu() { var s = new Settings { BassMode = "?" }; s.Clamp(); Assert.Equal("vague", s.BassMode); }
 }
+public class PcSoundTests {
+    const int Rate = 48000;
+    static float[] Make(float secs, Func<float, float> f) { var s = new float[(int)(Rate * secs)]; for (int i = 0; i < s.Length; i++) s[i] = f(i / (float)Rate); return s; }
+    static float Sin(float hz, float t) => MathF.Sin(2 * MathF.PI * hz * t);
+    /// Nombre de montees au-dessus de 0,45, et force maximale de la voix.
+    static (int Hits, float Voice) Run(float[] s) { var d = new BassDetector(); int hits = 0; float last = 0, voice = 0; for (int i = 0; i + 480 <= s.Length; i += 480) { d.Feed(s.AsSpan(i, 480), 1, Rate); if (d.Sound >= 0.45f && last < 0.45f) hits++; last = d.Sound; voice = MathF.Max(voice, d.Voice); } return (hits, voice); }
+    [Fact] public void Une_notification_dans_le_silence_compte_une_fois() => Assert.Equal(1, Run(Make(3, t => t is > 1 and < 1.4f ? 0.1f * Sin(900, t) : 0)).Hits);
+    /// Des syllabes : quatre par seconde, sans vrai silence entre elles.
+    [Fact] public void Une_voix_continue_ne_compte_qu_a_son_debut() { var r = Run(Make(6, t => 0.2f * (0.55f + 0.45f * Sin(4, t)) * (Sin(180, t) + Sin(700, t)) / 2)); Assert.InRange(r.Hits, 0, 2); Assert.True(r.Voice > 0.7f); }
+    [Fact] public void Le_silence_ne_fait_rien() => Assert.Equal((0, 0f), Run(new float[Rate * 2]));
+    [Fact] public void Voix_desactivee_au_depart_et_forces_bornees() { var s = new Settings { PcPower = 9, VoicePower = -1 }; s.Clamp(); Assert.Equal((false, true, 2f, 0.2f), (s.Voice, s.PcSound, s.PcPower, s.VoicePower)); }
+}

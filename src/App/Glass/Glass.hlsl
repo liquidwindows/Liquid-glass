@@ -9,6 +9,7 @@ cbuffer P : register(b0) {
   float4 rects[8];
   float4 radii[8];
   float4 waves[4]; // distance parcourue, hauteur, largeur
+  float4 ripple;   // hauteur, frequence, phase
 };
 float4 VS(uint id : SV_VertexID) : SV_Position {
   float2 uv = float2((id << 1) & 2, id & 2);
@@ -33,6 +34,7 @@ float field(float2 p) {
 float lift(float2 p) {
   float s = 0, x = abs(p.x - waveFrom);
   for (int i = 0; i < 4; i++) if (waves[i].y != 0) { float d = (x - waves[i].x) / waves[i].z; s += waves[i].y * exp(-d * d); }
+  if (ripple.x > 0) s += ripple.x * sin(x * ripple.y - ripple.z);
   return s * smoothstep(waveTop - 26 * unit, waveTop - 14 * unit, p.y);
 }
 float3 pick(float2 q) { return src.SampleLevel(smp, q / srcSize, 0).rgb; }

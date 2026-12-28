@@ -17,15 +17,15 @@ sealed unsafe class BassListener : IDisposable {
     [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ICapture { [PreserveSig] int Get(out byte* data, out uint frames, out uint flags, nint pos, nint qpc); [PreserveSig] int Release(uint frames); [PreserveSig] int Next(out uint frames); }
 
-    readonly AutoResetEvent wake = new(false); volatile bool active, stop; volatile float level; int fails;
-    public float Level => active ? level : 0;
+    readonly AutoResetEvent wake = new(false); volatile bool active, stop; volatile float level, sound, voice; int fails;
+    public float Level => active ? level : 0; public float Sound => active ? sound : 0; public float Voice => active ? voice : 0;
     public bool Active { set { if (active == value) return; active = value; if (value) wake.Set(); } }
     public BassListener() => new Thread(Loop) { IsBackground = true, Name = "basses" }.Start();
     void Loop() {
         while (!stop) {
-            if (!active) { level = 0; wake.WaitOne(); continue; }
+            if (!active) { level = sound = voice = 0; wake.WaitOne(); continue; }
             try { Listen(); fails = 0; } catch (Exception e) { if (fails++ == 0) Console.Error.WriteLine($"basses : {e.Message}"); }
-            level = 0; if (active && !stop) wake.WaitOne(fails > 3 ? 10000 : 1000);
+            level = sound = voice = 0; if (active && !stop) wake.WaitOne(fails > 3 ? 10000 : 1000);
         }
     }
     static string? DefaultId(IEnumerator e) { if (e.GetDefault(0, 1, out var d) != 0) return null; try { return d.GetId(out var id) == 0 ? id : null; } finally { Marshal.ReleaseComObject(d); } }
@@ -44,7 +44,7 @@ sealed unsafe class BassListener : IDisposable {
                     Ok(k.Next(out uint n)); if (n == 0) break; int hr = k.Get(out var data, out n, out uint flags, 0, 0); if (hr < 0) Ok(hr); if (n == 0) break; heard = now;
                     if ((flags & 2) != 0) bass.Reset(); else bass.Feed(new ReadOnlySpan<float>(data, (int)n * channels), channels, rate); Ok(k.Release(n));
                 }
-                level = now - heard > 150 ? 0 : bass.Level;
+                if (now - heard > 150) bass.Quiet(); level = now - heard > 150 ? 0 : bass.Level; sound = now - heard > 150 ? 0 : bass.Sound; voice = bass.Voice;
                 // Casque branche ou debranche : on suit la nouvelle sortie.
                 if (now - checkedAt > 2000) { checkedAt = now; if (DefaultId(e) != id) break; }
             }

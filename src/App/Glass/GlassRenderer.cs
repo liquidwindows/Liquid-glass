@@ -23,6 +23,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         public fixed float Rects[MaxShapes * 4];
         public fixed float Radii[MaxShapes * 4];
         public fixed float Waves[16];
+        public float RippleLift, RippleFreq, RipplePhase, Unused;
     }
     readonly ID3D11Device dev; readonly ID3D11DeviceContext ctx;
     readonly ID3D11VertexShader vs; readonly ID3D11PixelShader ps, lumPs;
@@ -34,6 +35,8 @@ sealed unsafe class GlassRenderer : IDisposable {
     public float Theme;
     /// Vagues des basses : distance, hauteur et largeur, en pixels, depuis `WaveFrom`.
     public readonly (float X, float Lift, float Width)[] Waves = new (float, float, float)[4]; public float WaveTop, WaveFrom;
+    /// Ondulation continue : hauteur, frequence, phase.
+    public (float Lift, float Freq, float Phase) Ripple;
     /// Luminosite derriere la barre, de 0 a 1.
     public float Luminance { get; private set; }
 
@@ -61,7 +64,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         var p = new Params { W = size.Width, H = size.Height, OffX = offset.X, OffY = offset.Y, Strength = Look.Strength, Bezel = Look.Bezel,
             Blur = Look.Blur, Tint = Look.Tint, Highlight = Look.Highlight, HasSource = source is null ? 0 : 1, Merge = merge,
             Count = Math.Min(shapes.Length, MaxShapes),
-            Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom };
+            Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom, RippleLift = Ripple.Lift, RippleFreq = Ripple.Freq, RipplePhase = Ripple.Phase };
         for (int i = 0; i < 4; i++) { p.Waves[i * 4] = Waves[i].X; p.Waves[i * 4 + 1] = Waves[i].Lift; p.Waves[i * 4 + 2] = Math.Max(1, Waves[i].Width); }
         if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
         float l = float.MaxValue, t = float.MaxValue, r = 0, b = 0;

@@ -25,7 +25,7 @@ static class UiCheck {
             var i = new Windows.Media.Playback.MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav))); var p = i.GetDisplayProperties(); p.Type = Windows.Media.MediaPlaybackType.Music; p.MusicProperties.Title = t; p.MusicProperties.Artist = "Artiste d'essai";
             p.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(Windows.Storage.StorageFile.GetFileFromPathAsync(png).AsTask().Result); i.ApplyDisplayProperties(p); list.Items.Add(i);
         }
-        using var player = new Windows.Media.Playback.MediaPlayer { Source = list, Volume = 0 }; player.Play(); using var end = new System.Windows.Forms.Timer { Interval = 60000, Enabled = true }; end.Tick += (_, _) => Application.Exit(); Application.Run(); return 0;
+        using var player = new Windows.Media.Playback.MediaPlayer { Source = list, Volume = 0 }; player.Play(); using var end = new System.Windows.Forms.Timer { Interval = 105000, Enabled = true }; end.Tick += (_, _) => Application.Exit(); Application.Run(); return 0;
     }
     static int Backdrop(int x, int y, bool light) {
         double a = Math.Sin(x * 0.006) * Math.Cos(y * 0.011) * 0.5 + 0.5, b = Math.Sin((x + y) * 0.02) * 0.5 + 0.5; int bump = light ? 150 : 0;
@@ -45,7 +45,7 @@ static class UiCheck {
         void SetBack(bool light) { back = new int[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) back[y * w + x] = Backdrop(x, y, light); st.Dev.ImmediateContext.UpdateSubresource(back, tex, 0, (uint)w * 4); }
         SetBack(false);
         using var tray = new Tray { Items = Enumerable.Range(0, 8).Select(i => new TrayIcon(0, (uint)i, Guid.Empty, 0, 0, false, "Appli de fond " + i, Dot(i), i + 1)).ToList() };
-        using var ui = new BarUi(st, apps, settings, file, native, sys, media, widgets, updates, false, tray); ui.TestPointer = new(-1, -1); ui.TestBass = 0; string? shot = null; var saved = new ManualResetEventSlim();
+        using var ui = new BarUi(st, apps, settings, file, native, sys, media, widgets, updates, false, tray); ui.TestPointer = new(-1, -1); ui.TestBass = ui.TestVoice = 0; string? shot = null; var saved = new ManualResetEventSlim();
         st.AfterFrame = () => { if (shot is null) return; Save(Gpu.Read(st.Dev, st.Win.Buffer), back, w, h, $"out/{shot}.png"); shot = null; saved.Set(); };
         void Shot(string n) { saved.Reset(); st.Post(() => shot = n); saved.Wait(3000); }
         PointF Mid(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
@@ -77,6 +77,10 @@ static class UiCheck {
                 settings.BassMode = "vague"; Thread.Sleep(1500);
                 foreach (var f in new[] { 60f, 420, 760 }) { st.Post(() => { ui.TestFront = f; ui.TestHold = true; ui.TestBass = 1; }); Thread.Sleep(1100); Shot($"ui-vague-{f:F0}"); st.Post(() => { ui.TestHold = false; ui.TestBass = 0; }); Thread.Sleep(1700); }
                 settings.Bass = false; float none = Peak("vague"); settings.Bass = true; Thread.Sleep(1500); c.Check("basses : retirees, puis calme", none == 0 && On(st, () => ui.BassLook) == default);
+                float Wavy(int ms = 700) { float m = 0; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { m = MathF.Max(m, On(st, () => ui.BassLook.Wave)); Thread.Sleep(10); } return m; }
+                ui.TestVoice = 1; float vOff = Wavy(); settings.Voice = true; Thread.Sleep(600); float vOn = Wavy(); Shot("ui-voix"); settings.Voice = false; Thread.Sleep(1200); c.Check($"voix et melodie : retiree {vOff:F1}, mise {vOn:F1}", vOff == 0 && vOn is > 2 and < 6 && Wavy(200) == 0); ui.TestVoice = 0;
+                st.Post(media.Toggle); Thread.Sleep(1200); settings.Bass = false; float pc = Peak("vague"); settings.PcSound = false; float pcOff = Peak("vague"); settings.Bass = settings.PcSound = true; c.Check($"sons du PC sans musique : {pc:F1}, retires {pcOff:F1}", pc > 4 && pcOff == 0); st.Post(media.Toggle); Thread.Sleep(1500);
+                st.Post(() => ui.Open(new("bass", Mid(ui.Layout.Start).X, 340, ui.BassRows))); Thread.Sleep(900); Shot("ui-sons"); st.Post(ui.CloseNow);
                 Move(new(5, 5), 2600); c.Check("basses : vague sur le lecteur seul", Peak("vague") > 3 && On(st, () => !st.Shown)); Thread.Sleep(1500);
                 settings.PlayerLeft = true; Thread.Sleep(900); var lft = At(); c.Check($"coin gauche ({lft.X:F0})", lft.X < 20); Shot("ui-coin-gauche"); st.Post(() => { ui.TestPointer = Mid(ui.Layout.Status); ui.Appear(); }); Thread.Sleep(2200); c.Check("coin gauche : lecteur a gauche, widget a droite", On(st, () => ui.Layout.Right!.Value.Right < ui.Layout.Bar.X && ui.Layout.Left!.Value.X > ui.Layout.Bar.Right)); settings.PlayerLeft = settings.PlayerStay = false;
                 float auto_ = On(st, () => ui.Layout.Bar.H); settings.Width = 5000; settings.Stretch = "titres"; Thread.Sleep(900); Shot("ui-etire-titres"); c.Check("etiree A : titres", On(st, () => ui.Layout.Icons.Any(r => r.Width > ui.Layout.Cell + 30) || ui.Entries.All(e => e.Windows.Count == 0)));
