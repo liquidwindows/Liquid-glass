@@ -54,6 +54,7 @@ static class UiCheck {
         void Click(PointF p, bool right = false) { nint l = (int)p.Y << 16 | (int)p.X & 0xFFFF; Native.PostMessageW(st.Win.Handle, right ? 0x205u : 0x201u, 0, l); if (!right) Native.PostMessageW(st.Win.Handle, 0x202, 0, l); Thread.Sleep(550); }
         int me = -1; RectangleF Cell() => On(st, () => { me = ui.Entries.ToList().FindIndex(e => e.Windows.Any(x => x.Title.StartsWith("Essai"))); return me < 0 ? default : ui.Layout.Icons[me]; });
         PointF RowPoint(int i, float fx = 0.5f) => On(st, () => ui.RowCenter(i, fx));
+        PointF RowOf(string t, float fx = 0.5f, int plus = 0) => On(st, () => { int i = ui.OpenPanel?.Rows.FindIndex(r => r.Text == t) ?? -1; if (i < 0) throw new InvalidOperationException($"ligne absente : {t} dans {ui.OpenPanel?.Id ?? "rien"}"); return ui.RowCenter(i + plus, fx); });
         Exception? error = null;
         new Thread(() => {
             try {
@@ -69,7 +70,7 @@ static class UiCheck {
                     var spot = Cell(); Move(Mid(spot), 1100); c.Check("apercu ouvert au survol", On(st, () => ui.OpenPanel?.Id.StartsWith("p:") == true)); int n = On(st, () => ui.OpenPanel?.Rows[0].Thumbs?.Count ?? 0), live = On(st, () => ui.Previews.Count); c.Check($"miniatures en direct : {live} sur {n}", n >= 2 && live == n);
                     var at = On(st, () => ui.Previews.Places.Select(r => { r.Offset(-st.Win.Bounds.X, -st.Win.Bounds.Y); return (RectangleF)r; }).ToArray()); c.Check("miniatures au-dessus de la barre", at.All(r => r.Bottom < spot.Y && r.Y > 0)); Shot("neuf-apercu");
                     // Seule la zone des miniatures d'essai est relue a l'ecran.
-                    if (Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is not null) { int k = 0; foreach (var r in On(st, () => ui.Previews.Places.ToArray())) { using var b = new Bitmap(r.Width, r.Height); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); b.Save($"out/miniature-{k++}.png"); } return; }
+                    if (Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is not null) { int k = 0; foreach (var r in On(st, () => ui.Previews.Places.ToArray())) { using var b = new Bitmap(r.Width, r.Height); using (var gr = Graphics.FromImage(b)) gr.CopyFromScreen(r.Location, Point.Empty, r.Size); b.Save($"out/miniature-{k++}.png"); } return; }
                     Move(new(5, 5), 200); st.Post(() => ui.TestPointer = Mid((ui.Layout.Start))); Thread.Sleep(900); c.Check("souris partie : apercu ferme, miniatures rendues", On(st, () => ui.OpenPanel is null && ui.Previews.Count == 0));
                     var before = Ids(); int count = On(st, () => ui.Layout.Icons.Count); Drag(Mid(On(st, () => ui.Layout.Icons[0])), Mid(On(st, () => ui.Layout.Icons[2])) is var to ? new PointF(to.X + 12, to.Y) : default); var after = Ids(); var was = before.Split('|'); c.Check("appli glissee de la 1re a la 3e place", after.Split('|')[2] == was[0] && after.Split('|')[0] == was[1]); c.Check("ordre retenu", settings.Order?[2] == was[0]); c.Check("glisser n'ouvre rien", On(st, () => ui.OpenPanel is null && ui.Dragging is null));
                     st.Post(() => { settings.Order = null; apps.SetOrder(null); }); Thread.Sleep(200); c.Check("ordre d'origine rendu", Ids() == before);
@@ -100,7 +101,7 @@ static class UiCheck {
                 if (player) { Thread.Sleep(900);
                 // --- 1.1.1 : lecteur dans le coin, rebond, basses, styles de barre ---
                 st.Post(() => SetBack(false)); PointF Pl() => On(st, () => new PointF(ui.Layout.Right!.Value.X + 40, ui.Layout.Bar.Y + ui.Layout.Bar.H / 2)); GlassShape At() => On(st, () => ui.Player.Shape ?? default);
-                Move(Pl()); Click(Pl(), true); c.Check("clic droit sur le lecteur : ses reglages", On(st, () => ui.OpenPanel?.Id) == "player"); Shot("ui-lecteur"); Click(RowPoint(2)); c.Check("toujours affiche", settings.PlayerStay); Click(RowPoint(5)); Click(RowPoint(5)); c.Check("rebond : retire puis remis", settings.PlayerBounce); st.Post(ui.CloseNow);
+                Move(Pl()); Click(Pl(), true); c.Check("clic droit sur le lecteur : ses reglages", On(st, () => ui.OpenPanel?.Id) == "player"); Shot("ui-lecteur"); Click(RowPoint(2)); c.Check("toujours affiche", settings.PlayerStay); Click(RowOf("Effet de rebond")); Click(RowOf("Effet de rebond")); c.Check("rebond : retire puis remis", settings.PlayerBounce); st.Post(ui.CloseNow);
                 Move(new(5, 5), 2600); var rest = At(); c.Check($"barre descendue, lecteur en petit dans le coin ({rest.X:F0}+{rest.W:F0} sur {w})", On(st, () => !st.Shown && st.Live) && MathF.Abs(w - rest.Right - 10 * On(st, () => st.Scale)) < 2 && rest.W < 260); Shot("ui-coin");
                 var inside = new PointF(rest.X + 60, rest.Y + rest.H / 2); Move(inside, 700); c.Check("souris dessus : il s'agrandit, la barre reste cachee", At().W > 350 && On(st, () => !st.Shown)); Shot("ui-coin-souris"); Click(Btn(2)); Thread.Sleep(900); c.Check("pause depuis le coin", On(st, () => media.Now is { Playing: false }));
                 st.Post(() => ui.FoldAfter = 1); Move(new(5, 5), 2500); c.Check("en pause : il se cache, tout s'arrete", On(st, () => !st.Live)); st.Post(media.Toggle); Thread.Sleep(3500); c.Check("la musique reprend : il revient", On(st, () => st.Live && !st.Shown && ui.Player.Free));
@@ -141,8 +142,8 @@ static class UiCheck {
                 nint lp = (int)Mid(status).Y << 16 | (int)Mid(status).X; Native.PostMessageW(st.Win.Handle, 0x201, 0, lp); Native.PostMessageW(st.Win.Handle, 0x202, 0, lp); Thread.Sleep(90); Shot("ui-goutte"); Thread.Sleep(700);
                 c.Check("centre de controle ouvert", On(st, () => ui.OpenPanel?.Id) == "control"); Shot("ui-controle");
                 Move(new(5, 5), 1500); c.Check("panneau ouvert : la barre reste", On(st, () => st.Wanted)); Move(Mid(status)); Click(Mid(status)); c.Check("second clic : referme", On(st, () => ui.OpenPanel is null));
-                Click(Mid(On(st, () => ui.Layout.Start)), true); Click(RowPoint(2)); c.Check("personnalisation ouverte", On(st, () => ui.OpenPanel?.Id) == "custom"); Shot("ui-reglages");
-                Click(RowPoint(4, 0.9f)); Thread.Sleep(1100); c.Check($"reglage applique et enregistre ({settings.Strength:F2})", settings.Strength > 1.2f && Settings.Load(file).Strength == settings.Strength);
+                Click(Mid(On(st, () => ui.Layout.Start)), true); Click(RowOf("Personnalisation")); c.Check("personnalisation ouverte", On(st, () => ui.OpenPanel?.Id) == "custom"); Shot("ui-reglages");
+                Click(RowOf("Déformation du verre", 0.9f, 1)); Thread.Sleep(1100); c.Check($"reglage applique et enregistre ({settings.Strength:F2})", settings.Strength > 1.2f && Settings.Load(file).Strength == settings.Strength);
                 st.Post(() => SetBack(true)); Thread.Sleep(500); Shot("ui-clair"); c.Check("fond clair : textes sombres", On(st, () => st.DarkText));
                 c.Check("lecteur : titre et pochette", On(st, () => media.Now is { Playing: true, Cover: not null } t && t.Title.StartsWith("Premier") && ui.Layout.Right is not null));
                 Move(Btn(2)); Click(Btn(2)); Thread.Sleep(900); c.Check("lecteur : pause", On(st, () => media.Now is { Playing: false }));

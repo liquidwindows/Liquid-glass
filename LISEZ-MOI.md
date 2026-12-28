@@ -9,13 +9,21 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 ## Utiliser
 
 - **Clic sur une appli** : l'ouvrir, l'afficher ou la réduire. Avec plusieurs fenêtres, une liste s'ouvre.
+- **Aperçu** : laisse la souris sur une appli ouverte pour voir ses fenêtres en direct (jusqu'à 4). Clique sur l'une d'elles pour y aller, ou sur la croix pour la fermer.
+- **Ranger les applis** : glisse une icône vers la gauche ou la droite. « Personnalisation », « Applis » remet l'ordre d'origine.
+- **Pastilles** : le nombre de messages, pour les applis qui l'écrivent dans le titre de leur fenêtre. Un point rouge : l'appli demande ton attention.
 - **Clic droit sur une appli** : nouvelle fenêtre, épingler, fermer.
-- **Clic à droite, près de l'heure** : son, luminosité, réseau et batterie. La molette règle le son.
+- **Clic sur les icônes du son, du réseau ou de la batterie** : son, luminosité, réseau et « Volume par appli ». La molette règle le son.
+- **Clic sur l'heure** : le calendrier et le minuteur. À la fin du minuteur, la barre monte et fait une vague ; en plein écran, il n'y a qu'un son.
 - **Flèche `^`** : les applis en arrière-plan (Discord, Steam, etc.). Clic, double-clic et clic droit marchent comme sous Windows. S'il en manque une, « Afficher la barre Windows » ramène celle d'origine pendant 15 secondes.
 - **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Dans Personnalisation, choisis ce que la place en plus apporte : les titres des fenêtres, une barre plus grosse, ou les applis à gauche.
 - **Spotify, à droite** : titre, pochette, précédent, pause et suivant. Un clic sur le titre ouvre Spotify. La goutte sort du côté de la barre quand Spotify a un morceau chargé.
-- **Widget, à gauche** : météo, horloge, processeur et mémoire, ou note. Clic droit pour en changer.
+- **Widget, à gauche** : météo, horloge, processeur et mémoire, note, ou minuteur. Clic droit pour en changer.
 - **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format, repli en pause et couleur de la pochette se règlent au même endroit.
+- **Déplacer le lecteur** : attrape-le par sa pochette ou son titre, et pose-le où tu veux. Il s'aimante aux bords. Un double-clic sur le titre le remet dans son coin. Dans ses réglages : « Rejoint la barre » et « Rester en plein écran » (désactivé au départ).
+- **Thèmes** : « Personnalisation », puis « Thème ». « Créer un fichier à partager » en pose un sur le Bureau ; tes amis l'ouvrent avec « Ouvrir un thème reçu ».
+- **Mode jeu** : en plein écran, les effets et la capture de l'écran se coupent.
+- **Presse-papiers** : désactivé au départ, à activer dans les réglages. Les 15 derniers textes copiés sont dans le menu du bouton ⊞. Ils restent en mémoire, sans être écrits sur le disque ni envoyés, et disparaissent quand tu quittes. Ce que les gestionnaires de mots de passe marquent comme secret n'est pas gardé.
 - **Effets du son** : clic droit sur ⊞, « Personnalisation ». Choisis un effet (vague, pulsation, saut des icônes ou tremblement), puis ce qui le déclenche : les basses de la musique, les sons du PC (jeux, vidéos, notifications) quand aucune musique ne joue. « Voix et mélodie » ajoute une ondulation continue, désactivée au départ. Chacun a sa force.
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 

@@ -110,7 +110,7 @@ sealed unsafe class Stage : IDisposable {
             else Fallback = true;
         }
         // Au repos, on ne redessine que si l'ecran a change derriere, et une fois par seconde.
-        if (rest && Cap.Frames == drawn && now - drawnAt < 1) { Win.SetClickThrough(!PointerOnGlass()); return; }
+        if (rest && Cap.Frames == drawn && now - drawnAt < 1) { Win.SetClickThrough(TestPointer is not null || !PointerOnGlass()); return; }
         double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
         reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
         if (!Wanted && reveal <= 0) { bool was = shown; shown = false; if (!Stay) Sleep(); if (was) Hidden?.Invoke(); if (!live) return; }
@@ -119,7 +119,7 @@ sealed unsafe class Stage : IDisposable {
         var used = Used(); Win.SetClip(used); Cap.Region = Rectangle.Inflate(used, (int)Margin, (int)Margin);
         // Le bas de l'ecran reste a jour pour que la barre remonte sur une image fraiche, meme si rien ne bouge.
         if (!shown) { int low = (int)(150 * Scale); Cap.Region = Rectangle.Union(Cap.Region, new(0, Win.Bounds.Height - low, Win.Bounds.Width, low)); }
-        Win.SetClickThrough(!PointerOnGlass());
+        Win.SetClickThrough(TestPointer is not null || !PointerOnGlass());
         Mark = "verre"; Glass.Render(have ? tex : null, Win.Target, Win.Bounds.Size, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(scene.Shapes), scene.Merge);
         if (!have) dark = false; else if (Glass.Luminance > 0.6f) dark = true; else if (Glass.Luminance < 0.5f) dark = false;
         if (Glass.Colors.Text >= 0) dark = Glass.Colors.Text == 1; float aim = dark ? 1 : 0; Glass.Theme = AnimSeconds <= 0 || reveal < 0.2 && !Stay ? aim : Math.Clamp(Glass.Theme + MathF.Sign(aim - Glass.Theme) * (float)dt * 7, 0, 1);
@@ -133,6 +133,7 @@ sealed unsafe class Stage : IDisposable {
         var r = Rectangle.FromLTRB((int)scene.Shapes.Min(s => s.X) - 20, (int)scene.Shapes.Min(s => s.Y) - 20, (int)scene.Shapes.Max(s => s.Right) + 20, (int)scene.Shapes.Max(s => s.Bottom) + 24);
         return Rectangle.Intersect(r, new(Point.Empty, Win.Bounds.Size));
     }
+    /// Souris fictive : la fenetre laisse alors passer tous les vrais clics.
     public PointF? TestPointer;
     public PointF Pointer() { if (TestPointer is { } t) return t; Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
     public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (s.Contains(p.X, p.Y)) return true; return false; }

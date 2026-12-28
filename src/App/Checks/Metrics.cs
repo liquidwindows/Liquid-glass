@@ -75,7 +75,7 @@ static unsafe class Metrics {
             while (Console.ReadLine() is { } cmd) st.Post(() => {
                 string res = "ok"; var b = ui.Layout.Bar;
                 switch (cmd) { case "show" when rest: ui.TestTrack = song; st.Stay = true; break; case "hide" when rest: ui.TestTrack = song with { Playing = false }; ui.FoldAfter = 0; break;
-                    case "show": ui.TestPointer = new(b.X + b.W / 2, b.Y + b.H / 2); ui.Appear(); break; case "hide": ui.TestPointer = new(-1, -1); break;
+                    case "show": /* sur l'heure : pas d'apercu */ ui.TestPointer = new(b.Right - 40, b.Y + b.H / 2); ui.Appear(); break; case "hide": ui.TestPointer = new(-1, -1); break;
                     case "reset": st.ResetStats(); break; case "stats": res = st.Stats(); break; case "quit": st.Quit(); break; }
                 Console.WriteLine(res);
             });
