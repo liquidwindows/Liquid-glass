@@ -20,8 +20,8 @@ sealed class NoticeReader(Action<List<Notice>> arrived) : IDisposable {
                 if (access != UserNotificationListenerAccessStatus.Allowed) { Set(ReaderState.Denied, c); wait = 5000; }
                 else if (state == ReaderState.Ok && !again && Stamp() is var s && s >= 0 && s == stamp && ++idle < 30) { }
                 else {
-                    long now = Stamp(); again = now != stamp; stamp = now; idle = 0; Reads++; if (now < 0) wait = 3000; else wait = 1000; // relue encore une fois apres un changement : la liste peut suivre le fichier avec un peu de retard
-                    var all = await l.GetNotificationsAsync(NotificationKinds.Toast).AsTask(c).WaitAsync(TimeSpan.FromSeconds(10), c);
+                    long now = Stamp(); again = now != stamp; stamp = now; idle = 0; Reads++; // relue encore une fois apres un changement : la liste peut suivre le fichier avec un peu de retard
+                    var all = await l.GetNotificationsAsync(NotificationKinds.Toast).AsTask(c).WaitAsync(TimeSpan.FromSeconds(10), c); wait = now < 0 ? 3000 : 1000;
                     var fresh = seen.Step(all.Select(n => (n.Id, n.CreationTime)).ToList(), DateTimeOffset.Now); Set(ReaderState.Ok, c);
                     if (fresh.Count > 0) { var list = fresh.Select(id => Read(all.First(n => n.Id == id))).ToList(); if (!c.IsCancellationRequested) arrived(list); }
                 }

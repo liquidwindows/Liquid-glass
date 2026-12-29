@@ -24,6 +24,7 @@ public class SeenTests {
 }
 public class SeenRestartTests {
     static readonly DateTimeOffset T = new(2026, 12, 29, 14, 0, 0, TimeSpan.Zero);
+    [Fact] public void L_heure_qui_recule_ne_perd_rien() { var s = new Seen(); s.Step([(1, T)], T); Assert.Equal(new uint[] { 2 }, s.Step([(1, T), (2, T.AddSeconds(-110))], T.AddSeconds(-109))); }
     /// Le service de Windows redemarre et peut renumeroter ce qu'il a garde.
     [Fact] public void Un_message_renumerote_ne_revient_pas() { var s = new Seen(); s.Step([], T); Assert.Single(s.Step([(5, T.AddSeconds(1))], T.AddSeconds(2))); s.Step([], T.AddSeconds(3)); Assert.Empty(s.Step([(900, T.AddSeconds(1))], T.AddSeconds(4))); Assert.Equal(new uint[] { 901 }, s.Step([(900, T.AddSeconds(1)), (901, T.AddSeconds(5))], T.AddSeconds(5))); }
 }
@@ -31,7 +32,7 @@ public class DoNotDisturbTests {
     static DateTime H(int h, int m = 0) => new(2026, 12, 29, h, m, 0);
     [Theory] [InlineData(23, 8, 23, true)] [InlineData(23, 8, 3, true)] [InlineData(23, 8, 8, false)] [InlineData(23, 8, 22, false)] [InlineData(9, 17, 9, true)] [InlineData(9, 17, 17, false)] [InlineData(8, 8, 8, false)]
     public void Horaires_meme_apres_minuit(int from, int to, int hour, bool want) => Assert.Equal(want, DoNotDisturb.InHours(from, to, H(hour)));
-    [Fact] public void Jusqu_a_demain() { Assert.Equal(H(8).AddDays(1), DoNotDisturb.Tomorrow(H(22), 8)); Assert.Equal(H(8), DoNotDisturb.Tomorrow(H(1), 8)); Assert.Equal(H(8).AddDays(1), DoNotDisturb.Tomorrow(H(7), 8)); }
+    [Fact] public void Jusqu_a_demain() { Assert.Equal(H(8).AddDays(1), DoNotDisturb.Tomorrow(H(22), 8)); Assert.Equal(H(8), DoNotDisturb.Tomorrow(H(1), 8)); Assert.Equal(H(8).AddDays(1), DoNotDisturb.Tomorrow(H(7), 8)); Assert.Equal(H(18).AddDays(1), DoNotDisturb.Tomorrow(H(10), 18)); }
     [Fact] public void Une_heure_puis_fin() { var s = new Settings(); DoNotDisturb.Start(s, H(15)); Assert.Equal(Calm.Asked, DoNotDisturb.Now(s, H(14, 59), false)); Assert.Equal(Calm.None, DoNotDisturb.Now(s, H(15), false)); }
     [Fact] public void Sans_limite_puis_arret() { var s = new Settings(); DoNotDisturb.Start(s, null); Assert.Equal(Calm.Asked, DoNotDisturb.Now(s, H(15).AddDays(40), false)); DoNotDisturb.Stop(s, H(15)); Assert.Equal(Calm.None, DoNotDisturb.Now(s, H(15), false)); }
     [Fact] public void Reprendre_pendant_les_horaires_dure_jusqu_a_leur_fin() { var s = new Settings { QuietHours = true }; Assert.Equal(Calm.Hours, DoNotDisturb.Now(s, H(23, 30), false)); DoNotDisturb.Stop(s, H(23, 30)); Assert.Equal(Calm.None, DoNotDisturb.Now(s, H(3).AddDays(1), false)); Assert.Equal(Calm.Hours, DoNotDisturb.Now(s, H(23).AddDays(1), false)); }

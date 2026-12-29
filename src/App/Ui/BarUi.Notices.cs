@@ -13,14 +13,17 @@ sealed partial class BarUi {
     public Func<List<Row>> ControlForTest => ControlRows; public Func<List<Row>> CalmForTest => CalmRows;
     /// Essais : remplace l'ouverture de l'appli.
     public Action<string>? TestNotice;
+    /// Le lecteur en plein ecran est devant : il montre les messages lui-meme.
+    bool CinemaFront => InCinema && cinema!.InFront;
     bool Secret => !settings.NoticeText || settings.Record;
-    NoticeGroup? NoteNow() => inbox.Now is { } g && !suspended && !native.Peeking && !InCinema && panel is null && !off.Warns(DateTime.UtcNow) && (notices.Count == 0 || calm != Calm.None) ? g : null;
+    NoticeGroup? NoteNow() => inbox.Now is { } g && !suspended && !native.Peeking && !CinemaFront && panel is null && !off.Warns(DateTime.UtcNow) && (notices.Count == 0 || calm != Calm.None || Full) ? g : null;
 
     public void Arrive(IReadOnlyList<Notice> list) {
         if (!settings.Notices) return; bool ring = false; StepCalm();
         foreach (var n in list) {
             if (n.App.Length > 0) noticeApps[n.App] = n.Name.Length > 0 ? n.Name : n.App; var rule = DoNotDisturb.Rule(settings, n.App); if (rule == "non") continue;
             if (calm != Calm.None && rule != "toujours") { inbox.Miss(n); continue; }
+            if (CinemaFront) { string what = Secret || n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Title; cinema!.Say(L.T("{0} : {1}", n.Name.Length > 0 ? n.Name : L.T("Notification"), what), settings.NoticeSeconds); ring = true; continue; }
             inbox.Add(n, settings.NoticeSeconds); ring = true;
         }
         if (ring) Ring(); if (!st.Live && KeepUp) { Prepare(); st.Stay = true; }
@@ -31,13 +34,13 @@ sealed partial class BarUi {
     }
     void StepCalm() {
         var now = DateTime.Now; if (settings.QuietUntil is { } u && now >= u) { settings.QuietUntil = null; dirtySettings = true; }
-        var c = DoNotDisturb.Now(settings, now, Full || InCinema); if (c == calm) return; bool begins = calm == Calm.None; calm = c;
-        if (begins) inbox.Hush(a => DoNotDisturb.Rule(settings, a) == "toujours"); if (panel is { Id: "calm" or "control" } p) p.Update();
+        var c = DoNotDisturb.Now(settings, now, Full || CinemaFront); if (c == calm) return; bool begins = calm == Calm.None; calm = c;
+        if (begins) inbox.Hush(a => DoNotDisturb.Rule(settings, a) == "toujours"); if (dragRow < 0 && panel is { Id: "calm" or "control" } p) p.Update();
     }
     /// Une fois par seconde.
     void StepNotices(bool real) {
         StepCalm(); if (!settings.Notices) { if (inbox.Now is not null || inbox.Missed > 0) inbox.Clear(); } if (real && (settings.Notices || reader is not null)) { reader ??= new(l => st.Post(() => Arrive(l))); if (reader.On != settings.Notices) { reader.On = settings.Notices; if (panel is { Id: "notices" } q) q.Update(); } }
-        if (calm != Calm.None || inbox.Missed == 0 || inbox.Now is not null) return;
+        if (calm != Calm.None || inbox.Missed == 0 || inbox.Now is not null || notices.Count >= 4) return; // le resume attend qu'une place se libere
         string who = string.Join(", ", inbox.MissedNames.Take(2)) + (inbox.MissedNames.Count > 2 ? "…" : ""); string text = L.T(inbox.Missed == 1 ? "{0} notification en attente" : "{0} notifications en attente", inbox.Missed) + (who.Length > 0 ? L.T(" : {0}", who) : "");
         inbox.Forget(); tellClicks[text] = () => OpenUri("ms-actioncenter:"); Tell(text);
     }
@@ -46,7 +49,7 @@ sealed partial class BarUi {
 
     /// Taille et contenu de l'ile quand elle montre une notification ; rend faux sinon.
     bool StepNote(float dt, bool still) {
-        double t = Stage.Now, passed = noteSeen < 0 ? 0 : Math.Min(1.5, t - noteSeen); noteSeen = t;
+        double t = Stage.Now, passed = noteSeen < 0 || note is null ? 0 : Math.Min(1.5, t - noteSeen); noteSeen = t;
         if (NoteNow() is { } g) {
             var n = g.Last; string head = n.Name.Length > 0 ? n.Name : L.T("Notification"); if (g.Count > 1) head += L.T(", {0} messages", g.Count);
             string body = Secret || n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Body.Length == 0 || n.Title.Equals(n.Name, StringComparison.OrdinalIgnoreCase) ? (n.Body.Length > 0 ? n.Body : n.Title) : L.T("{0} : {1}", n.Title, n.Body);
@@ -61,9 +64,10 @@ sealed partial class BarUi {
         float tx = x + i + 12 * S, tw = MathF.Max(1, r.Right - 18 * S - tx); paint.Text(head, new(tx, r.Y + 9 * S, tw, 20 * S), 14 * S, ink with { A = a }, Align.Left, true); paint.Text(body, new(tx, r.Y + 29 * S, tw, 19 * S), 13 * S, ink with { A = a * 0.86f }, Align.Left);
     }
     void OpenNote(NoticeGroup g) {
-        string app = g.Last.App; if (inbox.Now == g) inbox.Next(settings.NoticeSeconds); if (TestNotice is { } t) { t(app); return; } NoticeReader.Remove(g.Ids); if (app.Length == 0) return;
+        string app = g.Last.App; if (inbox.Now == g) inbox.Next(settings.NoticeSeconds); if (TestNotice is { } t) { t(app); return; } if (app.Length == 0) { OpenUri("ms-actioncenter:"); return; }
         apps.Refresh(); // barre cachee, la liste des fenetres peut dater
-        if (Find(app)?.Windows.Where(w => Native.IsWindow(w.Handle)).ToList() is { Count: > 0 } open) Apps.Activate((open.FirstOrDefault(w => w.Active) ?? open[0]).Handle); else Apps.Open(@"shell:AppsFolder\" + app);
+        if (Find(app)?.Windows.Where(w => Native.IsWindow(w.Handle)).ToList() is { Count: > 0 } open) { Apps.Activate((open.FirstOrDefault(w => w.Active) ?? open[0]).Handle); NoticeReader.Remove(g.Ids); }
+        else Apps.Open(@"shell:AppsFolder\" + app, () => NoticeReader.Remove(g.Ids), () => st.Post(() => OpenUri("ms-actioncenter:"))); // rien a ouvrir : le message reste dans la liste de Windows
     }
     /// Clic droit sur l'ile : cette appli n'y passe plus.
     bool NoteRight(PointF p) {
@@ -82,7 +86,7 @@ sealed partial class BarUi {
             new() { Text = L.T("Jusqu'à demain"), Glyph = "\uE706", Detail = Clock(morning), Click = () => Hush(morning) }, new() { Text = L.T("Sans limite"), Glyph = "\uE945", Selected = settings.QuietOn, Click = () => Hush(null) }];
         if (calm is Calm.Asked or Calm.Hours) rows.Add(new() { Text = L.T("Reprendre maintenant"), Glyph = "\uEA8F", Click = () => { DoNotDisturb.Stop(settings, DateTime.Now); dirtySettings = true; StepCalm(); panel?.Update(); } });
         Toggle(rows, L.T("Tous les jours, à heures fixes"), "\uE823", () => settings.QuietHours, v => { settings.QuietHours = v; settings.QuietSkip = null; StepCalm(); });
-        if (settings.QuietHours) { rows.Add(Hour(L.T("Début"), () => settings.QuietFrom, h => settings.QuietFrom = h)[0]); rows.Add(Hour("", () => settings.QuietFrom, h => settings.QuietFrom = h)[1]); rows.Add(Hour(L.T("Fin"), () => settings.QuietTo, h => settings.QuietTo = h)[0]); rows.Add(Hour("", () => settings.QuietTo, h => settings.QuietTo = h)[1]); }
+        if (settings.QuietHours) { rows.Add(Hour(L.T("Début"), () => settings.QuietFrom, h => settings.QuietFrom = h)[0]); rows.Add(Hour("", () => settings.QuietFrom, h => settings.QuietFrom = h)[1]); var end = Hour(L.T("Fin"), () => settings.QuietTo, h => settings.QuietTo = h)[0]; if (settings.QuietFrom == settings.QuietTo) end.Detail = L.T("Jamais"); rows.Add(end); rows.Add(Hour("", () => settings.QuietTo, h => settings.QuietTo = h)[1]); }
         Toggle(rows, L.T("Pendant un jeu ou un film"), "\uE7FC", () => settings.QuietFull, v => { settings.QuietFull = v; StepCalm(); });
         rows.Add(Sub(L.T("Applis autorisées"), "\uE71D", null, "noticeapps", NoticeAppRows)); return rows;
     }
@@ -94,12 +98,13 @@ sealed partial class BarUi {
             if (reader?.State == ReaderState.Denied) rows.Add(new() { Text = L.T("Windows refuse l'accès"), Glyph = "\uE7BA", Detail = L.T("Autoriser"), Click = () => OpenUri("ms-settings:privacy-notifications") });
             if (reader?.State == ReaderState.Down) rows.Add(new() { Text = L.T("Windows ne répond pas, j'attends"), Glyph = "\uE7BA" });
             rows.Add(new() { Text = L.T("Couper les bulles de Windows"), Glyph = "\uE8A7", Detail = L.T("Ouvrir"), Click = () => { settings.NoticeAlone = true; dirtySettings = true; panel?.Update(); OpenUri("ms-settings:notifications"); } });
-            Toggle(rows, L.T("Me le rappeler avant de quitter"), "\uE7E8", () => settings.NoticeAlone, v => settings.NoticeAlone = v);
             Toggle(rows, L.T("Montrer le texte"), "\uE8BD", () => settings.NoticeText, v => settings.NoticeText = v);
             rows.Add(new() { Text = L.T("Durée"), Glyph = "\uE916" }); rows.Add(new() { Glyph = "", Get = () => (settings.NoticeSeconds - 2) / 13f, Set = v => { settings.NoticeSeconds = 2 + (int)MathF.Round(v * 13); dirtySettings = true; }, Value = () => $"{settings.NoticeSeconds} s" });
             rows.Add(new() { Text = L.T("Son de l'île"), Glyph = "\uE767" }); rows.Add(new() { Glyph = "", Get = () => settings.NoticeSound, Set = v => { settings.NoticeSound = MathF.Round(v * 20) / 20; dirtySettings = true; }, Value = () => settings.NoticeSound <= 0 ? L.T("Coupé") : L.Percent(settings.NoticeSound * 100), Done = Ring });
             rows.Add(Sub(L.T("Choisir les applis"), "\uE71D", null, "noticeapps", NoticeAppRows));
         }
+        else if (settings.NoticeAlone) rows.Add(new() { Text = L.T("Les bulles de Windows sont coupées"), Glyph = "\uE7BA", Detail = L.T("Ouvrir"), Click = () => OpenUri("ms-settings:notifications") });
+        if (settings.Notices || settings.NoticeAlone) Toggle(rows, L.T("Me le rappeler avant de quitter"), "\uE7E8", () => settings.NoticeAlone, v => settings.NoticeAlone = v);
         rows.Add(CalmRow()); return rows;
     }
     /// Applis vues depuis le lancement, et celles qui ont une regle. Un clic passe a la regle suivante.
@@ -112,6 +117,6 @@ sealed partial class BarUi {
         rows.Add(new() { Text = all.Count == 0 ? L.T("Elles arrivent avec leurs messages") : L.T("Toujours : passe aussi au calme"), Glyph = "\uE946" }); return rows;
     }
     /// Les bulles de Windows ont ete coupees pour l'ile : sans la barre, plus rien ne s'afficherait.
-    void AskQuit() { if (!settings.Notices || !settings.NoticeAlone) { st.Quit(); return; } Open(new("quit", panel?.Anchor ?? layout.Bar.X, 340, QuitRows)); }
+    void AskQuit() { if (!settings.NoticeAlone) { st.Quit(); return; } Open(new("quit", panel?.Anchor ?? layout.Bar.X, 340, QuitRows)); }
     List<Row> QuitRows() => [new() { Header = true, Text = L.T("Avant de quitter") }, new() { Text = L.T("Les bulles de Windows sont coupées"), Glyph = "\uE7BA" }, new() { Text = L.T("Les remettre"), Glyph = "\uE713", Detail = L.T("Ouvrir"), Click = () => OpenUri("ms-settings:notifications") }, new() { Text = L.T("Quitter"), Glyph = "\uE7E8", Click = st.Quit }];
 }

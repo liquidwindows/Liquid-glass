@@ -49,7 +49,7 @@ sealed partial class BarUi : IDisposable {
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
         UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); media.Slow = !st.Live && !InCinema; if (!st.Live && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         // Une mise a jour prete s'installe quand la barre est cachee et qu'aucune appli n'est en plein ecran.
-        if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !InCinema && !full && !native.Peeking && Stage.Now - hiddenAt > 5) InstallUpdate();
+        if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !InCinema && !full && !native.Peeking && Stage.Now - hiddenAt > 5 && inbox.Now is null && notices.Count == 0 && (inbox.Missed == 0 || settings.QuietOn)) InstallUpdate();
     }
     PointF Pointer => st.Pointer();
     void Decide() {

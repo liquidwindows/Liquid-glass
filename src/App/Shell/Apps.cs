@@ -93,10 +93,10 @@ sealed unsafe class Apps : IDisposable {
         dirty = true; return r;
     }
     public void Launch(AppEntry e) => Open(LaunchOf(e));
-    public static void Open(string what) {
+    public static void Open(string what, Action? done = null, Action? failed = null) {
         var t = new Thread(() => {
-            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); }
-            catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); }
+            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
+            catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); failed?.Invoke(); }
         }); t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     public static void Activate(nint h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }

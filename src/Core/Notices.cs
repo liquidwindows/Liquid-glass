@@ -43,6 +43,7 @@ public sealed class Seen {
     HashSet<uint>? known; HashSet<DateTimeOffset> times = []; DateTimeOffset last;
     /// Rend les nouvelles, de la plus ancienne a la plus recente. La premiere lecture ne montre rien ; apres une panne du service, les anciennes ne reviennent pas.
     public List<uint> Step(IReadOnlyCollection<(uint Id, DateTimeOffset At)> all, DateTimeOffset now) {
+        if (now < last) last = now.AddSeconds(-30); // l'heure du PC a recule
         var fresh = known is null ? [] : all.Where(n => !known.Contains(n.Id) && !times.Contains(n.At) && n.At >= last.AddSeconds(-5)).OrderBy(n => n.At).ThenBy(n => n.Id).Select(n => n.Id).ToList();
         known = all.Select(n => n.Id).ToHashSet(); times.UnionWith(all.Select(n => n.At)); times.RemoveWhere(t => t < now.AddMinutes(-10)); last = now; return fresh;
     }
@@ -53,7 +54,7 @@ public enum Calm { None, Asked, Hours, Full }
 public static class DoNotDisturb {
     public static bool InHours(int from, int to, DateTime now) => from != to && (from < to ? now.Hour >= from && now.Hour < to : now.Hour >= from || now.Hour < to);
     /// Prochaine fois qu'il est `hour` heures, au moins trois heures plus tard : « jusqu'a demain » dit a 7 h ne dure pas une heure.
-    public static DateTime Tomorrow(DateTime now, int hour) { var t = now.Date.AddHours(hour); while (t < now.AddHours(3)) t = t.AddDays(1); return t; }
+    public static DateTime Tomorrow(DateTime now, int hour) { var t = now.Date.AddHours(hour); if (now.Hour >= 5) t = t.AddDays(1); while (t < now.AddHours(3)) t = t.AddDays(1); return t; }
     /// Fin de la periode en cours, pour « Reprendre maintenant » pendant les horaires.
     public static DateTime EndOfHours(int to, DateTime now) { var t = now.Date.AddHours(to); return t > now ? t : t.AddDays(1); }
     public static Calm Now(Settings s, DateTime now, bool full) =>
