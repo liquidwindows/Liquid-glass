@@ -10,6 +10,7 @@ sealed partial class BarUi {
     readonly Inbox inbox = new(); NoticeReader? reader; Calm calm; readonly Dictionary<string, string> noticeApps = new(StringComparer.OrdinalIgnoreCase); System.Media.SoundPlayer? chime; float chimeAt = -1;
     (string App, string Head, string Body)? note; float noteW, noteH; double noteSeen = -1; bool noteSliding;
     public Inbox Notices => inbox; public Calm Calm => calm; public string NoteText => islandOut > 0.5f && note is { } n ? n.Head + " | " + n.Body : ""; public GlassShape IslandShape => islandShape;
+    public Func<List<Row>> ControlForTest => ControlRows; public Func<List<Row>> CalmForTest => CalmRows;
     /// Essais : remplace l'ouverture de l'appli.
     public Action<string>? TestNotice;
     bool Secret => !settings.NoticeText || settings.Record;
@@ -61,7 +62,8 @@ sealed partial class BarUi {
     }
     void OpenNote(NoticeGroup g) {
         string app = g.Last.App; if (inbox.Now == g) inbox.Next(settings.NoticeSeconds); if (TestNotice is { } t) { t(app); return; } NoticeReader.Remove(g.Ids); if (app.Length == 0) return;
-        if (Find(app) is { Windows.Count: > 0 } e) Apps.Activate((e.Windows.FirstOrDefault(w => w.Active) ?? e.Windows[0]).Handle); else Apps.Open(@"shell:AppsFolder\" + app);
+        apps.Refresh(); // barre cachee, la liste des fenetres peut dater
+        if (Find(app)?.Windows.Where(w => Native.IsWindow(w.Handle)).ToList() is { Count: > 0 } open) Apps.Activate((open.FirstOrDefault(w => w.Active) ?? open[0]).Handle); else Apps.Open(@"shell:AppsFolder\" + app);
     }
     /// Clic droit sur l'ile : cette appli n'y passe plus.
     bool NoteRight(PointF p) {
