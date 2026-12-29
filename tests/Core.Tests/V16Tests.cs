@@ -73,7 +73,7 @@ public class GamesTests {
     [Fact] public void Week_starts_on_monday() { var p = new PlayTime(); Game g = new("a", "A", "", ""); p.Add(g, 100, new(2026, 12, 27, 23, 0, 0)); p.Add(g, 4000, new(2026, 12, 28, 1, 0, 0)); var m = PlayTime.Monday(new(2026, 12, 29)); Assert.Equal(new DateTime(2026, 12, 28), m); Assert.Equal(4000, p.Total(m, m.AddDays(7))); Assert.Equal(("A", 100), p.Top(m.AddDays(-7), m).Single()); Assert.Equal("1 h 06", PlayTime.Text(4000)); }
 }
 public class TrophiesTests {
-    [Fact] public void Unlocks_once() { var t = new Trophies(); Assert.Equal("lancer", t.Add("lancer")!.Id); Assert.Null(t.Add("lancer")); Assert.Null(t.Add("inconnu")); for (int i = 0; i < 99; i++) Assert.Null(t.Add("rebond")); Assert.False(t.Unlocked("bulle")); Assert.NotNull(t.Add("rebond", 50)); Assert.True(t.Unlocked("bulle")); Assert.Equal(100, t.At("rebond")); }
+    [Fact] public void Unlocks_once() { var t = new Trophies(); Assert.Equal("lancer", t.Add("lancer")!.Id); Assert.Null(t.Add("lancer")); Assert.Null(t.Add("inconnu")); for (int i = 0; i < 99; i++) Assert.Null(t.Add("rebond")); Assert.False(t.Unlocked("lunettes")); Assert.NotNull(t.Add("rebond", 50)); Assert.True(t.Unlocked("lunettes")); Assert.Equal(100, t.At("rebond")); }
     [Fact] public void Different_things_count_once() { var t = new Trophies(); t.AddOnce("theme", "neon"); t.AddOnce("theme", "neon"); Assert.Equal(1, t.At("theme")); Assert.Equal(Trophies.All.Length, Trophies.All.Select(x => x.Id).Distinct().Count()); }
 }
 public class LiquidTests {

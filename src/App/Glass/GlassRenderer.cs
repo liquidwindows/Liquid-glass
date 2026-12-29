@@ -84,7 +84,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         for (int i = 0; i < (int)p.Count; i++) {
             var s = shapes[i]; var k = i * 4;
             p.Rects[k] = s.X; p.Rects[k + 1] = s.Y; p.Rects[k + 2] = s.W; p.Rects[k + 3] = s.H;
-            p.Radii[k] = Math.Min(s.Radius, Math.Min(s.W, s.H) / 2); p.Radii[k + 1] = s.Melt >= 0 ? s.Melt : merge;
+            p.Radii[k] = Math.Min(s.Radius, Math.Min(s.W, s.H) / 2); p.Radii[k + 1] = s.Melt >= 0 ? s.Melt : merge; p.Radii[k + 2] = s.Taper;
         }
         ctx.UpdateSubresource(in p, cb);
         ctx.ClearRenderTargetView(target, new Color4(0, 0, 0, 0));

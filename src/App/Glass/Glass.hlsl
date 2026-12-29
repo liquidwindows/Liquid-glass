@@ -7,7 +7,7 @@ cbuffer P : register(b0) {
   float merge; float count; float theme; float contrast; // theme : 0 textes blancs, 1 textes noirs
   float shadow; float unit; float waveTop; float waveFrom; // vagues : au-dessous de waveTop, a partir de waveFrom
   float4 rects[12];
-  float4 radii[12]; // arrondi, puis distance de fusion avec les autres
+  float4 radii[12]; // arrondi, distance de fusion avec les autres, part retrecie vers le haut
   float4 waves[4]; // distance parcourue, hauteur, largeur
   float4 ripple;   // hauteur, frequence, phase
   float4 color;    // teinte du verre et sa force
@@ -32,7 +32,7 @@ float join(float a, float b, float k) {
 }
 float field(float2 p) {
   float d = 1e5;
-  for (int i = 0; i < (int)count; i++) d = join(d, box(p, rects[i], radii[i].x), radii[i].y);
+  for (int i = 0; i < (int)count; i++) { float4 q = rects[i]; float k = radii[i].z * q.z * 0.5 * saturate((q.y + q.w - p.y) / max(q.w, 1)); q.x += k; q.z -= 2 * k; d = join(d, box(p, q, min(radii[i].x, q.z * 0.5)), radii[i].y); }
   return d;
 }
 // Les vagues soulevent la barre et ses gouttes, pas les panneaux au-dessus.
