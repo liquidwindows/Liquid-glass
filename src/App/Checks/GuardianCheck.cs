@@ -52,7 +52,7 @@ static class GuardianCheck {
             Case("arret de l'appli et de ses enfants", 5, (p, _) => Process.Start(new ProcessStartInfo("taskkill", $"/F /T /PID {p.Id}") { CreateNoWindow = true, UseShellExecute = false })!.WaitForExit());
             Case("fermeture demandee par Windows", 5, (p, win) => Native.PostMessageW(win, 0x10, 0, 0));
             var mark = Path.Combine(Path.GetTempPath(), $"lw-relance-{Environment.ProcessId}");
-            Case("plantage", 5, (p, _) => p.StandardInput.WriteLine("crash"), mark); c.Check("plantage : appli relancee", !double.IsNaN(Until(() => File.Exists(mark), 4))); File.Delete(mark);
+            Case("plantage", 5, (p, _) => { p.StandardInput.WriteLine("crash"); /* la laisser finir de planter : la tuer avant passerait pour un arret voulu */ p.WaitForExit(4000); }, mark); c.Check("plantage : appli relancee", !double.IsNaN(Until(() => File.Exists(mark), 4))); File.Delete(mark);
             Case("arret force, avec relance permise", 5, (p, _) => p.Kill(), mark); Thread.Sleep(600); c.Check("arret voulu : pas de relance", !File.Exists(mark));
             Case("gardien tue", 5, (p, win) => {
                 foreach (var g in Guards(p)) g.Kill(); Thread.Sleep(100);
