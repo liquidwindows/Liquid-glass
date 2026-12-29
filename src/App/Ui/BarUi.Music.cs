@@ -31,7 +31,7 @@ sealed partial class BarUi {
         spinSpeed += ((settings.Vinyl && play && fx ? 1 : 0) - spinSpeed) * MathF.Min(1, dt * 1.6f); if (spinSpeed < 0.004f && !play) spinSpeed = 0; spin = settings.Vinyl ? (spin + dt * spinSpeed * 1.9f) % (2 * MathF.PI) : 0;
         if (swiping) swipeX = Pointer.X - swipeFrom; else swipeX += (0 - swipeX) * MathF.Min(1, dt * 14);
         st.Glass.Progress = settings.RimProgress && !quiet && track is { Duration: > 0 } d && player.Shape is { } s && player.Usable ? (Swell(Moved(s)), (float)(d.Now / d.Duration), 1) : default;
-        sys.MixerOn = panel is { Id: "mixer" or "big" } && !closing || hover.Kind == HitKind.Media && settings.PlayerWheel || sleep.Near(DateTime.UtcNow);
+        sys.MixerOn = InCinema || panel is { Id: "mixer" or "big" } && !closing || hover.Kind == HitKind.Media && settings.PlayerWheel || sleep.Near(DateTime.UtcNow);
         if (Stage.Now < announceUntil && (panel is not null && NearPlayer(panel.Id) || player.Free && player.Shape is { } on && Rect(on).Contains(Pointer))) announceUntil = Math.Max(announceUntil, now + 1.5);
         StepLyrics(dt);
     }
@@ -70,7 +70,7 @@ sealed partial class BarUi {
     double announceUntil; string lastSong = ""; SongLog? songs; public SongLog Songs => songs ??= new(Path.Combine(Path.GetDirectoryName(settingsPath)!, "morceaux.json")); public bool Announcing => Stage.Now < announceUntil;
     void StepSong() {
         if (track is not { Playing: true, Web: false } t) return; string key = t.Title + "\n" + t.Artist; if (key == lastSong) return; bool first = lastSong.Length == 0; lastSong = key;
-        if (settings.SongHistory) Songs.Add(t.Title, t.Artist, DateTime.UtcNow); if (!first && settings.Announce && !st.Shown && !Full) announceUntil = Stage.Now + 5;
+        if (settings.SongHistory) Songs.Add(t.Title, t.Artist, DateTime.UtcNow); if (!first && settings.Announce && !st.Shown && !Full && !InCinema) announceUntil = Stage.Now + 5;
     }
     void SaveSongs() { if (songs is { Dirty: true }) try { songs.Save(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"historique : {e.Message}"); } }
     List<Row> SongRows() {
@@ -132,7 +132,7 @@ sealed partial class BarUi {
         Cell C(string g, Action? a, bool on = false) => new(g, a, on, a is null, true);
         rows.Add(new() { Cells = [C("\uE8B1", t.CanShuffle ? () => { media.Shuffle(!Now().Shuffle); panel?.Update(); } : null, t.Shuffle), C("\uF8AC", t.CanPrev ? media.Previous : null), C(t.Playing ? "\uF8AE" : "\uF5B0", () => { media.Toggle(); panel?.Update(); }), C("\uF8AD", t.CanNext ? media.Next : null), C(t.Repeat == 1 ? "\uE8ED" : "\uE8EE", t.CanRepeat ? () => { media.SetRepeat((Now().Repeat + 2) % 3); panel?.Update(); } : null, t.Repeat != 0)] });
         if (PlayerSound is not null) rows.Add(new() { Glyph = PlayerSound is { Muted: true } ? "\uE74F" : "\uE995", GlyphClick = () => { if (PlayerSound is { } s) sys.SetApp(s.Key, null, !s.Muted); }, Get = () => PlayerSound is { Muted: false } s ? s.Volume : 0, Set = PlayerVolume });
-        if (media.Sources.Count > 1) rows.Add(new() { Text = L.T("Lecteur"), Detail = L.T(Players.Name(t.App)), Glyph = "\uE8AB", Click = () => OpenNear("sources", SourceRows) });
+        rows.Add(CinemaRow()); if (media.Sources.Count > 1) rows.Add(new() { Text = L.T("Lecteur"), Detail = L.T(Players.Name(t.App)), Glyph = "\uE8AB", Click = () => OpenNear("sources", SourceRows) });
         rows.Add(new() { Text = L.T("Arrêt programmé"), Detail = SleepText, Glyph = "\uE708", Click = () => OpenNear("sleep", SleepRows) }); rows.Add(new() { Text = L.T("Derniers morceaux"), Glyph = "\uE81C", Click = () => OpenNear("songs", SongRows) });
         rows.Add(new() { Text = L.T("Ouvrir {0}", L.T(Players.Name(t.App))), Glyph = "\uE8A7", Click = Then(OpenPlayerApp) }); rows.Add(new() { Text = L.T("Réglages du lecteur"), Glyph = "\uE713", Click = () => OpenNear("player", PlayerRows) }); return rows;
     }

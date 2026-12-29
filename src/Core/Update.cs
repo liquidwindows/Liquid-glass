@@ -34,7 +34,7 @@ public static class FileSwap {
         string old = Path.Combine(to, Old), fresh = Path.Combine(to, New); Clean(to);
         var files = Directory.GetFiles(from, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(from, f)).ToList();
         void Make(string f) => Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-        foreach (var f in files) { Make(Path.Combine(fresh, f)); File.Copy(Path.Combine(from, f), Path.Combine(fresh, f)); }
+        foreach (var f in files) { Make(Path.Combine(fresh, f)); Copy(Path.Combine(from, f), Path.Combine(fresh, f)); }
         var done = new List<(string File, bool Had)>();
         try {
             foreach (var f in files) {
@@ -46,5 +46,7 @@ public static class FileSwap {
             Clean(to); throw;
         }
     }
+    /// Attend que le fichier soit vraiment sur le disque : sans cela, un ecran bleu juste apres peut le laisser rempli de zeros.
+    static void Copy(string a, string b) { File.Copy(a, b); File.SetAttributes(b, FileAttributes.Normal); using var s = new FileStream(b, FileMode.Open, FileAccess.Write); s.Flush(true); }
     public static void Clean(string dir) { foreach (var d in new[] { Old, New }) { var p = Path.Combine(dir, d); if (Directory.Exists(p)) Directory.Delete(p, true); } }
 }

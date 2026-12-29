@@ -61,7 +61,7 @@ sealed partial class BarUi {
     bool EndAppDrag() { bool was = dragApp is not null; if (pressApp is not null) { pressApp = dragApp = null; Native.ReleaseCapture(); easeUntil = Stage.Now + 0.6; } if (was) peekMute = settle = true; return was; }
     /// Place dessinee d'une icone : sous la souris si on la tient, sinon elle glisse vers sa case.
     float IconX(int i, string id, float target) {
-        if (id.Equals(dragApp, StringComparison.OrdinalIgnoreCase)) return iconX[id] = Math.Clamp(Pointer.X - layout.Cell / 2, layout.Start.Right, layout.Status.X - layout.Cell);
+        if (id.Equals(dragApp, StringComparison.OrdinalIgnoreCase)) return iconX[id] = Math.Clamp(Pointer.X - layout.Cell / 2, layout.Search?.Right ?? layout.Start.Right, layout.Status.X - layout.Cell);
         float x = Stage.Now < easeUntil && st.AnimSeconds > 0 && iconX.TryGetValue(id, out var was) ? was + (target - was) * 0.24f : target; return iconX[id] = x;
     }
     // --- Pastilles --------------------------------------------------------------------

@@ -16,6 +16,8 @@ static class Desktop {
         if (!Native.GetWindowRect(h, out var r)) return false;
         return ClassOf(h) is not "WorkerW" && Fullscreen.Is(Rectangle.FromLTRB(r.L, r.T, r.R, r.B), Native.GetWindowLongPtrW(h, -16), screen);
     }
+    /// Presentation, ou appli qui demande a ne pas etre derangee.
+    public static bool Presenting() => Native.SHQueryUserNotificationState(out int s) == 0 && s is 2 or 3 or 4;
     static unsafe string ClassOf(nint h) { var b = stackalloc char[64]; return new(b, 0, Native.GetClassNameW(h, b, 64)); }
     public static void OpenStart() { Native.keybd_event(0x5B, 0, 0, 0); Native.keybd_event(0x5B, 0, 2, 0); }
     public static bool Animations => !Native.SystemParametersInfoW(0x1042, 0, out int v, 0) || v != 0;

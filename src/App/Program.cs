@@ -29,11 +29,14 @@ static class Program {
             "--icon-sheet" => IconSheet.Run(),
             "--dummy-media" => UiCheck.DummyMedia(),
             "--check-lang" => UiCheck.Languages(),
+            "--check-seek" => CinemaCheck.Seek(),
+            "--check-screen" => CinemaCheck.Run(),
             "--check-ui" => UiCheck.Run(),
             "--check-player" => UiCheck.Run(true),
             "--check-music" => UiCheck.Run(false, false, true),
             "--check-record" => GlassChecks.Record(),
             "--check-new" => UiCheck.Run(false, true),
+            "--check-assist" => UiCheck.Run(false, false, false, true),
             "--check-exits" => GuardianCheck.Exits(12),
             "--check-tray" => TrayCheck.Run(),
             "--check-system" => UiCheck.System_(),
@@ -44,7 +47,7 @@ static class Program {
     /// Montre ce que la barre lirait du lecteur `app`, sans rien commander, sauf au lecteur d'essai.
     static int WatchMedia(string app) {
         using var m = new SystemState.MediaWatcher(app) { Active = true };
-        for (int i = 0; i < 8; i++) { if (app == "LiquidWindows") { if (i is 2 or 4) m.Toggle(); if (i == 6) m.Next(); } Thread.Sleep(900); Console.WriteLine(m.Now is { } t ? $"titre {t.Title.Length} lettres, artiste {t.Artist.Length}, lecture {t.Playing}, precedent {t.CanPrev}, suivant {t.CanNext}, pochette {t.Cover?.Length ?? 0}" : "rien"); } return 0;
+        for (int i = 0; i < 8; i++) { if (app == "LiquidWindows") { if (i is 2 or 4) m.Toggle(); if (i == 6) m.Next(); } Thread.Sleep(900); Console.WriteLine(m.Now is { } t ? $"pochette {t.BigPx} px, album {(t.Album.Length > 0 ? "oui" : "non")}, titre {t.Title.Length} lettres, artiste {t.Artist.Length}, lecture {t.Playing}, precedent {t.CanPrev}, suivant {t.CanNext}, pochette {t.Cover?.Length ?? 0}" : "rien"); } return 0;
     }
     /// Montre la force des basses entendues pendant 8 secondes.
     /// Ecoute 8 s, dont un vrai son de notification de Windows apres 4 s.
