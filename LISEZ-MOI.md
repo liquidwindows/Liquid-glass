@@ -14,6 +14,9 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Pastilles** : le nombre de messages, pour les applis qui l'écrivent dans le titre de leur fenêtre. Un point rouge : l'appli demande ton attention.
 - **Clic droit sur une appli** : nouvelle fenêtre, épingler, fermer.
 - **Clic sur les icônes du son, du réseau ou de la batterie** : son, luminosité, réseau et « Volume par appli ». La molette règle le son.
+- **Loupe, à côté de ⊞** : tape quelques lettres pour ouvrir une appli. Flèches pour choisir, Entrée pour ouvrir. Une petite faute de frappe ne gêne pas. La loupe peut se cacher dans les réglages.
+- **Batterie faible** : la barre monte et pulse en rouge quand la batterie passe sous le seuil choisi, 20 % au départ. Jamais par-dessus un jeu ou un film.
+- **Reflet** : une lumière suit la souris sur le bord du verre. Sa force se règle.
 - **Clic sur l'heure** : le calendrier et le minuteur. À la fin du minuteur, la barre monte et fait une vague ; en plein écran, il n'y a qu'un son.
 - **Flèche `^`** : les applis en arrière-plan (Discord, Steam, etc.). Clic, double-clic et clic droit marchent comme sous Windows. S'il en manque une, « Afficher la barre Windows » ramène celle d'origine pendant 15 secondes.
 - **Élargir la barre** : tire un de ses bords, gauche ou droit. Double-clic sur un bord pour revenir à la largeur automatique. Dans Personnalisation, choisis ce que la place en plus apporte : les titres des fenêtres, une barre plus grosse, ou les applis à gauche.
@@ -21,6 +24,8 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Grand lecteur** : clique sur la pochette. Tu y trouves la progression, l'aléatoire, la répétition, le son du lecteur seul, l'arrêt programmé, les derniers morceaux et le choix du lecteur.
 - **Lecteur en plein écran** : dans le grand lecteur ou dans ses réglages, « Plein écran ». Pochette, titre, artiste, album et paroles sur tout l'écran. Un clic sur une phrase y va directement, si le lecteur le permet. Espace : pause ; flèches gauche et droite : morceaux ; haut, bas ou molette : volume du lecteur ; Échap : fermer.
 - **Personnaliser le plein écran** : le bouton en haut à droite, ou un clic droit. Quatre dispositions, ou « Déplacer les éléments » pour poser chacun où tu veux et changer sa taille à la molette. Fond, pochette, police, couleurs, paroles, égaliseur, horloge et cadres en verre se règlent au même endroit.
+- **Égaliseur autour de la pochette et particules** : dans « Personnaliser », pages « Pochette » et « Fond ». Chacun a sa force, et se retire.
+- **Écran de veille musical** : désactivé au départ. Il ouvre le plein écran quand tu ne touches plus au PC et qu'une musique joue, puis se ferme dès que tu bouges la souris ou appuies sur une touche. Le délai se règle dans « Personnaliser », page « Commandes et écran ». Jamais pendant un jeu, un film ou une vidéo de navigateur.
 - **Changer de morceau** : garde Maj enfoncée et glisse la pochette vers la gauche (suivant) ou la droite (précédent). La molette sur le lecteur règle son volume, sans toucher au reste du PC.
 - **Couleurs et effets** : clic droit sur le lecteur. Les contours de la barre prennent les couleurs de la pochette, battent avec les basses et changent en vague au nouveau morceau. Progression sur le contour, pochette floue en fond, vinyle, retournement et égaliseur se règlent au même endroit.
 - **Annonce** : barre cachée, chaque nouveau morceau s'affiche 5 secondes dans le coin. Jamais en plein écran, ni pour les vidéos d'un navigateur.

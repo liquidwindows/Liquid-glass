@@ -4,7 +4,7 @@ using Session = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
 namespace LiquidWindows.SystemState;
 
-sealed record Track(string Title, string Artist, bool Playing, bool CanPrev, bool CanNext, byte[]? Cover, int CoverId, double Position = 0, double Duration = 0, bool CanSeek = false, long ReadAt = 0, string App = "", bool Shuffle = false, int Repeat = 0, bool CanShuffle = false, bool CanRepeat = false, string Album = "", byte[]? Big = null, int BigPx = 0) {
+sealed record Track(string Title, string Artist, bool Playing, bool CanPrev, bool CanNext, byte[]? Cover, int CoverId, double Position = 0, double Duration = 0, bool CanSeek = false, long ReadAt = 0, string App = "", bool Shuffle = false, int Repeat = 0, bool CanShuffle = false, bool CanRepeat = false, string Album = "", byte[]? Big = null, int BigPx = 0, bool Video = false) {
     public bool Web { get; } = Core.Players.IsWeb(App);
     public double Now => Core.Timeline.At(Position, (Environment.TickCount64 - ReadAt) / 1000.0, Playing, Duration);
     public const int CoverPx = 256; }
@@ -53,7 +53,7 @@ sealed class MediaWatcher : IDisposable {
         // La pochette arrive parfois apres le titre.
         if (cover is null && tries < 6 && p.Thumbnail is { } th) { tries++; try { (big, bigPx) = Decode(th, 0); cover = Decode(th, Track.CoverPx).Pixels; if (cover is not null) coverId++; } catch (Exception e) { Console.Error.WriteLine($"pochette : {e.Message}"); } }
         var tl = s.GetTimelineProperties(); told = tl.LastUpdatedTime; bool on = i.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; double old = Math.Clamp((DateTimeOffset.Now - tl.LastUpdatedTime).TotalSeconds, 0, 86400), len = (tl.EndTime - tl.StartTime).TotalSeconds;
-        return new(p.Title, p.Artist, i.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing, i.Controls.IsPreviousEnabled, i.Controls.IsNextEnabled, cover, coverId, len > 1 ? Core.Timeline.At(tl.Position.TotalSeconds, tl.LastUpdatedTime.Year < 2000 ? 0 : old, on, len) : 0, len > 1 ? len : 0, len > 1 && i.Controls.IsPlaybackPositionEnabled, Environment.TickCount64, s.SourceAppUserModelId, i.IsShuffleActive == true, (int)(i.AutoRepeatMode ?? 0), i.Controls.IsShuffleEnabled, i.Controls.IsRepeatEnabled, p.AlbumTitle ?? "", big, bigPx);
+        return new(p.Title, p.Artist, i.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing, i.Controls.IsPreviousEnabled, i.Controls.IsNextEnabled, cover, coverId, len > 1 ? Core.Timeline.At(tl.Position.TotalSeconds, tl.LastUpdatedTime.Year < 2000 ? 0 : old, on, len) : 0, len > 1 ? len : 0, len > 1 && i.Controls.IsPlaybackPositionEnabled, Environment.TickCount64, s.SourceAppUserModelId, i.IsShuffleActive == true, (int)(i.AutoRepeatMode ?? 0), i.Controls.IsShuffleEnabled, i.Controls.IsRepeatEnabled, p.AlbumTitle ?? "", big, bigPx, Video: i.PlaybackType == Windows.Media.MediaPlaybackType.Video);
     }
     /// `size` : cote voulu ; 0 pour la taille d'origine, 640 au plus.
     static (byte[]? Pixels, int Size) Decode(Windows.Storage.Streams.IRandomAccessStreamReference r, int size) {

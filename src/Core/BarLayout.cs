@@ -24,6 +24,7 @@ public static class BarLayout {
         int shown = apps;
         // Une case pour le bouton Demarrer, et une pour le bouton « ... » s'il faut deborder.
         if ((apps + 1) * cell > free + 0.01f) shown = Math.Max(0, (int)(free / cell) - 2);
+        if (search && shown < Math.Min(apps, 3)) return Compute(apps, area, screenWidth, scale, width, left, right, maxWidth, swap, labels, tray); // barre tres etroite : les applis passent avant la loupe
         int over = apps - shown, cells = 1 + shown + (over > 0 ? 1 : 0);
         float w = width > 0 ? limit : 2 * Pad + taken + cells * cell;
         float h = Height * scale, x0 = (area.Width - w * scale) / 2, y = area.Height - h - Gap * scale;

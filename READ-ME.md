@@ -12,12 +12,17 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 
 - **Click an app** to open, show or minimize it. Leave the mouse on it to preview its windows. Drag an icon to reorder your apps. Right-click it to pin or close.
 - **Sound, network and battery icons**: volume, brightness, network and "Volume per app".
+- **Search button, next to ⊞**: type a few letters to open an app. Arrow keys to choose, Enter to open. It can be hidden in the settings.
+- **Low battery**: the bar rises and pulses red below the level you choose, 20% by default. Never over a game or a film.
+- **Glow**: a light follows the mouse along the edge of the glass, with adjustable strength.
 - **Click the time**: calendar and timer.
 - **Arrow `^`**: background apps such as Discord or Steam. If one is missing, "Show the Windows taskbar" brings the original back for 15 seconds.
 - **Drag an edge of the bar** to stretch it. Double-click the edge to reset.
 - **Music player, on the right**: works with Spotify and other players. Click the cover for the large player, use the wheel for its volume, hold Shift and drag the cover to change track. Right-click for its settings: always visible, colors, lyrics and more.
 - **Full-screen player**: "Full screen" in the big player or its settings. Cover, title, artist, album and lyrics fill the whole screen. Click a line to jump to it, if the player allows it. Space: pause; left and right arrows: tracks; up, down or scroll: player volume; Esc: close.
 - **Customize the full screen**: the button at the top right, or right-click. Four layouts, or "Move elements" to place each one anywhere and resize it with the scroll wheel. Background, cover, font, colors, lyrics, equalizer, clock and glass frames are all in the same menu.
+- **Equalizer around the cover and particles**: in "Customize", on the "Cover" and "Background" pages. Each has its own strength and can be turned off.
+- **Music screen saver**: off by default. Opens the full-screen player when the PC is idle and music is playing, and closes as soon as you move the mouse or press a key. Never over a game, a film or a browser video.
 - **Lyrics** are off by default. When on, the title, artist and length of each track are sent to LRCLIB, a free online service.
 - **Widget, on the left**: weather, clock, CPU and memory, note or timer. Right-click to change it. Weather uses Open-Meteo, only once you choose a city.
 - **Themes and effects**: right-click ⊞, then "Customize".

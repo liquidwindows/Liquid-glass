@@ -27,7 +27,7 @@ sealed partial class CinemaScreen {
     /// Ouvert tout seul : se ferme au premier geste.
     public bool Saver { get; }
     public void Post(Action a) => jobs.Enqueue(a); public void Close() => stop = true; public void Focus() => Post(() => win.Show());
-    public void Say(string text) { toast = text; Post(() => toastUntil = Stage.Now + 1.4); }
+    public void Say(string text, double seconds = 1.4) { toast = text; Post(() => toastUntil = Stage.Now + seconds); }
     void Run() {
         try {
             using (dev = Gpu.Create()) using (win = new(dev, bounds, hidden, Saver)) using (paint = new(dev)) using (glass = new(dev)) {

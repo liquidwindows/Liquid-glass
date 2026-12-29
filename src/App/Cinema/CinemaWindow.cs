@@ -28,6 +28,12 @@ sealed class CinemaWindow : IDisposable {
     public void Fade(float v) { if (v == opacity) return; opacity = v; effect.SetOpacity(v); comp.Commit(); }
     public bool WaitFrame() { if (hidden) { Thread.Sleep(15); return true; } return Native.WaitForSingleObject(ready, 100) == 0; }
     public void Show() { if (hidden) return; Native.ShowWindow(Handle, 5); Native.SetForegroundWindow(Handle); }
+    /// Windows refuse souvent le clavier a une fenetre ouverte sans geste de l'utilisateur : la touche du reveil partirait alors dans l'appli de derriere.
+    public void Take() {
+        if (hidden || Native.GetForegroundWindow() is var f && f == Handle) return; if (Native.SetForegroundWindow(Handle) && Native.GetForegroundWindow() == Handle || f == 0 || Native.IsHungAppWindow(f)) return;
+        uint mine = Native.GetCurrentThreadId(), theirs = Native.GetWindowThreadProcessId(f, out _); if (theirs == 0 || theirs == mine || !Native.AttachThreadInput(mine, theirs, true)) return;
+        try { Native.SetForegroundWindow(Handle); } finally { Native.AttachThreadInput(mine, theirs, false); }
+    }
     public bool Front => hidden || top || Native.GetForegroundWindow() == Handle;
     public void Present() { if (hidden) return; var r = chain.Present(1, PresentFlags.DoNotWait); if (r.Code != unchecked((int)0x887A000A)) r.CheckError(); }
     public void Dispose() { visual.Dispose(); effect.Dispose(); target.Dispose(); comp.Dispose(); Buffer.Dispose(); chain.Dispose(); Native.CloseHandle(ready); all.TryRemove(Handle, out _); Native.DestroyWindow(Handle); }

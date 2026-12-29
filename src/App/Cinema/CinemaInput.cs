@@ -14,17 +14,18 @@ sealed partial class CinemaScreen {
     /// Volume, morceau et lecture : 0xAD a 0xB3.
     static bool SoundKey(int k) => k is >= 0xAD and <= 0xB3;
     /// Pour les essais : derniere action, place de la souris et touche de son.
-    public Func<(uint Tick, int X, int Y, bool Media)>? TestInput; SaverWatch? watch; double soundAt = -9, silentAt;
+    public Func<(uint Tick, int X, int Y, bool Media)>? TestInput; SaverWatch? watch; double soundAt = -9, silentAt, frontAt;
     void StepSaver() {
         if (!Saver || stop) return; if (Playing) silentAt = now; else if (now - silentAt > 20) { stop = true; return; } // plus de musique : l'ecran peut s'eteindre
         uint tick; int x, y; bool media; if (TestInput is { } t) (tick, x, y, media) = t(); else if (hidden) return;
         else { for (int k = 0xAD; k <= 0xB3; k++) if (Native.GetAsyncKeyState(k) != 0) soundAt = now; media = now - soundAt < 0.6; tick = Native.LastInput(); Native.GetCursorPos(out var p); (x, y) = (p.X, p.Y); }
+        if (now - frontAt > 1) { frontAt = now; win.Take(); }
         if (watch is null) watch = new(tick, x, y); else if (watch.Wakes(tick, x, y, media)) stop = true;
     }
     nint? OnMessage(uint m, nint w, nint l) {
         var p = new PointF((short)(l & 0xFFFF), (short)(l >> 16 & 0xFFFF));
         // Ecran de veille : un clic, la molette ou une touche le ferme. Les mouvements sont suivis par StepSaver.
-        if (Saver) switch (m) { case 0x20: Native.SetCursor(0); return 1; case 0x200: return 0; case 0x201 or 0x204 or 0x207 or 0x20A or 0x205: stop = true; return 0; case 0x100 or 0x104: if (!SoundKey((int)w)) stop = true; return SoundKey((int)w) ? null : 0; }
+        if (Saver) switch (m) { case 0x20: Native.SetCursor(0); return 1; case 0x200: return 0; case 0x201 or 0x202 or 0x204 or 0x205 or 0x207 or 0x208 or 0x20A: stop = true; return 0; case 0x100 or 0x104: if (!SoundKey((int)w)) stop = true; return SoundKey((int)w) ? null : 0; }
         switch (m) {
             case 0x20: Native.SetCursor(idle < 0.05f && c.HideIdle && !menu ? 0 : Native.LoadCursorW(0, editing && drag == Grab.Block ? 32646 : 32512)); return 1;
             case 0x200: if (MathF.Abs(p.X - mouse.X) + MathF.Abs(p.Y - mouse.Y) > 1) lastMove = now; mouse = p; Move(p); return 0;

@@ -40,11 +40,14 @@ public class AppSearchTests {
     [Theory] [InlineData("")] [InlineData("   ")] [InlineData("zzz")] [InlineData("'")] [InlineData("xq")] public void Nothing(string q) => Assert.Empty(AppSearch.Find(Apps, q, 5));
     [Fact] public void Apps_of_the_bar_come_first_at_equal_score() => Assert.Equal("b", AppSearch.Find([new("Note A", "a"), new("Note Beta", "b")], "note", 5, a => a.Id == "b")[0].Id);
     [Theory] [InlineData("Uninstall Python", "x", false)] [InlineData("Désinstaller Truc", "x", false)] [InlineData("Aide", @"C:\a\aide.CHM", false)] [InlineData("Site", "https://a.fr", false)] [InlineData("Discord", "d", true)] public void Keeps_only_real_apps(string n, string id, bool keep) => Assert.Equal(keep, AppSearch.Keep(n, id));
+    [Fact] public void Emoji_typed_in_two_halves_does_not_crash() { foreach (var q in new[] { "\uD83D", "\uD83D\uDE00", "\uDE00", "disc\uD83D", "\uFFFF" }) AppSearch.Find(Apps, q, 5); Assert.Equal("discord", First("disc\uD83D")); }
+    [Theory] [InlineData("Revo Uninstaller", true)] [InlineData("BCUninstaller", true)] [InlineData("Uninstall Steam", false)] [InlineData("Uninstaller", false)] [InlineData("Truc Désinstallation", false)] public void Uninstaller_tools_stay(string n, bool keep) => Assert.Equal(keep, AppSearch.Keep(n, "x"));
     [Fact] public void Weird_names_do_not_crash() { foreach (var n in new[] { "", " ", "-", "®", "日本語", "a" }) foreach (var q in new[] { "a", "test", "-", "日本", "abcd" }) AppSearch.Score(n, q); }
 }
 public class SearchLayoutTests {
     static LayoutResult L(int apps, bool search, float width = 0) => BarLayout.Compute(apps, new SizeF(1920, 700), 1920, 1, width, tray: true, search: search);
     [Fact] public void Magnifier_sits_between_start_and_apps() { var l = L(5, true); var s = l.Search!.Value; Assert.Equal(l.Start.Right, s.X, 2); Assert.Equal(s.Right, l.Icons[0].X, 2); Assert.Equal(HitKind.Search, BarLayout.HitTest(l, new(s.X + s.Width / 2, s.Y + 9)).Kind); Assert.True(l.Icons[^1].Right <= l.Tray!.Value.X + 0.1f); Assert.Equal(L(5, false).Bar.W + BarLayout.SearchWidth, l.Bar.W, 2); Assert.Equal(BarLayout.Natural(5, true, true), l.Bar.W, 2); }
     [Fact] public void Without_it_nothing_changes() { Assert.Null(L(5, false).Search); Assert.Equal(L(5, false).Start.Right, L(5, false).Icons[0].X, 2); }
+    [Fact] public void Apps_win_over_the_magnifier_on_a_tiny_bar() { var l = L(6, true, BarLayout.MinWidth); Assert.Null(l.Search); Assert.Equal(L(6, false, BarLayout.MinWidth).Icons.Count, l.Icons.Count); Assert.NotNull(L(1, true).Search); Assert.NotNull(L(0, true).Search); }
     [Theory] [InlineData(30, 0f)] [InlineData(12, 400f)] [InlineData(60, 900f)] public void Never_overlaps(int apps, float width) { var l = L(apps, true, width); float right = l.More?.Right ?? l.Icons[^1].Right; Assert.True(right <= l.Tray!.Value.X + 0.1f, $"{right} {l.Tray}"); }
 }

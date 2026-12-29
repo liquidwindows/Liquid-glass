@@ -152,7 +152,7 @@ sealed partial class BarUi : IDisposable {
         // Reglages d'un lecteur pose loin de la barre : a cote de lui.
         if (NearPlayer(panel.Id) && player.Free && !player.Docked && player.Shape is { } at) { float room = st.Win.Bounds.Height - h - 6; y = Math.Clamp(at.Y + at.H / 2 < st.Win.Bounds.Height / 2f ? at.Bottom + PanelGap * S * k : at.Y - PanelGap * S * k - h, 6, MathF.Max(6, room)); }
         panelShape = new(cx - w / 2, y, w, h, 26 * S); scene.Shapes.Add(panelShape);
-        hoverRow = open > 0.9f ? RowAt(p) : -1; int tile = open > 0.9f ? TileAt(p) : -1; if (tile != hoverTile) { hoverTile = tile; if (panel.Id == "tray") panel.Update(); }
+        hoverRow = open > 0.9f ? RowAt(p) : -1; StepPick(p); int tile = open > 0.9f ? TileAt(p) : -1; if (tile != hoverTile) { hoverTile = tile; if (panel.Id == "tray") panel.Update(); }
         if (dragRow >= 0) Drag(p);
     }
     static float Mix(float a, float b, float t) => a + (b - a) * t;
@@ -319,10 +319,10 @@ sealed partial class BarUi : IDisposable {
         rows.Add(new() { Text = L.T("Changer de ville"), Glyph = "\uE707", Click = OpenCity }); rows.Add(new() { Text = L.T("Changer de widget"), Glyph = "\uE8AB", Click = () => Open(new("widget", WidgetAnchor, 300, WidgetRows)) }); return rows;
     }
     void Typed(char ch) {
-        if (panel is null || !panel.Rows.Any(r => r.Input is not null)) return;
+        if (panel is null || closing || !panel.Rows.Any(r => r.Input is not null)) return;
         if (ch == 27) { ClosePanel(); return; }
         if (ch == 13) { if (panel.Id == "search") StartPick(); else if (panel.Id == "note") SaveNote(); else if (widgets.Found.Count > 0) PickCity(widgets.Found[0]); return; }
-        if (ch == 8) { if (typed.Length > 0) typed = typed[..^1]; } else if (!char.IsControl(ch) && typed.Length < 80) typed += ch; else return;
+        if (ch == 8) { if (typed.Length > 0) typed = typed[..^(typed.Length > 1 && char.IsLowSurrogate(typed[^1]) ? 2 : 1)]; } else if (!char.IsControl(ch) && typed.Length < 80) typed += ch; else return;
         if (panel.Id == "city") widgets.Search(typed); else if (panel.Id == "search") { pick = 0; panel.Update(); }
     }
     void InstallUpdate() { SaveIfNeeded(true); if (updates.Install()) st.Quit(); }
@@ -351,8 +351,8 @@ sealed partial class BarUi : IDisposable {
             if (row.Tiles is { } tl) { PaintTiles(tl, r, tiles, a, ink); tiles += tl.Count; continue; }
             if (r.Bottom < Viewport.Top || r.Top > Viewport.Bottom) continue;
             if (row.Art) { PaintArt(row, r, a, ink, soft); continue; } if (row.Thumbs is not null) { PaintThumbs(row, r, a, ink, soft); continue; } if (row.Cells is not null) { PaintCells(row, r, a, ink); continue; }
-            if (row.Hot && !(hoverRow > 1 && hoverRow < panel!.Rows.Count && panel.Rows[hoverRow].Click is not null)) paint.Fill(r, 12 * S, ink with { A = 0.16f * a });
-            if (i == hoverRow && (row.Click is not null || row.Get is not null)) paint.Fill(r, 12 * S, ink with { A = 0.12f * a });
+            if (row.Hot) paint.Fill(r, 12 * S, ink with { A = 0.16f * a });
+            if (i == hoverRow && panel!.Id != "search" && (row.Click is not null || row.Get is not null)) paint.Fill(r, 12 * S, ink with { A = 0.12f * a });
             var left = new RectangleF(r.X, r.Y, 44 * S, r.Height);
             if (row.Emoji is not null) paint.Emoji(row.Emoji, left, 18 * S, a); else if (row.IconId is not null) { float s = 22 * S; DrawIcon(row.IconId, row.Text, new(left.X + (left.Width - s) / 2, r.Y + (r.Height - s) / 2, s, s), a, ink); }
             else if (row.Glyph is not null) paint.Text(row.Glyph, left, 16 * S, ink, Align.Center, glyph: true);
@@ -426,7 +426,7 @@ sealed partial class BarUi : IDisposable {
         if (gripping) { EndGrip(); return; }
         if (EndSwipe(p) || EndGrab(p) || EndAppDrag()) return;
         if (dragRow >= 0) { if (panel is not null && dragRow < panel.Rows.Count) panel.Rows[dragRow].Done?.Invoke(); dragRow = -1; Native.ReleaseCapture(); return; }
-        if (panel is not null && Rect(panelShape).Contains(p)) { if (ClickTile(p, false)) return; int i = RowAt(p); if (i >= 0) { var r = panel.Rows[i]; if (ClickParts(r, RowRects().First(x => x.I == i).R, p)) return; if (r.Get is not null) r.GlyphClick?.Invoke(); else r.Click?.Invoke(); } return; }
+        if (panel is not null && Rect(panelShape).Contains(p)) { if (closing || ClickTile(p, false)) return; int i = RowAt(p); if (i >= 0) { var r = panel.Rows[i]; if (ClickParts(r, RowRects().First(x => x.I == i).R, p)) return; if (r.Get is not null) r.GlyphClick?.Invoke(); else r.Click?.Invoke(); } return; }
         var h = Hit(p); string? was = closing ? null : panel?.Id; ClosePanel();
         switch (h.Kind) {
             case HitKind.Start: Desktop.OpenStart(); break;

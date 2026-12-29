@@ -9,11 +9,13 @@ public sealed record FoundApp(string Name, string Id);
 /// Recherche d'applis : sans accents ni majuscules, par debut de mot, initiales, ou avec une faute de frappe.
 public static class AppSearch {
     public static string Plain(string s) {
-        var b = new StringBuilder(s.Length); foreach (char c in s.Normalize(NormalizationForm.FormD)) if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) b.Append(char.ToLowerInvariant(c)); return b.Replace("œ", "oe").Replace("æ", "ae").ToString().Trim();
+        // Un emoji arrive en deux moities : la premiere, seule, ferait echouer Normalize.
+        var clean = new StringBuilder(s.Length); foreach (var r in s.EnumerateRunes()) if (r != Rune.ReplacementChar) clean.Append(r.ToString()); string d; try { d = clean.ToString().Normalize(NormalizationForm.FormD); } catch (ArgumentException) { d = clean.ToString(); }
+        var b = new StringBuilder(s.Length); foreach (char c in d) if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) b.Append(char.ToLowerInvariant(c)); return b.Replace("œ", "oe").Replace("æ", "ae").ToString().Trim();
     }
     static readonly string[] Files = [".url", ".txt", ".htm", ".html", ".chm", ".pdf", ".rtf"];
     /// Ni desinstalleurs, ni liens web, ni notices.
-    public static bool Keep(string name, string id) { var n = Plain(name); return n.Length > 0 && id.Length > 0 && !n.Contains("uninstall") && !n.Contains("desinstall") && !id.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !Files.Any(f => id.EndsWith(f, StringComparison.OrdinalIgnoreCase)); }
+    public static bool Keep(string name, string id) { var n = Plain(name); return n.Length > 0 && id.Length > 0 && n != "uninstaller" && !Words(n).Any(w => w is "uninstall" or "desinstaller" or "desinstallation") && !id.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !Files.Any(f => id.EndsWith(f, StringComparison.OrdinalIgnoreCase)); }
     static string[] Words(string plain) => plain.Split([' ', '-', '_', '.', ':', '(', ')', '\'', '’', '&', '+', '/', ',', '®', '™'], StringSplitOptions.RemoveEmptyEntries);
     /// 0 : le meilleur ; -1 : sans rapport.
     public static int Score(string name, string query) {

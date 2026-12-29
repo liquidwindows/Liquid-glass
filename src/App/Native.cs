@@ -70,6 +70,9 @@ static unsafe partial class Native {
     [DllImport("kernel32")] public static extern uint SetThreadExecutionState(uint f);
     [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint Size, Tick; }
     [DllImport("user32")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+    [DllImport("kernel32")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32")] public static extern bool AttachThreadInput(uint a, uint b, bool on);
+    [DllImport("user32")] public static extern bool IsHungAppWindow(nint h);
     public static uint LastInput() { var i = new LASTINPUTINFO { Size = 8 }; return GetLastInputInfo(ref i) ? i.Tick : 0; }
     public static double IdleSeconds() => unchecked((uint)Environment.TickCount - LastInput()) / 1000.0;
     [DllImport("shcore")] public static extern int GetDpiForMonitor(nint m, int kind, out uint x, out uint y);
