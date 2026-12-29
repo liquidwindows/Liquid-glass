@@ -29,9 +29,9 @@ sealed partial class BarUi : IDisposable {
         edge.Touched += () => { if (TestPointer is null && !native.Peeking && !Desktop.IsFullscreen(st.Screen)) { edgeTouched = true; Appear(); } };
         apps.SetOrder(settings.Order); apps.Changed += LoadIcons; InitTools(); OnWindow(); edge.Enabled = true; Watch(false);
     }
-    bool suspended;
+    bool suspended, locked, dark;
     /// Session verrouillee ou ecran eteint : rien a afficher.
-    void Suspend(bool on) { suspended = on; if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
+    void Suspend() { bool on = locked || dark, was = suspended; suspended = on; if (was && !on) Back(); if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
     void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
         paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
@@ -407,8 +407,8 @@ sealed partial class BarUi : IDisposable {
             case 0x20A: Wheel((short)(w >> 16) / 120f); return 0;
             case 0x10: st.Quit(); return 0;
             case 0x215: dragRow = -1; gripping = swiping = false; seekTo = null; pressApp = dragApp = null; ToolsLost(); if (grabbing) EndGrab(Pointer); return 0; // souris reprise par Windows (verrouillage, UAC)
-            case 0x2B1: if (w is 7 or 8) Suspend(w == 7); return 0;
-            case 0x218 when w == 0x8013: Suspend(System.Runtime.InteropServices.Marshal.ReadInt32(l, 20) == 0); return 1;
+            case 0x2B1: if (w is 7 or 8) { locked = w == 7; Suspend(); } return 0;
+            case 0x218 when w == 0x8013: dark = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20) == 0; Suspend(); return 1;
             case 0x7E or 0x2E0: st.Post(st.Rebuild); return 0;
             case 0x218 when w is 0x7 or 0x12: st.Post(st.Rebuild); return 1;
         }
@@ -502,7 +502,7 @@ sealed partial class BarUi : IDisposable {
     List<Row> StretchRows() => [new() { Header = true, Text = L.T("Barre étirée") }, .. Stretches.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Glyph, Selected = settings.Stretch == k.Id, Detail = settings.Stretch == k.Id ? L.T("Choisi") : null, Click = () => { settings.Stretch = k.Id; dirtySettings = true; panel?.Update(); } }),
         new() { Text = L.T("Largeur"), Detail = settings.Width > 0 ? L.T("Remettre en auto") : L.T("Auto : tire un bord"), Glyph = "\uE76F", Click = () => { settings.Width = 0; dirtySettings = true; panel?.Update(); } }];
     List<Row> PlayerRows() => [new() { Header = true, Text = L.T("Lecteur de musique") },
-        Toggle(L.T("Afficher le lecteur"), "\uE8D6", () => settings.Player, v => settings.Player = v), CinemaRow(), Toggle(L.T("Écran de veille musical"), "\uE7F4", () => settings.Cinema.Saver, v => settings.Cinema.Saver = v), Toggle(L.T("Toujours affiché"), "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
+        Toggle(L.T("Afficher le lecteur"), "\uE8D6", () => settings.Player, v => settings.Player = v), CinemaRow(), SaverRow(), Toggle(L.T("Toujours affiché"), "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
         new() { Text = L.T("Coin"), Glyph = "\uE8AB", Detail = settings.PlayerPlaced ? L.T("Remettre") : settings.PlayerLeft ? L.T("Gauche") : L.T("Droite"), Click = () => { settings.PlayerLeft = !settings.PlayerLeft; settings.PlayerPlaced = false; dirtySettings = true; panel?.Update(); } },
         Toggle(L.T("Rejoint la barre"), "\uE74B", () => settings.PlayerJoin, v => settings.PlayerJoin = v), Toggle(L.T("Rester en plein écran"), "\uE740", () => settings.PlayerFull, v => settings.PlayerFull = v),
         Toggle(L.T("Mini-format au repos"), "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle(L.T("Effet de rebond"), "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),

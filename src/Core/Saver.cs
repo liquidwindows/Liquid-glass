@@ -3,6 +3,8 @@ namespace LiquidWindows.Core;
 /// Ecran de veille musical : quand l'ouvrir, et quand il doit se refermer.
 public static class SaverRule {
     public static bool Opens(bool on, int minutes, double idleSeconds, bool song) => on && song && idleSeconds >= Math.Max(1, minutes) * 60;
+    /// Sans musique : jamais pendant une video, ni quand une appli demande a Windows de garder l'ecran allume.
+    public static bool Alone(bool wanted, bool film, bool screenAsked) => wanted && !film && !screenAsked;
 }
 /// Compare la derniere action de l'utilisateur a celle du debut. Un petit tremblement de la souris ou une touche de volume ne reveillent pas.
 public sealed class SaverWatch(uint tick, int x, int y) {
@@ -10,6 +12,17 @@ public sealed class SaverWatch(uint tick, int x, int y) {
     public bool Wakes(uint tick, int nx, int ny, bool mediaKey) {
         if (Math.Abs(nx - x) + Math.Abs(ny - y) > Slack) return true; if (tick == last) return false; last = tick;
         bool moved = nx != px || ny != py; (px, py) = (nx, ny); return !moved && !mediaKey; // une action sans mouvement : touche, clic ou molette
+    }
+}
+
+/// La souris peut bouger et cliquer sur la bulle : seule une touche reveille. Sert quand Windows n'a pas donne le clavier a l'ecran de veille.
+public sealed class KeyWatch(uint tick) {
+    public const double Wait = 0.2, Calm = 1; uint last = tick; double due = double.MaxValue, mouseAt = double.MinValue;
+    /// Un mouvement, un clic ou la molette vient d'arriver.
+    public void Mouse(double now) { mouseAt = now; due = double.MaxValue; }
+    public bool Wakes(uint tick, double now, bool mediaKey) {
+        if (tick != last) { last = tick; if (mediaKey || now - mouseAt < Calm) due = double.MaxValue; else if (due == double.MaxValue) due = now + Wait; } // le clic peut arriver juste apres
+        return now >= due;
     }
 }
 

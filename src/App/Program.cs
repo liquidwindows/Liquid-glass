@@ -31,6 +31,7 @@ static class Program {
             "--check-lang" => UiCheck.Languages(),
             "--check-seek" => CinemaCheck.Seek(),
             "--check-screen" => CinemaCheck.Run(),
+            "--check-away" => CinemaCheck.Away(),
             "--check-ui" => UiCheck.Run(),
             "--check-player" => UiCheck.Run(true),
             "--check-music" => UiCheck.Run(false, false, true),

@@ -56,7 +56,7 @@ sealed partial class BarUi {
     (string Glyph, string Text, Action? Click)? IslandNow() {
         if (suspended || native.Peeking || CinemaFront) return null; var now = DateTime.UtcNow; bool warn = off.Warns(now); if (NoteNow() is { } g) return ("", g.Last.Name, () => OpenNote(g)); if (Full && !warn) return null; bool up = BarUp;
         if (warn && !up) return ("\uE7E8", L.T("Extinction dans {0}, clique pour annuler", Countdown.Text(TimeSpan.FromSeconds(off.Left(now) ?? 0))), CancelOff);
-        if (notices.Count > 0 && panel is null && !warn && calm == Calm.None) return (starred.Contains(notices.Peek()) ? "\uE734" : "\uE946", notices.Peek(), TellClick(notices.Peek())); if (up || !settings.Island) return null;
+        if (notices.Count > 0 && panel is null && !warn && calm == Calm.None) return (starred.Contains(notices.Peek()) ? "\uE734" : "\uE946", notices.Peek(), TellClick(notices.Peek())); if (awayTell && away.View.Count > 0 && panel is null && !warn && calm == Calm.None) return ("\uEA8F", AwayText, OpenAway); if (up || !settings.Island) return null;
         var pick = Island.Pick([off.Left(now) is { } l ? new(ActivityKind.Shutdown, Left: l) : default, TimerLeft is { } t && t > TimeSpan.Zero ? new(ActivityKind.Timer, Left: t.TotalSeconds) : default, settings.Follow && folders.Now.Active > 0 ? new(ActivityKind.Download) : default,
             !settings.Charge && Stage.Now - chargeAt < 4 ? new(ActivityKind.Charge) : default, awake.On && Stage.Now - awakeShown < 6 ? new(ActivityKind.Awake) : default]); string Left() => Countdown.Text(TimeSpan.FromSeconds(pick.Left));
         return pick.Kind switch {

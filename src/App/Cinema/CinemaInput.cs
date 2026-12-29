@@ -10,21 +10,23 @@ sealed partial class CinemaScreen {
     enum Grab { None, Seek, Slider, Block } Grab drag; PointF mouse = new(-1, -1), grabAt; float seek; Block? held; bool editing; double clickAt; bool moved;
     public bool Editing => editing; public (string Page, bool On) Menu => (page, menu); public float LyricsShown => lyricIn;
     void Touch() { link.Changed(); }
-    // --- Ecran de veille musical ------------------------------------------------------
+    // --- Ecran de veille ------------------------------------------------------
     /// Volume, morceau et lecture : 0xAD a 0xB3.
     static bool SoundKey(int k) => k is >= 0xAD and <= 0xB3;
     /// Pour les essais : derniere action, place de la souris et touche de son.
-    public Func<(uint Tick, int X, int Y, bool Media)>? TestInput; SaverWatch? watch; double soundAt = -9, silentAt, frontAt;
+    public Func<(uint Tick, int X, int Y, bool Media)>? TestInput; SaverWatch? watch; KeyWatch? keys; double soundAt = -9, silentAt, frontAt;
     void StepSaver() {
-        if (!Saver || stop) return; if (Playing) silentAt = now; else if (now - silentAt > 20) { stop = true; return; } // plus de musique : l'ecran peut s'eteindre
+        if (!Saver || stop) return; if (Playing) silentAt = now; else if (now - silentAt > 20 && !c.SaverAlone) { stop = true; return; } // plus de musique : l'ecran peut s'eteindre
         uint tick; int x, y; bool media; if (TestInput is { } t) (tick, x, y, media) = t(); else if (hidden) return;
         else { for (int k = 0xAD; k <= 0xB3; k++) if (Native.GetAsyncKeyState(k) != 0) soundAt = now; media = now - soundAt < 0.6; tick = Native.LastInput(); Native.GetCursorPos(out var p); (x, y) = (p.X, p.Y); }
         if (now - frontAt > 1) { frontAt = now; win.Take(); }
+        if (Reach) { if (keys is null) keys = new(tick); else if (keys.Wakes(tick, now, media || !hidden && Native.GetForegroundWindow() == win.Handle)) stop = true; return; } // avec le clavier, les touches arrivent par OnMessage
         if (watch is null) watch = new(tick, x, y); else if (watch.Wakes(tick, x, y, media)) stop = true;
     }
     nint? OnMessage(uint m, nint w, nint l) {
         var p = new PointF((short)(l & 0xFFFF), (short)(l >> 16 & 0xFFFF));
         // Ecran de veille : un clic, la molette ou une touche le ferme. Les mouvements sont suivis par StepSaver.
+        if (Reach && NoteMessage(m, w, p) is { } done) return done;
         if (Saver) switch (m) { case 0x20: Native.SetCursor(0); return 1; case 0x200: return 0; case 0x201 or 0x202 or 0x204 or 0x205 or 0x207 or 0x208 or 0x20A: stop = true; return 0; case 0x100 or 0x104: if (!SoundKey((int)w)) stop = true; return SoundKey((int)w) ? null : 0; }
         switch (m) {
             case 0x20: Native.SetCursor(idle < 0.05f && c.HideIdle && !menu ? 0 : Native.LoadCursorW(0, editing && drag == Grab.Block ? 32646 : 32512)); return 1;
@@ -53,7 +55,7 @@ sealed partial class CinemaScreen {
         switch (drag) {
             case Grab.Seek: var s = SeekBar; seek = Math.Clamp((p.X - s.X) / s.Width, 0, 1); break;
             case Grab.Slider: MenuDrag(p); break;
-            case Grab.Block when held is { } b: (b.X, b.Y) = c.Snap(b, (p.X - grabAt.X) / W, (p.Y - grabAt.Y) / H); if (!moved) { moved = true; c.Layout = "perso"; } break;
+            case Grab.Block when held is { } b: (b.X, b.Y) = c.Snap(b, (p.X - grabAt.X) / W, (p.Y - grabAt.Y) / H); if (!moved) { moved = true; if (b != c.Notes) c.Layout = "perso"; } break;
         }
     }
     void Up(PointF p) {
@@ -69,10 +71,10 @@ sealed partial class CinemaScreen {
     }
     void Wheel(float n) {
         if (menu && MenuBox.Contains(mouse)) { menuScroll -= n * 60; return; }
-        if (editing) { if (BlockAt(mouse) is { } b) { b.Size = Math.Clamp(MathF.Round((b.Size + n * 0.05f) * 20) / 20, Block.Min, Block.Max); c.Layout = "perso"; Touch(); } return; } link.Volume(n * 0.04f);
+        if (editing) { if (BlockAt(mouse) is { } b) { b.Size = Math.Clamp(MathF.Round((b.Size + n * 0.05f) * 20) / 20, Block.Min, Block.Max); if (b != c.Notes) c.Layout = "perso"; Touch(); } return; } link.Volume(n * 0.04f);
     }
     void StartEdit() { editing = true; menu = false; } void EndEdit() { editing = false; held = null; drag = Grab.None; Touch(); }
-    string NameOf(Block b) => L.T(ReferenceEquals(b, c.Cover) ? "Pochette" : ReferenceEquals(b, c.Info) ? "Titre et artiste" : ReferenceEquals(b, c.Lyrics) ? "Paroles" : ReferenceEquals(b, c.Controls) ? "Commandes" : ReferenceEquals(b, c.Bars) ? "Égaliseur" : "Horloge");
+    string NameOf(Block b) => L.T(ReferenceEquals(b, c.Cover) ? "Pochette" : ReferenceEquals(b, c.Info) ? "Titre et artiste" : ReferenceEquals(b, c.Lyrics) ? "Paroles" : ReferenceEquals(b, c.Controls) ? "Commandes" : ReferenceEquals(b, c.Bars) ? "Égaliseur" : ReferenceEquals(b, c.Notes) ? "Notifications" : "Horloge");
     void PaintEdit() {
         var over = held ?? BlockAt(mouse); if (held is { } h) { if (h.X == 0.5f) paint.Fill(new(W / 2 - 1, 0, 2, H), 0, C(Accent, 0.8f)); if (h.Y == 0.5f) paint.Fill(new(0, H / 2 - 1, W, 2), 0, C(Accent, 0.8f)); }
         foreach (var b in c.All) if (b.On) {

@@ -5,7 +5,7 @@ using Color4 = LiquidWindows.Ui.Ink;
 
 namespace LiquidWindows.Ui;
 
-/// Nouveautes de la 1.5 dans la barre : recherche d'applis, alerte de batterie, reflet de la souris et ecran de veille musical.
+/// Nouveautes de la 1.5 dans la barre : recherche d'applis, alerte de batterie, reflet de la souris et ecran de veille.
 sealed partial class BarUi {
     // --- Recherche d'applis -------------------------------------------------------
     const int Results = 6; int pick; float growSearch;
@@ -66,12 +66,13 @@ sealed partial class BarUi {
         shine += ((on ? settings.ShinePower : 0) - shine) * MathF.Min(1, k); st.Glass.Shine = shine < 0.01f ? default : (shineAt.X, shineAt.Y, 95 * S, shine);
     }
 
-    // --- Ecran de veille musical --------------------------------------------------------------
+    // --- Ecran de veille --------------------------------------------------------------
     /// Pour les essais : secondes sans toucher au PC.
     public double? TestIdle; uint saverTick; double saverAt = -99;
     void StepSaver() {
-        if (cinema is { Alive: true, Saver: true } && suspended) cinema.Close(); if (!settings.Cinema.Saver || !settings.Player || InCinema || suspended || native.Peeking || Ringing) return;
-        var t = TestTrack ?? media.Now; if (!SaverRule.Opens(true, settings.Cinema.SaverMinutes, TestIdle ?? Native.IdleSeconds(), t is { Playing: true, Web: false, Video: false })) return;
+        if (cinema is { Alive: true, Saver: true } && suspended) cinema.Close(); if (!settings.Cinema.Saver || InCinema || suspended || native.Peeking || Ringing) return;
+        double idle = TestIdle ?? Native.IdleSeconds(); if (!SaverRule.Opens(true, settings.Cinema.SaverMinutes, idle, true)) return; var t = TestTrack ?? media.Now; bool plays = t is { Playing: true }, song = settings.Player && t is { Playing: true, Web: false, Video: false };
+        if (!song && !SaverRule.Alone(settings.Cinema.SaverAlone, plays, TestPointer is null && !awake.On && off.At is null && !off.AfterDownload && Native.ScreenAsked())) return; // la demande peut venir de « PC eveille » lui-meme
         if (Full || TestPointer is null && Desktop.Presenting()) return; uint tick = TestIdle is null ? Native.LastInput() : 1; if (tick == saverTick && Stage.Now - saverAt < 60) return; (saverTick, saverAt) = (tick, Stage.Now); // une seule fois par absence, meme s'il se referme aussitot
         OpenCinema(true); // ni pendant un film, ni un jeu, ni une presentation
     }

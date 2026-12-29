@@ -9,6 +9,13 @@ public readonly record struct Notice(uint Id, string App, string Name, string Ti
         if (b.Length <= max) return b.ToString(); int n = max - 1; if (char.IsHighSurrogate(b[n - 1])) n--; return b.ToString(0, n).TrimEnd() + "…";
     }
 }
+public static class NoticeLine {
+    /// Le message sur une ligne : « titre : texte », sans repeter le nom de l'appli.
+    public static string Of(Notice n) => n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Body.Length == 0 || n.Title.Equals(n.Name, StringComparison.OrdinalIgnoreCase) ? (n.Body.Length > 0 ? n.Body : n.Title) : L.T("{0} : {1}", n.Title, n.Body);
+    public static string App(string name) => name.Length > 0 ? name : L.T("Notification");
+    public static string Count(int n) => L.T(n == 1 ? "{0} notification" : "{0} notifications", n);
+    public static string New(int n) => n == 1 ? L.T("Nouveau message") : L.T("{0} nouveaux messages", n);
+}
 /// Regle choisie pour une appli : `non` (jamais) ou `toujours` (meme en « Ne pas deranger »). Seuls l'identifiant et le nom de l'appli sont gardes.
 public sealed class NoticeRule { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Rule { get; set; } = "non"; }
 

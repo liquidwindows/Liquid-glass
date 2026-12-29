@@ -22,6 +22,7 @@ sealed partial class BarUi {
         if (!settings.Notices) return; bool ring = false; StepCalm();
         foreach (var n in list) {
             if (n.App.Length > 0) noticeApps[n.App] = n.Name.Length > 0 ? n.Name : n.App; var rule = DoNotDisturb.Rule(settings, n.App); if (rule == "non") continue;
+            if (Absent) away.Add(n, DateTime.Now); if (suspended || SaverNotes) { ring |= calm == Calm.None || SaverNotes && calm == Calm.Full || rule == "toujours"; continue; } // la bulle les compte deja
             if (calm != Calm.None && rule != "toujours") { inbox.Miss(n); continue; }
             if (CinemaFront) { string what = Secret || n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Title; cinema!.Say(L.T("{0} : {1}", n.Name.Length > 0 ? n.Name : L.T("Notification"), what), settings.NoticeSeconds); ring = true; continue; }
             inbox.Add(n, settings.NoticeSeconds); ring = true;
@@ -39,7 +40,7 @@ sealed partial class BarUi {
     }
     /// Une fois par seconde.
     void StepNotices(bool real) {
-        StepCalm(); if (!settings.Notices) { if (inbox.Now is not null || inbox.Missed > 0) inbox.Clear(); } if (real && (settings.Notices || reader is not null)) { reader ??= new(l => st.Post(() => Arrive(l))); if (reader.On != settings.Notices) { reader.On = settings.Notices; if (panel is { Id: "notices" } q) q.Update(); } }
+        StepCalm(); StepAway(); if (!settings.Notices) { if (inbox.Now is not null || inbox.Missed > 0) inbox.Clear(); } if (real && (settings.Notices || reader is not null)) { reader ??= new(l => st.Post(() => Arrive(l))); if (reader.On != settings.Notices) { reader.On = settings.Notices; if (panel is { Id: "notices" } q) q.Update(); } }
         if (calm != Calm.None || inbox.Missed == 0 || inbox.Now is not null || notices.Count >= 4) return; // le resume attend qu'une place se libere
         string who = string.Join(", ", inbox.MissedNames.Take(2)) + (inbox.MissedNames.Count > 2 ? "…" : ""); string text = L.T(inbox.Missed == 1 ? "{0} notification en attente" : "{0} notifications en attente", inbox.Missed) + (who.Length > 0 ? L.T(" : {0}", who) : "");
         inbox.Forget(); tellClicks[text] = () => OpenUri("ms-actioncenter:"); Tell(text);
@@ -52,7 +53,7 @@ sealed partial class BarUi {
         double t = Stage.Now, passed = noteSeen < 0 || note is null ? 0 : Math.Min(1.5, t - noteSeen); noteSeen = t;
         if (NoteNow() is { } g) {
             var n = g.Last; string head = n.Name.Length > 0 ? n.Name : L.T("Notification"); if (g.Count > 1) head += L.T(", {0} messages", g.Count);
-            string body = Secret || n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Body.Length == 0 || n.Title.Equals(n.Name, StringComparison.OrdinalIgnoreCase) ? (n.Body.Length > 0 ? n.Body : n.Title) : L.T("{0} : {1}", n.Title, n.Body);
+            string body = Secret ? L.T("Nouvelle notification") : NoticeLine.Of(n);
             note = (n.App, head, body); inbox.Step(passed, islandOut >= 1, Rect(islandShape).Contains(Pointer) || islandPress, settings.NoticeSeconds);
         } else if (islandOut <= 0 || IslandNow() is not null) note = null;
         if (note is not { } x) { noteW = noteH = 0; noteSliding = false; return false; }
@@ -63,16 +64,17 @@ sealed partial class BarUi {
         if (icons.TryGetValue(key, out var b) && b is not null) paint.Image(b, new(x, r.Y + (r.Height - i) / 2, i, i), a); else paint.Text("\uEA8F", new(x, r.Y, i, r.Height), 20 * S, ink with { A = a }, Align.Center, glyph: true);
         float tx = x + i + 12 * S, tw = MathF.Max(1, r.Right - 18 * S - tx); paint.Text(head, new(tx, r.Y + 9 * S, tw, 20 * S), 14 * S, ink with { A = a }, Align.Left, true); paint.Text(body, new(tx, r.Y + 29 * S, tw, 19 * S), 13 * S, ink with { A = a * 0.86f }, Align.Left);
     }
-    void OpenNote(NoticeGroup g) {
-        string app = g.Last.App; if (inbox.Now == g) inbox.Next(settings.NoticeSeconds); if (TestNotice is { } t) { t(app); return; } if (app.Length == 0) { OpenUri("ms-actioncenter:"); return; }
+    void OpenNote(NoticeGroup g) { if (inbox.Now == g) inbox.Next(settings.NoticeSeconds); OpenApp(g.Last.App, g.Ids); }
+    void OpenApp(string app, IReadOnlyList<uint> ids) {
+        if (TestNotice is { } t) { t(app); return; } if (app.Length == 0) { OpenUri("ms-actioncenter:"); return; }
         apps.Refresh(); // barre cachee, la liste des fenetres peut dater
-        if (Find(app)?.Windows.Where(w => Native.IsWindow(w.Handle)).ToList() is { Count: > 0 } open) { Apps.Activate((open.FirstOrDefault(w => w.Active) ?? open[0]).Handle); NoticeReader.Remove(g.Ids); }
-        else Apps.Open(@"shell:AppsFolder\" + app, () => NoticeReader.Remove(g.Ids), () => st.Post(() => OpenUri("ms-actioncenter:"))); // rien a ouvrir : le message reste dans la liste de Windows
+        if (Find(app)?.Windows.Where(w => Native.IsWindow(w.Handle)).ToList() is { Count: > 0 } open) { Apps.Activate((open.FirstOrDefault(w => w.Active) ?? open[0]).Handle); NoticeReader.Remove(ids); }
+        else Apps.Open(@"shell:AppsFolder\" + app, () => NoticeReader.Remove(ids), () => st.Post(() => OpenUri("ms-actioncenter:"))); // rien a ouvrir : le message reste dans la liste de Windows
     }
     /// Clic droit sur l'ile : cette appli n'y passe plus.
     bool NoteRight(PointF p) {
         if (islandShape.W <= 0 || !Rect(islandShape).Contains(p)) return false; if (NoteNow() is not { Last.App.Length: > 0 } g) return true;
-        DoNotDisturb.SetRule(settings, g.Last.App, g.Last.Name, "non"); dirtySettings = true; inbox.Drop(g.Last.App, settings.NoticeSeconds); Tell(L.T("{0} ne passera plus dans l'île", g.Last.Name)); return true;
+        DoNotDisturb.SetRule(settings, g.Last.App, g.Last.Name, "non"); dirtySettings = true; inbox.Drop(g.Last.App, settings.NoticeSeconds); away.Drop(g.Last.App); Tell(L.T("{0} ne passera plus dans l'île", g.Last.Name)); return true;
     }
 
     // --- Reglages -------------------------------------------------------------------------
@@ -101,7 +103,7 @@ sealed partial class BarUi {
             Toggle(rows, L.T("Montrer le texte"), "\uE8BD", () => settings.NoticeText, v => settings.NoticeText = v);
             rows.Add(new() { Text = L.T("Durée"), Glyph = "\uE916" }); rows.Add(new() { Glyph = "", Get = () => (settings.NoticeSeconds - 2) / 13f, Set = v => { settings.NoticeSeconds = 2 + (int)MathF.Round(v * 13); dirtySettings = true; }, Value = () => $"{settings.NoticeSeconds} s" });
             rows.Add(new() { Text = L.T("Son de l'île"), Glyph = "\uE767" }); rows.Add(new() { Glyph = "", Get = () => settings.NoticeSound, Set = v => { settings.NoticeSound = MathF.Round(v * 20) / 20; dirtySettings = true; }, Value = () => settings.NoticeSound <= 0 ? L.T("Coupé") : L.Percent(settings.NoticeSound * 100), Done = Ring });
-            rows.Add(Sub(L.T("Choisir les applis"), "\uE71D", null, "noticeapps", NoticeAppRows));
+            rows.Add(Sub(L.T("Choisir les applis"), "\uE71D", null, "noticeapps", NoticeAppRows)); rows.Add(SaverRow());
         }
         else if (settings.NoticeAlone) rows.Add(new() { Text = L.T("Les bulles de Windows sont coupées"), Glyph = "\uE7BA", Detail = L.T("Ouvrir"), Click = () => OpenUri("ms-settings:notifications") });
         if (settings.Notices || settings.NoticeAlone) Toggle(rows, L.T("Me le rappeler avant de quitter"), "\uE7E8", () => settings.NoticeAlone, v => settings.NoticeAlone = v);
@@ -112,7 +114,7 @@ sealed partial class BarUi {
         var all = new Dictionary<string, string>(noticeApps, StringComparer.OrdinalIgnoreCase); foreach (var r in settings.NoticeRules) all.TryAdd(r.Id, r.Name); List<Row> rows = [new() { Header = true, Text = L.T("Applis") }];
         foreach (var (id, name) in all.OrderBy(k => k.Value, StringComparer.CurrentCultureIgnoreCase)) {
             string key = @"shell:AppsFolder\" + id, rule = DoNotDisturb.Rule(settings, id); if (iconPx > 0) LoadIcon(key);
-            rows.Add(new() { Text = name, IconId = key, Selected = rule == "toujours", Detail = rule == "non" ? L.T("Jamais") : rule == "toujours" ? L.T("Toujours") : L.T("Oui"), Click = () => { DoNotDisturb.SetRule(settings, id, name, rule == "oui" ? "toujours" : rule == "toujours" ? "non" : "oui"); if (rule == "toujours") inbox.Drop(id, settings.NoticeSeconds); dirtySettings = true; panel?.Update(); } });
+            rows.Add(new() { Text = name, IconId = key, Selected = rule == "toujours", Detail = rule == "non" ? L.T("Jamais") : rule == "toujours" ? L.T("Toujours") : L.T("Oui"), Click = () => { DoNotDisturb.SetRule(settings, id, name, rule == "oui" ? "toujours" : rule == "toujours" ? "non" : "oui"); if (rule == "toujours") { inbox.Drop(id, settings.NoticeSeconds); away.Drop(id); } dirtySettings = true; panel?.Update(); } });
         }
         rows.Add(new() { Text = all.Count == 0 ? L.T("Elles arrivent avec leurs messages") : L.T("Toujours : passe aussi au calme"), Glyph = "\uE946" }); return rows;
     }

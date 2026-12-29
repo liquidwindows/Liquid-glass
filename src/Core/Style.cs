@@ -13,7 +13,7 @@ public sealed class Style {
     static readonly string[] BarNames = ["Theme", "ThemeHue", "ThemeAmount", "Size", "Strength", "Blur", "Contrast", "Stretch", "Matter", "MatterPower", "Shine", "ShinePower", "Pet", "Drop", "Charge", "IslandTop", "BassMode", "Bass", "BassPower", "PcSound", "PcPower", "Voice", "VoicePower",
         "Rim", "RimPower", "RimBeat", "RimDuo", "RimWave", "RimProgress", "PlayerTint", "PlayerLeft", "PlayerMini", "PlayerBounce", "PlayerFold", "CoverBack", "Vinyl", "CoverFlip", "Equalizer", "Karaoke", "LyricSize"];
     /// Le comportement du PC reste celui de la personne qui recoit.
-    static readonly string[] Private = ["Saver", "SaverMinutes", "KeepOn"];
+    static readonly string[] Private = ["Saver", "SaverMinutes", "SaverAlone", "SaverText", "KeepOn"];
     public static readonly IReadOnlyList<PropertyInfo> Bar = BarNames.Select(n => typeof(Settings).GetProperty(n) ?? throw new MissingMemberException(n)).ToList();
     public static readonly IReadOnlyList<PropertyInfo> Player = typeof(Cinema).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanWrite && !Private.Contains(p.Name)).ToList();
     readonly List<(PropertyInfo P, object V)> bar = [], player = []; public bool HasBar => bar.Count > 0; public bool HasPlayer => player.Count > 0;

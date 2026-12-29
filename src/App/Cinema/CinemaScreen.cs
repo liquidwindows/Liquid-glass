@@ -14,6 +14,8 @@ sealed class CinemaLinks {
     public required Func<Track?> Track; public required MediaWatcher Media; public required Lyrics Lyrics; public required BassListener Sound;
     /// Un reglage a change ; molette : volume du lecteur, puis son texte.
     public Action Changed = () => { }; public Action<float> Volume = _ => { }; public Action Closed = () => { }; public Action<string> Share = _ => { }; public float? TestBass;
+    /// Notifications arrivees pendant l'absence ; ouvrir l'appli de l'une d'elles.
+    public Func<AwayView> Away = () => AwayView.Empty; public Action<string, IReadOnlyList<uint>> OpenNote = (_, _) => { };
 }
 
 /// Lecteur en plein ecran : son propre thread et sa propre carte graphique logique, pour ne jamais gener la barre.
@@ -49,7 +51,7 @@ sealed partial class CinemaScreen {
                     if (front) { Lens(mid); paint.Use(final); paint.Begin(); paint.Copy(midDraw); paint.Copy(overRead); } else paint.Begin(); PaintTop(); paint.End(); AfterFrame?.Invoke(dev, win.Buffer); win.Present(); Frames++;
                     float e = fade * fade * (3 - 2 * fade); win.Fade(e); if (!shown) { shown = true; win.Show(); }
                     // Une autre fenetre est passee devant : inutile de dessiner a pleine vitesse.
-                    if (!win.Front) Thread.Sleep(80);
+                    if (!win.Front) Thread.Sleep(80); else if (Resting) Thread.Sleep(40);
                 }
                 FreeCovers(); paint.Release();
             }
@@ -60,7 +62,7 @@ sealed partial class CinemaScreen {
     // --- Musique ------------------------------------------------------------------
     Track? track; double seenAt; int coverId = -2; ID2D1Bitmap? cover, oldCover, back, oldBack; float mix = 1, light = 0.3f, oldLight = 0.3f; Rgb a = new(1, 1, 1), b = new(1, 1, 1), a0, b0; float madeBlur = -1; byte[]? source; int sourcePx;
     float beat, spin, spinSpeed, lyricIn; LyricSheet? sheet; LyricFlow? flow; string flowKey = ""; float scroll; int line; double time; bool keeping;
-    void FreeCovers() { cover?.Dispose(); oldCover?.Dispose(); back?.Dispose(); oldBack?.Dispose(); cover = oldCover = back = oldBack = null; }
+    void FreeCovers() { cover?.Dispose(); oldCover?.Dispose(); back?.Dispose(); oldBack?.Dispose(); cover = oldCover = back = oldBack = null; foreach (var i in noteIcons.Values) i?.Dispose(); noteIcons.Clear(); }
     bool Playing => track is { Playing: true };
     static string Family(string id) => id switch { "elegante" => "Georgia", "machine" => "Cascadia Mono", "manuscrite" => "Segoe Print", "epaisse" => "Arial Black", _ => Painter.TextFont };
     void MakeBack() {
@@ -76,7 +78,7 @@ sealed partial class CinemaScreen {
         mix = MathF.Min(1, mix + dt / 0.8f); float hit = link.TestBass ?? (Playing ? link.Sound.Level : 0); beat = hit > beat ? beat + (hit - beat) * 0.6f : MathF.Max(0, beat - dt * 2.6f);
         spinSpeed += ((c.Spin && Playing ? 1 : 0) - spinSpeed) * MathF.Min(1, dt * 1.6f); spin = c.Spin || spinSpeed > 0.01f ? (spin + dt * spinSpeed * 0.7f) % (2 * MathF.PI) : 0;
         bool still = Saver || c.HideIdle && now - lastMove > 3 && !menu && !editing && drag == Grab.None && track is not null; idle = Math.Clamp(idle + (still ? -dt : dt * 2.5f) / 0.5f, 0, 1);
-        StepSaver(); StepLyrics(dt); StepBars(); StepRing(); if (c.Dust && !Instant) dust.Step(dt, beat); StepMenu(dt); bool keep = c.KeepOn && Playing && win.Front; if (keep != keeping) { keeping = keep; Native.SetThreadExecutionState(keep ? 0x80000003u : 0x80000000u); }
+        StepSaver(); StepLyrics(dt); StepBars(); StepRing(); if (c.Dust && !Instant) dust.Step(dt, beat); StepMenu(dt); StepNotes(dt); bool keep = c.KeepOn && Playing && win.Front; if (keep != keeping) { keeping = keep; Native.SetThreadExecutionState(keep ? 0x80000003u : 0x80000000u); }
     }
     void StepLyrics(float dt) {
         sheet = all.Lyrics && c.Lyrics.On && track is { } t ? link.Lyrics.For(t) : null; float to = sheet is { Count: > 0 } || editing ? 1 : 0; lyricIn += (to - lyricIn) * (Instant ? 1 : MathF.Min(1, dt * 5)); if (sheet is not { Count: > 0 }) { flow = null; flowKey = ""; return; }
@@ -100,7 +102,7 @@ sealed partial class CinemaScreen {
         }
     }
     void PaintDust() {
-        if (!c.Dust) return; int n = Dust.Count(c.DustAmount); for (int i = 0; i < n; i++) { var p = dust[i]; float s = (2.4f + 7.5f * p.Size) * U * (1 + 0.5f * beat), o = p.Glow * (0.5f + 0.4f * beat); var col = (i % 2 == 0 ? Accent : Accent2).To(new(1, 1, 1), 0.45f); var at = new PointF(p.X * W, p.Y * H); paint.Fill(Around(at, s * 3.2f, s * 3.2f), s * 1.6f, C(col, o * 0.16f)); paint.Fill(Around(at, s, s), s / 2, C(col, o)); }
+        if (!c.Dust || restIn >= 1) return; int n = Dust.Count(c.DustAmount); for (int i = 0; i < n; i++) { var p = dust[i]; float s = (2.4f + 7.5f * p.Size) * U * (1 + 0.5f * beat), o = p.Glow * (0.5f + 0.4f * beat); var col = (i % 2 == 0 ? Accent : Accent2).To(new(1, 1, 1), 0.45f); var at = new PointF(p.X * W, p.Y * H); paint.Fill(Around(at, s * 3.2f, s * 3.2f), s * 1.6f, C(col, o * 0.16f)); paint.Fill(Around(at, s, s), s / 2, C(col, o)); }
     }
     void StepBars() {
         if (!c.Bars.On) return; int n = bars.Length; for (int i = 0; i < n; i++) {
@@ -119,7 +121,7 @@ sealed partial class CinemaScreen {
     RectangleF ControlBox => Around(At(c.Controls), 620 * U * c.Controls.Size, 112 * U * c.Controls.Size);
     RectangleF BarsBox => Around(At(c.Bars), 420 * U * c.Bars.Size, 90 * U * c.Bars.Size);
     RectangleF ClockBox => Around(At(c.Clock), 230 * U * c.Clock.Size, 92 * U * c.Clock.Size);
-    public RectangleF Box(Block b) => ReferenceEquals(b, c.Cover) ? CoverBox : ReferenceEquals(b, c.Info) ? InfoBox : ReferenceEquals(b, c.Lyrics) ? LyricBox : ReferenceEquals(b, c.Controls) ? ControlBox : ReferenceEquals(b, c.Bars) ? BarsBox : ClockBox;
+    public RectangleF Box(Block b) => ReferenceEquals(b, c.Cover) ? CoverBox : ReferenceEquals(b, c.Info) ? InfoBox : ReferenceEquals(b, c.Lyrics) ? LyricBox : ReferenceEquals(b, c.Controls) ? ControlBox : ReferenceEquals(b, c.Bars) ? BarsBox : ReferenceEquals(b, c.Notes) ? NoteRest : ClockBox;
     RectangleF SeekBar { get { var r = ControlBox; float k = U * c.Controls.Size; return new(r.X + 62 * k, r.Y + 6 * k, r.Width - 124 * k, 22 * k); } }
     /// Aleatoire, precedent, lecture, suivant, repetition.
     public RectangleF Button(int i) { var r = ControlBox; float k = U * c.Controls.Size, s = 66 * k; return new(r.X + r.Width / 2 + (i - 2) * 88 * k - s / 2, r.Bottom - s - 4 * k, s, s); }
@@ -142,11 +144,12 @@ sealed partial class CinemaScreen {
                 Spot(Accent, 0.22f + 0.1f * MathF.Sin(w * 0.13f), 0.28f + 0.12f * MathF.Cos(w * 0.1f), 0.62f, 0.75f); Spot(Accent2, 0.8f + 0.1f * MathF.Cos(w * 0.09f), 0.72f + 0.1f * MathF.Sin(w * 0.12f), 0.66f, 0.7f); Spot(Accent.To(Accent2, 0.5f), 0.55f + 0.16f * MathF.Sin(w * 0.07f), 0.1f, 0.42f, 0.4f); break;
             case "couleur": paint.Fill(r, 0, C(Accent, Math.Clamp(0.55f * c.BackLight + 0.06f * pulse, 0, 1))); break;
         }
+        PaintRest();
     }
     float RadiusOf(RectangleF r) => c.Shape switch { "ronde" => r.Width / 2, "carree" => 0, _ => r.Width * 0.06f };
     /// Sous le verre : cadres, lueur et pochette.
     void PaintUnder() {
-        if (!c.Cover.On || track is null && !editing) return; var r = CoverBox; float s = 1 + (c.BackBeat ? 0.012f * beat : 0); r = Around(new(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width * s, r.Height * s); float rad = RadiusOf(r); var mid = new PointF(r.X + r.Width / 2, r.Y + r.Height / 2);
+        if (restIn > 0.5f || !c.Cover.On || track is null && !editing) return; var r = CoverBox; float s = 1 + (c.BackBeat ? 0.012f * beat : 0); r = Around(new(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width * s, r.Height * s); float rad = RadiusOf(r); var mid = new PointF(r.X + r.Width / 2, r.Y + r.Height / 2);
         if (c.Halo) { float k = r.Width * (0.86f + 0.1f * beat); paint.Glow(mid, k, k, C(Accent, Math.Clamp((0.42f + 0.4f * beat) * c.HaloPower, 0, 1))); }
         for (int i = 6; i > 0; i--) { float e = i * 4 * U; paint.Fill(new(r.X - e, r.Y - e + 8 * U, r.Width + 2 * e, r.Height + 2 * e), rad + e, new(0, 0, 0, 0.055f)); }
         PaintRing(r, rad);
@@ -157,19 +160,21 @@ sealed partial class CinemaScreen {
     void AddMenu(List<GlassShape> s) {
         if (menuIn > 0.01f) { var m = MenuBox; s.Add(new(m.X, m.Y, m.Width, m.Height, 28 * D)); }
         if (editing) s.Add(Shape(DoneBox, 23 * D)); else if (toastUntil > now) s.Add(Shape(DoneBox, 23 * D));
+        if (NotesShown) s.Add(Shape(NoteBox, 26 * NoteK));
     }
     void AddFrames(List<GlassShape> s) {
-        if (c.Frames) { if (c.Lyrics.On && sheet is not null && lyricIn > 0.5f) s.Add(Shape(RectangleF.Inflate(LyricBox, 26 * U, 4 * U), 34 * U)); if (c.Info.On && InfoRows > 0) s.Add(Shape(RectangleF.Inflate(InfoBox, 6 * U, 6 * U), 30 * U)); if (c.Controls.On && idle > 0.5f) s.Add(Shape(RectangleF.Inflate(ControlBox, 14 * U, 10 * U), 34 * U)); if (c.Clock.On) s.Add(Shape(ClockBox, 28 * U)); if (c.Bars.On) s.Add(Shape(RectangleF.Inflate(BarsBox, 18 * U, 12 * U), 28 * U)); }
+        if (c.Frames && restIn <= 0.5f) { if (c.Lyrics.On && sheet is not null && lyricIn > 0.5f) s.Add(Shape(RectangleF.Inflate(LyricBox, 26 * U, 4 * U), 34 * U)); if (c.Info.On && InfoRows > 0) s.Add(Shape(RectangleF.Inflate(InfoBox, 6 * U, 6 * U), 30 * U)); if (c.Controls.On && idle > 0.5f) s.Add(Shape(RectangleF.Inflate(ControlBox, 14 * U, 10 * U), 34 * U)); if (c.Clock.On) s.Add(Shape(ClockBox, 28 * U)); if (c.Bars.On) s.Add(Shape(RectangleF.Inflate(BarsBox, 18 * U, 12 * U), 28 * U)); }
     }
     static GlassShape Shape(RectangleF r, float radius) => new(r.X, r.Y, r.Width, r.Height, MathF.Min(radius, r.Height / 2));
     Rgb TextRgb => c.TextColor == "pochette" ? Accent.To(new(1, 1, 1), 0.45f) : new(1, 1, 1);
     static Align Side(int i) => i == 0 ? Align.Left : i == 2 ? Align.Right : Align.Center;
     void PaintContent() {
+        if (restIn > 0.5f) { PaintRestClock(); return; }
         paint.Family = Family(c.Font); PaintInfo(); PaintLyrics(); PaintClock(); paint.Family = Painter.TextFont; PaintBars(); PaintControls();
         if (track is null && !editing) { paint.Text("\uE8D6", new(0, H * 0.36f, W, 90 * U), 64 * U, White(0.5f), Align.Center, glyph: true); paint.Text(L.T("Lance une musique, elle apparaîtra ici"), new(0, H * 0.47f, W, 60 * U), 26 * U, White(0.85f), Align.Center); }
     }
     void PaintTop() {
-        if (editing) PaintEdit(); PaintMenu();
+        PaintNotes(); if (editing) PaintEdit(); PaintMenu();
         if (!editing && toastUntil > now) paint.Text(toast, DoneBox, 15 * D, White(1), Align.Center, true);
         float o = idle; if (o > 0.01f) for (int i = 0; i < 2; i++) { var r = Corner(i); if (menuIn > 0.5f && MenuBox.IntersectsWith(r)) continue; bool on = r.Contains(mouse); paint.Fill(r, r.Height / 2, White((on ? 0.26f : 0.13f) * o)); paint.Text(i == 0 ? "\uE713" : "\uE711", r, 17 * D, White(o), Align.Center, glyph: true); }
     }

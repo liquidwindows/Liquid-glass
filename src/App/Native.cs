@@ -64,6 +64,9 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern nint LoadCursorW(nint i, nint n);
     [DllImport("user32")] public static extern nint SetCursor(nint c);
     [DllImport("user32")] public static extern bool LockWorkStation();
+    [DllImport("powrprof")] static extern uint CallNtPowerInformation(int level, nint input, uint inputSize, out uint state, uint size);
+    /// Une appli (video, visio, presentation) demande a Windows de garder l'ecran allume.
+    public static bool ScreenAsked() => CallNtPowerInformation(16, 0, 0, out uint s, 4) == 0 && (s & 2) != 0;
     [DllImport("advapi32")] static extern bool OpenProcessToken(nint p, uint access, out nint t);
     [DllImport("advapi32")] static extern bool GetTokenInformation(nint t, int kind, out int v, int n, out int need);
     /// La fenetre appartient a une appli lancee en administrateur. Acces refuse : c'en est une aussi.
