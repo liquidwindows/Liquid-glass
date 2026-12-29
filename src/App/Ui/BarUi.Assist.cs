@@ -46,9 +46,10 @@ sealed partial class BarUi {
         else { var w = SystemInformation.PowerStatus; hasBattery = w.BatteryChargeStatus != BatteryChargeStatus.Unknown && !w.BatteryChargeStatus.HasFlag(BatteryChargeStatus.NoSystemBattery) && w.BatteryLifePercent <= 1; batteryLevel = (int)MathF.Round(w.BatteryLifePercent * 100); charging = w.PowerLineStatus == PowerLineStatus.Online; }
         if (battery.Step(hasBattery && settings.BatteryAlert, batteryLevel, charging, settings.BatteryLevel) is var due && !battery.Low) { batteryUntil = 0; batteryDue = false; return; }
         // Jamais par-dessus un jeu ou un film, ni quand personne ne regarde : l'alerte attend alors le retour.
-        batteryDue |= due; if (!batteryDue || Full || suspended || native.Peeking || cinema is { Alive: true, Saver: true }) return; batteryDue = false;
-        if (InCinema) { cinema!.Say(L.T("Batterie faible : {0}", L.Percent(batteryLevel)), 6); return; }
-        batteryUntil = Stage.Now + 8; Appear();
+        batteryDue |= due; if (!batteryDue || suspended || native.Peeking || cinema is { Alive: true, Saver: true }) return;
+        // Le lecteur en plein ecran, s'il est devant, le dit lui-meme : la barre ne passerait pas par-dessus.
+        if (InCinema && cinema!.InFront) { batteryDue = false; cinema.Say(L.T("Batterie faible : {0}", L.Percent(batteryLevel)), 6); return; }
+        if (Full) return; batteryDue = false; batteryUntil = Stage.Now + 8; Appear();
     }
     /// Contours rouges : battement marque pendant l'alerte, plus lent ensuite tant que la barre est la.
     void PaintAlarm(double now) {

@@ -21,7 +21,7 @@ sealed partial class CinemaScreen {
     readonly Settings all; readonly Cinema c; readonly CinemaLinks link; readonly Rectangle bounds; readonly bool hidden; readonly ConcurrentQueue<Action> jobs = new(); volatile bool stop; volatile string toast = ""; double toastUntil;
     CinemaWindow win = null!; Painter paint = null!; GlassRenderer glass = null!; ID3D11Device dev = null!; float W, H, U, D; double now, lastMove, last; float fade, idle; public bool Alive { get; private set; } = true; public long Frames { get; private set; }
     /// Apres chaque image, pour les essais.
-    public Action<ID3D11Device, ID3D11Texture2D>? AfterFrame; public nint Handle => win?.Handle ?? 0; public bool Instant; /// Pour mesurer : aucune pause, mais chaque image attend la fin du travail de la carte graphique.
+    public Action<ID3D11Device, ID3D11Texture2D>? AfterFrame; public nint Handle => win?.Handle ?? 0; public bool InFront => win?.Front == true; public string Toast => toast; public bool Instant; /// Pour mesurer : aucune pause, mais chaque image attend la fin du travail de la carte graphique.
     public volatile bool Bench;
     public CinemaScreen(Settings s, CinemaLinks links, Rectangle screen, bool test = false, bool saver = false) { Saver = saver; all = s; c = s.Cinema; link = links; bounds = screen; hidden = test; new Thread(Run) { IsBackground = true, Name = "cinema" }.Start(); }
     /// Ouvert tout seul : se ferme au premier geste.
