@@ -447,6 +447,7 @@ sealed partial class BarUi : IDisposable {
         }
     }
     void Right(PointF p) {
+        if (NoteRight(p)) return;
         if (panel is not null && Rect(panelShape).Contains(p)) {
             if (ClickTile(p, true) || ToolsRight(p)) return;
             if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) Open(new("m" + app, panel.Anchor, 260, () => AppMenu(app)));
@@ -481,7 +482,7 @@ sealed partial class BarUi : IDisposable {
         new() { Text = L.T("Rechercher une appli"), Glyph = "\uE721", Click = OpenSearch }, new() { Text = L.T("Afficher la barre Windows"), Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = L.T("Presse-papiers"), Glyph = "\uE77F", Click = OpenClips } } : [], RecordRow(), new() { Text = L.T("Réglages"), Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
         Sub(L.T("Outils"), "\uE90F", null, "tools", ToolRows), Sub(L.T("Jeux"), "\uE7FC", null, "play", PlayRows),
         new() { Text = L.T("Personnalisation"), Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
-        new() { Text = L.T("Quitter"), Glyph = "\uE7E8", Click = st.Quit }];
+        new() { Text = L.T("Quitter"), Glyph = "\uE7E8", Click = AskQuit }];
     Action Peek => Then(() => { native.ShowFor(TimeSpan.FromSeconds(15)); edge.Enabled = false; });
     List<Row> ControlRows() {
         var s = sys.Now; var t = DateTime.Now; var rows = new List<Row> { new() { Header = true, Text = L.Day(t), Detail = t.ToShortTimeString() } };
@@ -490,7 +491,7 @@ sealed partial class BarUi : IDisposable {
         if (s.HasBrightness) rows.Add(new() { Glyph = "\uE706", Get = () => sys.Now.Brightness / 100f, Set = sys.SetBrightness });
         rows.Add(new() { Text = s.Network ?? L.T("Non connecté"), Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : L.T("Réseau"), Glyph = NetGlyph(s), Click = Then(() => OpenUri("ms-availablenetworks:")) });
         if (s.HasBattery) rows.Add(new() { Text = L.T("Batterie {0}", L.Percent(s.Battery)), Detail = s.Charging ? L.T("Sur secteur") : null, Glyph = BatteryGlyph(s) });
-        rows.Add(new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
+        rows.Add(CalmRow()); rows.Add(new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
     }
     static void OpenUri(string u) => Apps.Open(u);
     Row Toggle(string text, string glyph, Func<bool> get, Action<bool> set) => new() { Text = text, Glyph = glyph, Detail = get() ? L.T("Oui") : L.T("Non"), Click = () => { set(!get()); dirtySettings = true; Watch(st.Shown); panel?.Update(); } };
@@ -530,7 +531,7 @@ sealed partial class BarUi : IDisposable {
     }
     List<Row> LangRows() => [new() { Header = true, Text = "Langue / Language" }, .. L.All.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Id == "auto" ? "\uE895" : "\uE774", Selected = settings.Language == k.Id, Detail = settings.Language == k.Id ? L.T("Choisi") : null, Click = () => { settings.Language = k.Id; L.Set(k.Id); dirtySettings = true; panel?.Update(); st.Refresh(0.5); } })];
     List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") },
-        Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
+        Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Go(L.T("Notifications"), "\uEA8F", settings.Notices ? L.T("Oui") : L.T("Non"), "notices", NoticeRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
         Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), .. BatteryRows(), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
         Go("Langue / Language", "\uE774", L.T(L.All.First(k => k.Id == settings.Language).Name), "lang", LangRows),
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },

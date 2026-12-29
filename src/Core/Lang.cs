@@ -82,5 +82,15 @@ public static class L {
         ["Joue 100 heures"] = "Play for 100 hours", ["Dehors"] = "Outside", ["Une semaine sans jouer"] = "A week without playing", ["Plein"] = "Full", ["Charge la batterie à 100 %"] = "Charge the battery to 100%", ["Sur le fil"] = "Close call",
         ["Branche le PC sous 5 %"] = "Plug in the PC below 5%", ["Couche-tard"] = "Night owl", ["Programme l'extinction après minuit"] = "Schedule a shutdown after midnight", ["À l'heure"] = "On time", ["Ajoute ton emploi du temps"] = "Add your timetable", ["Réseau parfait"] = "Perfect network",
         ["Un ping sous 10 ms"] = "A ping under 10 ms", ["Décorateur"] = "Decorator", ["Essaie tous les thèmes"] = "Try every theme",
+        // 1.7 : notifications et « Ne pas deranger »
+        ["Ne pas déranger"] = "Do not disturb", ["Notifications"] = "Notifications", ["Notification"] = "Notification", ["Afficher dans l'île"] = "Show in the island",
+        ["Windows refuse l'accès"] = "Windows denies access", ["Autoriser"] = "Allow", ["Windows ne répond pas, j'attends"] = "Windows isn't responding, waiting", ["Couper les bulles de Windows"] = "Turn off Windows pop-ups",
+        ["Me le rappeler avant de quitter"] = "Remind me before quitting", ["Montrer le texte"] = "Show the text", ["Durée"] = "Duration", ["Son de l'île"] = "Island sound",
+        ["Coupé"] = "Off", ["Choisir les applis"] = "Choose apps", ["Jusqu'à {0}"] = "Until {0}", ["Jusqu'à demain"] = "Until tomorrow",
+        ["Reprendre maintenant"] = "Resume now", ["Tous les jours, à heures fixes"] = "Every day, at set times", ["Début"] = "Start", ["Fin"] = "End",
+        ["Pendant un jeu ou un film"] = "During a game or a movie", ["Applis autorisées"] = "Allowed apps", ["Jamais"] = "Never", ["Toujours"] = "Always",
+        ["Elles arrivent avec leurs messages"] = "They show up with their messages", ["Toujours : même sans déranger"] = "Always: even in do not disturb", ["Avant de quitter"] = "Before quitting", ["Les bulles de Windows sont coupées"] = "Windows pop-ups are turned off",
+        ["Les remettre"] = "Turn them back on", ["Nouvelle notification"] = "New notification", [", {0} messages"] = ", {0} messages", ["{0} : {1}"] = "{0}: {1}",
+        [" : {0}"] = ": {0}", ["{0} notification en attente"] = "{0} notification waiting", ["{0} notifications en attente"] = "{0} notifications waiting", ["{0} ne passera plus dans l'île"] = "{0} won't show in the island anymore",
     };
 }
