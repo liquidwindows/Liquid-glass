@@ -45,13 +45,13 @@ sealed partial class CinemaScreen {
     bool NoteUp => c.Notes.Y >= 0.5f; float NoteAll => (noteLines.Sum(l => l.Height) + 14) * NoteK;
     /// Bulle fermee, a sa place.
     RectangleF NoteRest { get { float k = NoteK, w = MathF.Max(noteWidth, 210 * k), h = NoteHead * k, m = 8 * D; return new(Math.Clamp(c.Notes.X * W - w / 2, m, MathF.Max(m, W - w - m)), Math.Clamp(c.Notes.Y * H - h / 2, m, MathF.Max(m, H - h - m)), w, h); } }
-    /// Place pour la liste : l'heure garde le quart de l'ecran, en face.
-    float NoteRoom { get { var r = NoteRest; return MathF.Max(60 * NoteK, NoteUp ? r.Y - H * 0.25f : H * 0.75f - r.Bottom); } }
+    /// Place pour la liste : l'heure garde le quart de l'ecran, en face. Trop pres du milieu, la bulle deborde aussi de l'autre cote.
+    float NoteRoom { get { var r = NoteRest; float side = NoteUp ? r.Y - H * 0.25f : H * 0.75f - r.Bottom; return MathF.Max(60 * NoteK, MathF.Max(side, MathF.Min(H * 0.5f, H * 0.75f - 8 * D - r.Height))); } }
     static float Soft(float t) => 1 - MathF.Pow(1 - t, 3);
     public RectangleF NoteBox {
         get {
             var r = NoteRest; float e = Soft(noteIn), w = Mix(r.Width, MathF.Min(W - 16 * D, MathF.Max(r.Width, NoteOpen * NoteK)), e), more = MathF.Min(NoteAll, NoteRoom) * e, slide = (1 - Soft(noteOut)) * (NoteUp ? H - r.Y + 4 * D : -(r.Bottom + 4 * D));
-            return new(Math.Clamp(r.X + r.Width / 2 - w / 2, 8 * D, MathF.Max(8 * D, W - w - 8 * D)), (NoteUp ? r.Y - more : r.Y) + slide, w, r.Height + more);
+            return new(Math.Clamp(r.X + r.Width / 2 - w / 2, 8 * D, MathF.Max(8 * D, W - w - 8 * D)), (NoteUp ? MathF.Max(MathF.Min(r.Y, H * 0.25f), r.Y - more) : MathF.Min(r.Y, MathF.Max(8 * D, H * 0.75f - r.Height - more))) + slide, w, r.Height + more);
         }
     }
     IEnumerable<(NoteLine Line, RectangleF R)> NoteRows() { var b = NoteBox; float k = NoteK, y = b.Y + NoteHead * k - noteScroll; foreach (var l in noteLines) { yield return (l, new(b.X + 10 * k, y, b.Width - 20 * k, l.Height * k)); y += l.Height * k; } }
