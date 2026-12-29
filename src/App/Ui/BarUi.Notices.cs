@@ -9,7 +9,7 @@ namespace LiquidWindows.Ui;
 sealed partial class BarUi {
     readonly Inbox inbox = new(); NoticeReader? reader; Calm calm; readonly Dictionary<string, string> noticeApps = new(StringComparer.OrdinalIgnoreCase); System.Media.SoundPlayer? chime; float chimeAt = -1;
     (string App, string Head, string Body)? note; float noteW, noteH; double noteSeen = -1; bool noteSliding;
-    public Inbox Notices => inbox; public Calm Calm => calm; public string NoteText => islandOut > 0.5f && note is { } n ? n.Head + " | " + n.Body : ""; public GlassShape IslandShape => islandShape;
+    public Inbox Notices => inbox; public Calm Calm => calm; public string NoteText => islandOut > 0.5f && note is { } n ? n.Head + " | " + n.Body : ""; public GlassShape IslandShape => islandShape; public bool NoteIcon => note is { } n && icons.TryGetValue(@"shell:AppsFolder\" + n.App, out var b) && b is not null;
     public Func<List<Row>> ControlForTest => ControlRows; public Func<List<Row>> CalmForTest => CalmRows;
     /// Essais : remplace l'ouverture de l'appli.
     public Action<string>? TestNotice;
@@ -80,7 +80,7 @@ sealed partial class BarUi {
         Cell C(int h) => new($"{h} h", () => Hush(DateTime.Now.AddHours(h))); var morning = DoNotDisturb.Tomorrow(DateTime.Now, settings.QuietTo);
         List<Row> rows = [new() { Header = true, Text = L.T("Ne pas déranger"), Detail = CalmText() }, new() { Cells = [C(1), C(2), C(4)] },
             new() { Text = L.T("Jusqu'à demain"), Glyph = "\uE706", Detail = Clock(morning), Click = () => Hush(morning) }, new() { Text = L.T("Sans limite"), Glyph = "\uE945", Selected = settings.QuietOn, Click = () => Hush(null) }];
-        if (calm is Calm.Asked or Calm.Hours) rows.Add(new() { Text = L.T("Reprendre maintenant"), Glyph = "\uE7ED", Click = () => { DoNotDisturb.Stop(settings, DateTime.Now); dirtySettings = true; StepCalm(); panel?.Update(); } });
+        if (calm is Calm.Asked or Calm.Hours) rows.Add(new() { Text = L.T("Reprendre maintenant"), Glyph = "\uEA8F", Click = () => { DoNotDisturb.Stop(settings, DateTime.Now); dirtySettings = true; StepCalm(); panel?.Update(); } });
         Toggle(rows, L.T("Tous les jours, à heures fixes"), "\uE823", () => settings.QuietHours, v => { settings.QuietHours = v; settings.QuietSkip = null; StepCalm(); });
         if (settings.QuietHours) { rows.Add(Hour(L.T("Début"), () => settings.QuietFrom, h => settings.QuietFrom = h)[0]); rows.Add(Hour("", () => settings.QuietFrom, h => settings.QuietFrom = h)[1]); rows.Add(Hour(L.T("Fin"), () => settings.QuietTo, h => settings.QuietTo = h)[0]); rows.Add(Hour("", () => settings.QuietTo, h => settings.QuietTo = h)[1]); }
         Toggle(rows, L.T("Pendant un jeu ou un film"), "\uE7FC", () => settings.QuietFull, v => { settings.QuietFull = v; StepCalm(); });
@@ -109,7 +109,7 @@ sealed partial class BarUi {
             string key = @"shell:AppsFolder\" + id, rule = DoNotDisturb.Rule(settings, id); if (iconPx > 0) LoadIcon(key);
             rows.Add(new() { Text = name, IconId = key, Selected = rule == "toujours", Detail = rule == "non" ? L.T("Jamais") : rule == "toujours" ? L.T("Toujours") : L.T("Oui"), Click = () => { DoNotDisturb.SetRule(settings, id, name, rule == "oui" ? "toujours" : rule == "toujours" ? "non" : "oui"); if (rule == "toujours") inbox.Drop(id, settings.NoticeSeconds); dirtySettings = true; panel?.Update(); } });
         }
-        rows.Add(new() { Text = all.Count == 0 ? L.T("Elles arrivent avec leurs messages") : L.T("Toujours : même sans déranger"), Glyph = "\uE946" }); return rows;
+        rows.Add(new() { Text = all.Count == 0 ? L.T("Elles arrivent avec leurs messages") : L.T("Toujours : passe aussi au calme"), Glyph = "\uE946" }); return rows;
     }
     /// Les bulles de Windows ont ete coupees pour l'ile : sans la barre, plus rien ne s'afficherait.
     void AskQuit() { if (!settings.Notices || !settings.NoticeAlone) { st.Quit(); return; } Open(new("quit", panel?.Anchor ?? layout.Bar.X, 340, QuitRows)); }

@@ -40,11 +40,11 @@ public sealed class Inbox {
 
 /// Notifications deja vues : Windows ne previent pas une appli comme la notre, il faut comparer les listes.
 public sealed class Seen {
-    HashSet<uint>? known; DateTimeOffset last;
+    HashSet<uint>? known; HashSet<DateTimeOffset> times = []; DateTimeOffset last;
     /// Rend les nouvelles, de la plus ancienne a la plus recente. La premiere lecture ne montre rien ; apres une panne du service, les anciennes ne reviennent pas.
     public List<uint> Step(IReadOnlyCollection<(uint Id, DateTimeOffset At)> all, DateTimeOffset now) {
-        var fresh = known is null ? [] : all.Where(n => !known.Contains(n.Id) && n.At >= last.AddSeconds(-5)).OrderBy(n => n.At).ThenBy(n => n.Id).Select(n => n.Id).ToList();
-        known = all.Select(n => n.Id).ToHashSet(); last = now; return fresh;
+        var fresh = known is null ? [] : all.Where(n => !known.Contains(n.Id) && !times.Contains(n.At) && n.At >= last.AddSeconds(-5)).OrderBy(n => n.At).ThenBy(n => n.Id).Select(n => n.Id).ToList();
+        known = all.Select(n => n.Id).ToHashSet(); times.UnionWith(all.Select(n => n.At)); times.RemoveWhere(t => t < now.AddMinutes(-10)); last = now; return fresh;
     }
 }
 

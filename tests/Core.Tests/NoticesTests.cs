@@ -22,6 +22,11 @@ public class SeenTests {
     [Fact] public void Les_anciennes_ne_sont_jamais_montrees() { var s = new Seen(); Assert.Empty(s.Step([(1, T), (2, T)], T)); Assert.Empty(s.Step([(1, T), (2, T)], T.AddSeconds(1))); Assert.Equal(new uint[] { 4, 3 }, s.Step([(3, T.AddSeconds(2)), (4, T.AddSeconds(1.5)), (2, T)], T.AddSeconds(2))); Assert.Empty(s.Step([(3, T.AddSeconds(2))], T.AddSeconds(3))); }
     [Fact] public void Apres_une_panne_rien_ne_revient() { var s = new Seen(); s.Step([(1, T), (2, T.AddSeconds(-600))], T); s.Step([], T.AddSeconds(1)); Assert.Empty(s.Step([(1, T.AddSeconds(-10)), (2, T.AddSeconds(-600))], T.AddSeconds(2))); Assert.Equal(new uint[] { 9 }, s.Step([(1, T.AddSeconds(-10)), (9, T.AddSeconds(30))], T.AddSeconds(31))); }
 }
+public class SeenRestartTests {
+    static readonly DateTimeOffset T = new(2026, 12, 29, 14, 0, 0, TimeSpan.Zero);
+    /// Le service de Windows redemarre et peut renumeroter ce qu'il a garde.
+    [Fact] public void Un_message_renumerote_ne_revient_pas() { var s = new Seen(); s.Step([], T); Assert.Single(s.Step([(5, T.AddSeconds(1))], T.AddSeconds(2))); s.Step([], T.AddSeconds(3)); Assert.Empty(s.Step([(900, T.AddSeconds(1))], T.AddSeconds(4))); Assert.Equal(new uint[] { 901 }, s.Step([(900, T.AddSeconds(1)), (901, T.AddSeconds(5))], T.AddSeconds(5))); }
+}
 public class DoNotDisturbTests {
     static DateTime H(int h, int m = 0) => new(2026, 12, 29, h, m, 0);
     [Theory] [InlineData(23, 8, 23, true)] [InlineData(23, 8, 3, true)] [InlineData(23, 8, 8, false)] [InlineData(23, 8, 22, false)] [InlineData(9, 17, 9, true)] [InlineData(9, 17, 17, false)] [InlineData(8, 8, 8, false)]

@@ -39,6 +39,7 @@ static class Program {
             "--check-assist" => UiCheck.Run(false, false, false, true),
             "--check-plus" => UiCheck.Run(false, false, false, false, true),
             "--check-notices" => UiCheck.Run(plus: true, notices: true),
+            "--check-notices-watch" => NoticeCheck.Watch(),
             "--check-notices-read" => NoticeCheck.Run(),
             "--check-exits" => GuardianCheck.Exits(12),
             "--check-tray" => TrayCheck.Run(),

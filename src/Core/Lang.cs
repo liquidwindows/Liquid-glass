@@ -89,7 +89,7 @@ public static class L {
         ["Coupé"] = "Off", ["Choisir les applis"] = "Choose apps", ["Jusqu'à {0}"] = "Until {0}", ["Jusqu'à demain"] = "Until tomorrow",
         ["Reprendre maintenant"] = "Resume now", ["Tous les jours, à heures fixes"] = "Every day, at set times", ["Début"] = "Start", ["Fin"] = "End",
         ["Pendant un jeu ou un film"] = "During a game or a movie", ["Applis autorisées"] = "Allowed apps", ["Jamais"] = "Never", ["Toujours"] = "Always",
-        ["Elles arrivent avec leurs messages"] = "They show up with their messages", ["Toujours : même sans déranger"] = "Always: even in do not disturb", ["Avant de quitter"] = "Before quitting", ["Les bulles de Windows sont coupées"] = "Windows pop-ups are turned off",
+        ["Elles arrivent avec leurs messages"] = "They show up with their messages", ["Toujours : passe aussi au calme"] = "Always: gets through quiet times too", ["Avant de quitter"] = "Before quitting", ["Les bulles de Windows sont coupées"] = "Windows pop-ups are turned off",
         ["Les remettre"] = "Turn them back on", ["Nouvelle notification"] = "New notification", [", {0} messages"] = ", {0} messages", ["{0} : {1}"] = "{0}: {1}",
         [" : {0}"] = ": {0}", ["{0} notification en attente"] = "{0} notification waiting", ["{0} notifications en attente"] = "{0} notifications waiting", ["{0} ne passera plus dans l'île"] = "{0} won't show in the island anymore",
     };
