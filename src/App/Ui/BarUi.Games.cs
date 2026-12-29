@@ -89,7 +89,7 @@ sealed partial class BarUi {
     }
 
     // --- Prochain cours ---------------------------------------------------------------------------------------
-    static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 12_000_000 }; Lessons? lessons; IReadOnlyList<Lesson> soon = []; double lessonsNext, soonAt; int soonBusy; int lessonsBusy; bool lessonsFailed; string lessonNote = ""; public Lessons? TestLessons { set { lessons = value; soonAt = 0; } }
+    static readonly HttpClient web = new(Net.Handler()) { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 12_000_000 }; Lessons? lessons; IReadOnlyList<Lesson> soon = []; double lessonsNext, soonAt; int soonBusy; int lessonsBusy; bool lessonsFailed; string lessonNote = ""; public Lessons? TestLessons { set { lessons = value; soonAt = 0; } }
     static List<Lesson> Upcoming(Lessons l) { try { return l.Next(DateTime.Now, 6); } catch (Exception e) when (e is ArgumentException or OverflowException) { return []; } }
     /// Prochains cours, prepares hors du dessin et relus chaque minute.
     void StepSoon() { if (lessons is not { } l) { soon = []; return; } if (Stage.Now < soonAt || Interlocked.Exchange(ref soonBusy, 1) != 0) return; soonAt = Stage.Now + 60; Task.Run(() => { var r = Upcoming(l); soonBusy = 0; st.Post(() => { if (lessons == l) { soon = r; panel?.Update(); } }); }); }
