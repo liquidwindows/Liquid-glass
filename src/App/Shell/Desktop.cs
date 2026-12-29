@@ -28,7 +28,7 @@ static class Desktop {
 sealed class EdgeTrigger : IDisposable {
     static readonly Native.WndProc proc = (h, m, w, l) => { if (m == 0x200) current?.Touched?.Invoke(); return m == 0x21 ? 3 : m == 0x10 ? 0 : Native.DefWindowProcW(h, m, w, l); };
     static EdgeTrigger? current; static bool registered; nint handle; bool on;
-    public event Action? Touched;
+    public event Action? Touched; public nint Handle => handle; public void Touch() => Touched?.Invoke();
     public EdgeTrigger(Rectangle screen) {
         current = this;
         if (!registered) { var c = new Native.WNDCLASS { proc = proc, name = "LiquidWindowsEdge", cursor = Native.LoadCursorW(0, 32512) }; Native.RegisterClassW(ref c); registered = true; }

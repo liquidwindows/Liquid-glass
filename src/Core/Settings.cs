@@ -45,6 +45,12 @@ public sealed class Settings {
     public bool Karaoke { get; set; } = true; public float LyricSize { get; set; } = 1; public float LyricShift { get; set; }
     /// Reflet qui suit la souris sur le bord du verre ; loupe dans la barre ; alerte quand la batterie passe sous `BatteryLevel` %.
     public bool Shine { get; set; } = true; public float ShinePower { get; set; } = 1; public bool Search { get; set; } = true; public bool BatteryAlert { get; set; } = true; public int BatteryLevel { get; set; } = 20;
+    /// Ile : l'activite en cours, barre cachee, en haut ou en bas ; `Follow` : telechargements suivis.
+    public bool Island { get; set; } = true; public bool IslandTop { get; set; } public bool Follow { get; set; } = true; public bool Suction { get; set; } public bool Charge { get; set; } = true;
+    /// Mascotte (chat, lapin, ours ou aucun) et son accessoire ; goutte antistress ; matiere du verre et sa force.
+    public string Pet { get; set; } = "chat"; public string PetWear { get; set; } = ""; public bool Drop { get; set; } = true; public string Matter { get; set; } = "verre"; public float MatterPower { get; set; } = 0.8f;
+    /// Temps de jeu garde sur le PC ; dernier lundi resume. Emploi du temps : lien iCal, jamais envoye ailleurs qu'a son site.
+    public bool PlayTime { get; set; } = true; public string WeekTold { get; set; } = ""; public bool Trophies { get; set; } = true; public string? Lessons { get; set; } public int MiniWidth { get; set; } = 420;
     /// Lecteur en plein ecran.
     public Cinema Cinema { get; set; } = new();
     public bool Player { get; set; } = true; public bool AutoUpdate { get; set; } = true;
@@ -68,9 +74,9 @@ public sealed class Settings {
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new() { Locked = true }; }
     }
     static float Unit(float v, float bad) => float.IsFinite(v) ? Math.Clamp(v, 0, 1) : bad;
-    public void Clamp() { Cinema ??= new(); Cinema.Clamp(); ShinePower = float.IsFinite(ShinePower) ? Math.Clamp(ShinePower, 0.2f, 2) : 1; BatteryLevel = Math.Clamp(BatteryLevel, 5, 50); PlayerX = Unit(PlayerX, 1); PlayerY = Unit(PlayerY, 1); ThemeHue = Unit(ThemeHue, 0.55f); ThemeAmount = Unit(ThemeAmount, 0.6f); if (!Themes.All.Any(t => t.Id == Theme)) Theme = "verre"; Order?.RemoveAll(o => o is null);
+    public void Clamp() { MatterPower = float.IsFinite(MatterPower) ? Math.Clamp(MatterPower, 0.2f, 1) : 0.8f; if (Matter is not ("verre" or "metal" or "bulle")) Matter = "verre"; if (Pet is not ("chat" or "lapin" or "ours" or "aucun")) Pet = "chat"; if (PetWear is not ("" or "noeud" or "couronne")) PetWear = ""; MiniWidth = Math.Clamp(MiniWidth, 200, 1200); WeekTold ??= ""; if (Lessons is not null) Lessons = Core.Lessons.Link(Lessons); Cinema ??= new(); Cinema.Clamp(); ShinePower = float.IsFinite(ShinePower) ? Math.Clamp(ShinePower, 0.2f, 2) : 1; BatteryLevel = Math.Clamp(BatteryLevel, 5, 50); PlayerX = Unit(PlayerX, 1); PlayerY = Unit(PlayerY, 1); ThemeHue = Unit(ThemeHue, 0.55f); ThemeAmount = Unit(ThemeAmount, 0.6f); if (!Themes.All.Any(t => t.Id == Theme)) Theme = "verre"; Order?.RemoveAll(o => o is null);
         Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); Contrast = Math.Clamp(Contrast, 0, 1); BassPower = Math.Clamp(BassPower, 0.2f, 2); PcPower = Math.Clamp(PcPower, 0.2f, 2); VoicePower = Math.Clamp(VoicePower, 0.2f, 2); LyricSize = float.IsFinite(LyricSize) ? Math.Clamp(LyricSize, 0.8f, 1.8f) : 1; LyricShift = float.IsFinite(LyricShift) ? Math.Clamp(LyricShift, -1.5f, 1.5f) : 0; RimPower = float.IsFinite(RimPower) ? Math.Clamp(RimPower, 0.3f, 1.5f) : 1; if (BassMode is not ("vague" or "pulsation" or "saut" or "tremblement")) BassMode = "vague"; if (Stretch is not ("titres" or "taille" or "classique")) Stretch = "titres";
-        Width = Width <= 0 || !float.IsFinite(Width) ? 0 : Math.Clamp(Width, BarLayout.MinWidth, 8000); if (Widget is not ("meteo" or "horloge" or "systeme" or "note" or "minuteur" or "aucun")) Widget = "meteo";
+        Width = Width <= 0 || !float.IsFinite(Width) ? 0 : Math.Clamp(Width, BarLayout.MinWidth, 8000); if (Widget is not ("meteo" or "horloge" or "systeme" or "note" or "minuteur" or "liquide" or "ping" or "cours" or "aucun")) Widget = "meteo";
         if (Language is not ("auto" or "fr" or "en")) Language = "auto"; Note ??= ""; if (Note.Length > 80) Note = Note[..80]; if (City?.Name is null) City = null; }
     public void Save(string path) {
         if (Locked) return;
