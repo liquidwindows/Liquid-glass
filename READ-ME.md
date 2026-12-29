@@ -11,7 +11,10 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 ## Use
 
 - **Click an app** to open, show or minimize it. Leave the mouse on it to preview its windows. Drag an icon to reorder your apps. Right-click it to pin or close.
-- **Sound, network and battery icons**: volume, brightness, network and "Volume per app".
+- **Sound, network and battery icons**: volume, brightness and Do Not Disturb. "Sound" picks the output and the volume of each app; the network line opens Wi-Fi and Bluetooth.
+- **Power**: in that same panel, or right-click ⊞. Shut down, restart, sleep, lock, sign out, or schedule a shutdown. Nothing is forced: an app with unsaved work can still stop it.
+- **Windows menus**: right-click ⊞, then "Windows" (Task Manager, Settings, File Explorer, Run and more) and "Desktop and windows". Right-click the clock or an empty part of the bar for the essentials.
+- **New window**: Shift + click or middle-click an app. Ctrl + Shift + click runs it as administrator.
 - **Search button, next to ⊞**: type a few letters to open an app. Arrow keys to choose, Enter to open. It can be hidden in the settings.
 - **Low battery**: the bar rises and pulses red below the level you choose, 20% by default. Never over a game or a film.
 - **Glow**: a light follows the mouse along the edge of the glass, with adjustable strength.
@@ -36,6 +39,8 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Pet, drop and materials**: a glass cat, rabbit or bear, a drop to throw, liquid metal or soap bubble. All in "Customize".
 - **More widgets**: liquid clock, ping (to 1.1.1.1, only while shown) and next class from an iCal link.
 - **Themes and effects**: right-click ⊞, then "Customize".
+- **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.
+- **Try someone else's style**: "Paste a code", "Open a file", or drop the file on the bar. Nothing changes until you choose what to apply, and "Go back to my previous style" undoes it.
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
 
 ## Updates
@@ -44,4 +49,4 @@ The app looks for a new version when it starts, then every 6 hours. It checks th
 
 ## Quit
 
-Right-click ⊞, then "Quit". The Windows taskbar comes back. If it does not: Ctrl + Shift + Esc, right-click "Windows Explorer", then "Restart".
+Right-click ⊞, then "Quit Liquid Windows". The Windows taskbar comes back. If it does not: Ctrl + Shift + Esc, right-click "Windows Explorer", then "Restart".

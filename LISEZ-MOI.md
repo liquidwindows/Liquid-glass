@@ -12,8 +12,10 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Aperçu** : laisse la souris sur une appli ouverte pour voir ses fenêtres en direct (jusqu'à 4). Clique sur l'une d'elles pour y aller, ou sur la croix pour la fermer.
 - **Ranger les applis** : glisse une icône vers la gauche ou la droite. « Personnalisation », « Applis » remet l'ordre d'origine.
 - **Pastilles** : le nombre de messages, pour les applis qui l'écrivent dans le titre de leur fenêtre. Un point rouge : l'appli demande ton attention.
-- **Clic droit sur une appli** : nouvelle fenêtre, épingler, fermer.
-- **Clic sur les icônes du son, du réseau ou de la batterie** : son, luminosité, réseau et « Volume par appli ». La molette règle le son.
+- **Clic droit sur une appli** : nouvelle fenêtre, ouvrir en administrateur, réduire, épingler, fermer, et ses fichiers récents. Maj + clic ou clic molette ouvre une nouvelle fenêtre ; Ctrl + Maj + clic l'ouvre en administrateur.
+- **Clic sur les icônes du son, du réseau ou de la batterie** : volume, luminosité et « Ne pas déranger ». « Son » choisit la sortie et le volume de chaque appli ; la ligne du réseau ouvre le Wi-Fi et le Bluetooth. La molette règle le son.
+- **Marche/arrêt** : dans ce même panneau, ou clic droit sur ⊞. Éteindre, redémarrer, mettre en veille, verrouiller, se déconnecter, ou programmer l'extinction. Rien n'est forcé : une appli avec un travail non enregistré peut encore t'arrêter.
+- **Les menus de Windows** : clic droit sur ⊞, « Windows » (Gestionnaire des tâches, Paramètres, Explorateur, Exécuter, etc.) et « Bureau et fenêtres » (afficher le Bureau, bureaux virtuels, capture, projection). Un clic droit sur l'heure ou sur un endroit vide de la barre donne l'essentiel.
 - **Loupe, à côté de ⊞** : tape quelques lettres pour ouvrir une appli. Flèches pour choisir, Entrée pour ouvrir. Une petite faute de frappe ne gêne pas. La loupe peut se cacher dans les réglages.
 - **Batterie faible** : la barre monte et pulse en rouge quand la batterie passe sous le seuil choisi, 20 % au départ. Jamais par-dessus un jeu ou un film.
 - **Reflet** : une lumière suit la souris sur le bord du verre. Sa force se règle.
@@ -33,7 +35,9 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Widget, à gauche** : météo, horloge, processeur et mémoire, note, ou minuteur. Clic droit pour en changer.
 - **Lecteur toujours affiché** : clic droit sur le lecteur. Quand la barre descend, il reste dans un coin de l'écran, puis revient se cogner contre elle quand elle remonte. Rebond, coin, mini-format et repli en pause se règlent au même endroit.
 - **Déplacer le lecteur** : attrape-le par sa pochette ou son titre, et pose-le où tu veux. Il s'aimante aux bords. Un double-clic sur le titre le remet dans son coin. Dans ses réglages : « Rejoint la barre » et « Rester en plein écran » (désactivé au départ).
-- **Thèmes** : « Personnalisation », puis « Thème ». « Créer un fichier à partager » en pose un sur le Bureau ; tes amis l'ouvrent avec « Ouvrir un thème reçu ».
+- **Thèmes** : « Personnalisation », puis « Thème ».
+- **Partager ton style** : « Personnalisation », « Partager mon style », ou « Partager ce style » dans le menu du plein écran. Choisis la barre, le grand lecteur ou les deux, puis copie un code à coller dans un message, ou crée un fichier sur le Bureau. Ta note, ta ville, ton emploi du temps et tes applis n'y sont pas.
+- **Essayer le style d'un autre** : « Coller un code », « Ouvrir un fichier », ou glisse le fichier sur la barre. Rien ne change avant que tu choisisses quoi appliquer, et « Revenir à mon style d'avant » annule.
 - **Mode jeu** : en plein écran, les effets et la capture de l'écran se coupent.
 - **Presse-papiers** : désactivé au départ, à activer dans les réglages. Les 15 derniers textes copiés sont dans le menu du bouton ⊞. Ils restent en mémoire, sans être écrits sur le disque ni envoyés, et disparaissent quand tu quittes. Ce que les gestionnaires de mots de passe marquent comme secret n'est pas gardé.
 - **Effets du son** : clic droit sur ⊞, « Personnalisation ». Choisis un effet (vague, pulsation, saut des icônes ou tremblement), puis ce qui le déclenche : les basses de la musique, les sons du PC (jeux, vidéos, notifications) quand aucune musique ne joue. « Voix et mélodie » ajoute une ondulation continue, désactivée au départ. Chacun a sa force.
@@ -60,7 +64,7 @@ Une fois l'appli reliée à un dépôt par le créateur, elle cherche une nouvel
 
 ## Quitter
 
-Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite. Elle revient aussi toute seule si l'appli plante ou se bloque.
+Clic droit sur ⊞, puis **Quitter Liquid Windows**. La barre de Windows revient tout de suite. Elle revient aussi toute seule si l'appli plante ou se bloque.
 
 ## Désinstaller
 
@@ -70,7 +74,7 @@ Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite.
 
 ## Bon à savoir
 
-- Au départ, la barre n'apparaît pas dans les captures, les enregistrements ni les partages d'écran. Pour la montrer : clic droit sur ⊞, « Visible à l'enregistrement ». Le fond dans le verre est alors une photo, refaite quand la barre monte ou quand tu changes de fenêtre, au lieu de bouger en direct. À chaque nouvelle photo, la barre peut disparaître un court instant de l'enregistrement, pas de ton écran.
+- Au départ, la barre n'apparaît pas dans les captures, les enregistrements ni les partages d'écran. Pour la montrer : clic droit sur ⊞, « Réglages », « Visible à l'enregistrement ». Le fond dans le verre est alors une photo, refaite quand la barre monte ou quand tu changes de fenêtre, au lieu de bouger en direct. À chaque nouvelle photo, la barre peut disparaître un court instant de l'enregistrement, pas de ton écran.
 - Les vidéos protégées, comme Netflix, peuvent paraître noires à travers le verre.
 - La météo vient d'Open-Meteo : seuls le nom de ville que tu tapes et sa position arrondie lui sont envoyés.
 - Le ping envoie un petit signal à 1.1.1.1 (Cloudflare) toutes les 3 secondes, seulement si tu choisis ce widget et que la barre est affichée.
