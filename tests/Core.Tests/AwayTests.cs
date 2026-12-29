@@ -24,7 +24,7 @@ public class AwayTests {
 
     [Fact] public void Texte_cache_au_depart_et_jamais_partage() {
         var s = new Settings(); Assert.False(s.Cinema.SaverText); Assert.False(s.Cinema.Saver); Assert.True(s.Cinema.SaverAlone); s.Cinema.SaverText = true; var j = Style.Export(s, true, true);
-        Assert.DoesNotContain("SaverText", j); Assert.DoesNotContain("SaverAlone", j); Assert.Contains("\"Notes\"", j);
+        Assert.DoesNotContain("SaverText", j); Assert.DoesNotContain("SaverAlone", j); Assert.DoesNotContain("Notes", j);
     }
     [Fact] public void Disposition_et_bulle() {
         var c = new Cinema(); c.Notes.X = 0.2f; c.Notes.Y = 0.1f; foreach (var id in Cinema.Layouts) c.Apply(id); Assert.Equal((0.2f, 0.1f), (c.Notes.X, c.Notes.Y)); Assert.Equal(0, c.Shift(c.Notes, false));
