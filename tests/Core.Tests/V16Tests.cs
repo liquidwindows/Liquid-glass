@@ -45,3 +45,34 @@ public class DropletTests {
     [Fact] public void Held_it_follows_the_mouse() { var d = new Droplet(); d.Grab(Home); for (int i = 0; i < 60; i++) d.Step(1 / 60f, new(300, 300), Home, Area, 1); Assert.InRange(d.At.X, 299, 301); Assert.Equal(Droplet.Mode.Held, d.State); }
     [Fact] public void A_frozen_frame_does_not_break_it() { var d = new Droplet(); d.Grab(Home); d.Step(0, new(0, 0), Home, Area, 1); d.Step(5, new(0, 0), Home, Area, 1); d.Release(); d.Step(5, default, Home, Area, 1); Assert.InRange(d.At.X, 20, 1900); }
 }
+public class QrTests {
+    [Fact] public void Known_format_bits() { Assert.Equal(0b101010000010010, Qr.FormatBits(0)); Assert.Equal(0b100000011001110, Qr.FormatBits(5)); }
+    [Fact] public void Known_error_correction() => Assert.Equal(new byte[] { 196, 35, 39, 119, 235, 215, 231, 226, 93, 23 }, Qr.Remainder([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], 10));
+    [Theory] [InlineData(14, 21)] [InlineData(15, 25)] [InlineData(213, 57)] public void Grows_with_the_text(int n, int size) => Assert.Equal(size, new Qr(new string('a', n)).Size);
+    [Fact] public void Refuses_what_does_not_fit() => Assert.Throws<ArgumentException>(() => new Qr(new string('a', 214)));
+}
+public class LessonsTests {
+    static string Cal(string body) => "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n" + body.Replace("|", "\r\n") + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"; static readonly DateTime T = new(2026, 12, 28, 9, 0, 0); // lundi
+    [Fact] public void Reads_a_lesson_with_folds() { var l = Lessons.Parse(Cal("SUMMARY:Maths\\, gro|\tupe 2|LOCATION:B12|DTSTART:20261228T100000|DTEND:20261228T113000")).Next(T).Single(); Assert.Equal(("Maths, groupe 2", "B12", new DateTime(2026, 12, 28, 10, 0, 0), new DateTime(2026, 12, 28, 11, 30, 0)), (l.Title, l.Place, l.Start, l.End)); }
+    [Fact] public void Current_lesson_stays_until_its_end() { var l = Lessons.Parse(Cal("SUMMARY:A|DTSTART:20261228T080000|DTEND:20261228T091500")); Assert.Single(l.Next(T)); Assert.Empty(l.Next(T.AddMinutes(15))); }
+    [Fact] public void Repeats_every_other_week_except_one() {
+        var l = Lessons.Parse(Cal("SUMMARY:B|DTSTART:20261130T100000|DTEND:20261130T110000|RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270131|EXDATE:20261230T100000")); Assert.Equal([new(2026, 12, 28, 10, 0, 0), new(2027, 1, 11, 10, 0, 0)], l.Next(T, 5, 15).Select(x => x.Start));
+    }
+    [Fact] public void Cancelled_all_day_and_alarms_are_ignored() { Assert.Empty(Lessons.Parse(Cal("SUMMARY:C|STATUS:CANCELLED|DTSTART:20261228T100000")).Next(T)); Assert.Equal(0, Lessons.Parse(Cal("SUMMARY:Noel|DTSTART;VALUE=DATE:20261228")).Count); Assert.Equal("D", Lessons.Parse(Cal("SUMMARY:D|DTSTART:20261228T100000|BEGIN:VALARM|SUMMARY:Rappel|END:VALARM")).Next(T).Single().Title); }
+    [Fact] public void A_moved_lesson_replaces_the_usual_one() { var s = Cal("UID:1|SUMMARY:E|DTSTART:20261228T100000|DTEND:20261228T110000|RRULE:FREQ=DAILY;COUNT=2") + Cal("UID:1|SUMMARY:E|RECURRENCE-ID:20261228T100000|DTSTART:20261228T140000|DTEND:20261228T150000"); Assert.Equal([14, 10], Lessons.Parse(s).Next(T).Select(x => x.Start.Hour)); }
+    [Fact] public void Time_zones_become_local() { var l = Lessons.Parse(Cal("SUMMARY:F|DTSTART:20261228T100000Z|DTEND:20261228T110000Z")).Next(T.AddDays(-1)).Single(); Assert.Equal(new DateTime(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc).ToLocalTime(), l.Start); }
+    [Theory] [InlineData("webcal://a.fr/x.ics", "https://a.fr/x.ics")] [InlineData("https://a.fr/x", "https://a.fr/x")] [InlineData("http://a.fr/x", null)] [InlineData("file:///c:/x", null)] [InlineData("bonjour", null)] public void Only_safe_links(string s, string? want) => Assert.Equal(want, Lessons.Link(s));
+    [Fact] public void Garbage_is_harmless() { Assert.Empty(Lessons.Parse("").Next(T)); Assert.Empty(Lessons.Parse("BEGIN:VEVENT\nDTSTART:pas une date\nRRULE:x\nEND:VEVENT").Next(T)); }
+}
+public class GamesTests {
+    const string Acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"105600\"\n\t\"name\"\t\t\"Terraria\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Terraria\"\n}";
+    [Fact] public void Reads_steam() { var g = GameFiles.Steam(Acf, @"D:\Steam")!; Assert.Equal(("Terraria", "steam://rungameid/105600", @"D:\Steam\steamapps\common\Terraria"), (g.Name, g.Launch, g.Folder)); Assert.Null(GameFiles.Steam(Acf.Replace("Terraria", "Steamworks Common Redistributables"), "D:")); Assert.Null(GameFiles.Steam(Acf.Replace("\"4\"", "\"1026\""), "D:")); Assert.Null(GameFiles.Steam("", "")); Assert.Equal([@"C:\Steam"], GameFiles.SteamLibraries("\"path\"\t\t\"C:\\\\Steam\"")); }
+    [Fact] public void Reads_epic() { Assert.Equal("epic:Fortnite", GameFiles.Epic("{\"AppName\":\"Fortnite\",\"DisplayName\":\"Fortnite\",\"InstallLocation\":\"C:\\\\F\"}")!.Id); Assert.Null(GameFiles.Epic("{\"AppName\":\"a&b\",\"DisplayName\":\"x\",\"InstallLocation\":\"C:\"}")); Assert.Null(GameFiles.Epic("pas du json")); }
+    [Fact] public void Knows_the_running_game() { Game a = new("a", "A", "", @"C:\Jeux\Foo"), b = new("b", "B", "", @"C:\Jeux\Foo\Bar"); Assert.Equal(b, GameFiles.Of([a, b], @"c:\jeux\foo\bar\x.exe")); Assert.Null(GameFiles.Of([a], @"C:\Jeux\Foobar\x.exe")); }
+    [Fact] public void Roulette_lands_on_the_pick() { var r = new Roulette(5, 3); Assert.Equal(0, r.At(0)); Assert.Equal(3, r.At(9) % 5); double last = 0; for (double t = 0; t < 4; t += 0.05) { Assert.True(r.At(t) >= last); last = r.At(t); } var x = new Random(1); for (int i = 0; i < 200; i++) { int d = Roulette.Draw(4, 2, x); Assert.InRange(d, 0, 3); Assert.NotEqual(2, d); } Assert.Equal(0, Roulette.Draw(1, 0, x)); }
+    [Fact] public void Week_starts_on_monday() { var p = new PlayTime(); Game g = new("a", "A", "", ""); p.Add(g, 100, new(2026, 12, 27, 23, 0, 0)); p.Add(g, 4000, new(2026, 12, 28, 1, 0, 0)); var m = PlayTime.Monday(new(2026, 12, 29)); Assert.Equal(new DateTime(2026, 12, 28), m); Assert.Equal(4000, p.Total(m, m.AddDays(7))); Assert.Equal(("A", 100), p.Top(m.AddDays(-7), m).Single()); Assert.Equal("1 h 06", PlayTime.Text(4000)); }
+}
+public class TrophiesTests {
+    [Fact] public void Unlocks_once() { var t = new Trophies(); Assert.Equal("lancer", t.Add("lancer")!.Id); Assert.Null(t.Add("lancer")); Assert.Null(t.Add("inconnu")); for (int i = 0; i < 99; i++) Assert.Null(t.Add("rebond")); Assert.False(t.Unlocked("bulle")); Assert.NotNull(t.Add("rebond", 50)); Assert.True(t.Unlocked("bulle")); Assert.Equal(100, t.At("rebond")); }
+    [Fact] public void Different_things_count_once() { var t = new Trophies(); t.AddOnce("theme", "neon"); t.AddOnce("theme", "neon"); Assert.Equal(1, t.At("theme")); Assert.Equal(Trophies.All.Length, Trophies.All.Select(x => x.Id).Distinct().Count()); }
+}
