@@ -45,6 +45,9 @@ sealed class Painter : IDisposable {
         float k = MathF.Max(r.Width, r.Height) * zoom; brush.Opacity = 1; ctx.PushAxisAlignedClip(new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), AntialiasMode.Aliased); ctx.DrawBitmap(b, R(new(r.X + (r.Width - k) / 2 + move.X, r.Y + (r.Height - k) / 2 + move.Y, k, k)), opacity, InterpolationMode.Linear, null, null); ctx.PopAxisAlignedClip();
     }
     public void Outline(RectangleF r, float radius, float width, Color4 c) { brush.Color = c; ctx.DrawRoundedRectangle(new RoundedRectangle { Rect = new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), RadiusX = radius, RadiusY = radius }, brush, width); }
+    ID2D1StrokeStyle? round;
+    /// Trait aux bouts ronds.
+    public void Line(PointF a, PointF b, float width, Color4 c) { round ??= factory.CreateStrokeStyle(new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round, MiterLimit = 10 }); brush.Color = c; ctx.DrawLine(new Vector2(a.X, a.Y), new Vector2(b.X, b.Y), brush, width, round); }
     public void Release() { ctx.Target = null; target?.Dispose(); target = null; }
     public void Begin() => ctx.BeginDraw();
     public void End() => ctx.EndDraw().CheckError();
@@ -88,5 +91,5 @@ sealed class Painter : IDisposable {
     public void Image(ID2D1Bitmap b, RectangleF r, float opacity = 1) => ctx.DrawBitmap(b, R(r), opacity, InterpolationMode.HighQualityCubic, null, null);
     public void Clip(RectangleF r) => ctx.PushAxisAlignedClip(new Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom), AntialiasMode.Aliased);
     public void Unclip() => ctx.PopAxisAlignedClip();
-    public void Dispose() { Release(); foreach (var f in formats.Values) f.Dispose(); brush.Dispose(); ctx.Dispose(); device.Dispose(); factory.Dispose(); write.Dispose(); }
+    public void Dispose() { Release(); foreach (var f in formats.Values) f.Dispose(); round?.Dispose(); brush.Dispose(); ctx.Dispose(); device.Dispose(); factory.Dispose(); write.Dispose(); }
 }

@@ -63,7 +63,7 @@ static class UiCheck {
         }) { IsBackground = true }.Start();
         st.Run(); try { song.Kill(); } catch (InvalidOperationException) { } return c.Done("LANGUES");
     }
-    public static int Run(bool player = false, bool fresh = false, bool music = false) {
+    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false) {
         L.Set("fr"); Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
@@ -121,6 +121,28 @@ static class UiCheck {
                     // Annonce, barre cachee
                     st.Post(() => settings.Announce = true); Move(new(5, 5), 1600); c.Check("barre cachee, rien d'affiche", On(st, () => !st.Shown && !st.Live)); media.Previous(); Thread.Sleep(300); c.Check("nouveau morceau : annonce dans le coin", Wait(() => ui.Announcing && st.Live && !st.Shown && ui.Player.Free, 6000)); Thread.Sleep(900); Shot("music-annonce"); c.Check("puis elle repart", Wait(() => !st.Live, 8000));
                     PointF Reach(string t) { st.Post(() => ui.OpenPanel!.Scroll = 9999); Thread.Sleep(50); st.Post(() => ui.OpenPanel!.Update()); Thread.Sleep(200); return RowOf(t); } void SetBackOn(bool l) { st.Post(() => SetBack(l)); Thread.Sleep(900); }
+                    return;
+                }
+                if (assist) {
+                    bool Wait(Func<bool> f, int ms = 5000) { var w0 = Stopwatch.StartNew(); while (w0.ElapsedMilliseconds < ms) { if (On(st, f)) return true; Thread.Sleep(60); } return false; }
+                    void Type(string t) { foreach (char ch in t) Native.PostMessageW(st.Win.Handle, 0x102, ch, 0); Thread.Sleep(350); } void Press(int k) { Native.PostMessageW(st.Win.Handle, 0x100, k, 0); Thread.Sleep(200); }
+                    FoundApp? started = null; st.Post(() => ui.TestStart = a => started = a); List<Row> Rows() => On(st, () => ui.OpenPanel?.Rows.ToList() ?? []);
+                    // Recherche
+                    var loupe = Mid(On(st, () => ui.Layout.Search!.Value)); Move(loupe, 400); Shot("aide-loupe"); Click(loupe); c.Check("loupe : recherche ouverte", On(st, () => ui.OpenPanel?.Id) == "search"); Thread.Sleep(600); Shot("aide-recherche-vide"); c.Check($"liste des applis lue ({Catalog.All?.Count})", Wait(() => Catalog.All is { Count: > 20 }));
+                    float tall = On(st, () => ui.OpenPanel!.ContentHeight); Type("param"); var r1 = Rows(); c.Check($"param : {string.Join(", ", r1.Skip(2).Where(r => r.Text.Length > 0).Select(r => r.Text))}", r1.Count > 2 && r1[2].Text.StartsWith("Param")); Thread.Sleep(700); Shot("aide-recherche"); c.Check("le panneau garde sa hauteur", On(st, () => ui.OpenPanel!.ContentHeight) == tall);
+                    Press(40); c.Check("fleche bas : ligne suivante", Rows().FindIndex(r => r.Hot) == Math.Min(3, 1 + Rows().Count(r => r.Click is not null))); Press(38); Type("\r"); c.Check($"Entree : ouvre {started?.Name}", started?.Name.StartsWith("Param") == true && Wait(() => ui.OpenPanel is null));
+                    started = null; Click(loupe); Type("zzqqxx"); c.Check("rien : message", Rows().Any(r => r.Text == "Aucune appli trouvée")); Type("\r"); c.Check("rien : Entree ne lance rien", started is null); for (int i = 0; i < 9; i++) Type("\b"); Type("essai"); c.Check("fenetre ouverte trouvee ou message", Rows().Count == 8); Type("\u001b"); c.Check("Echap ferme", Wait(() => ui.OpenPanel is null));
+                    st.Post(() => settings.Search = false); Thread.Sleep(500); c.Check("loupe retiree", On(st, () => ui.Layout.Search is null)); st.Post(() => settings.Search = true); Thread.Sleep(400);
+                    // Reflet
+                    var on = On(st, () => ui.Layout.Bar); var edge = new PointF(on.X + on.W * 0.42f, on.Y + 8); Move(edge, 900); var sh = On(st, () => st.Glass.Shine); c.Check($"reflet sous la souris ({sh.X - edge.X:F0} {sh.Y - edge.Y:F0}, force {sh.Force:F2})", MathF.Abs(sh.X - edge.X) < 2 && sh.Force > 0.9f); Shot("aide-reflet"); st.Post(() => SetBack(true)); Thread.Sleep(900); Shot("aide-reflet-clair"); st.Post(() => SetBack(false)); st.Post(() => settings.Shine = false); Thread.Sleep(900); c.Check("reflet retire", On(st, () => st.Glass.Shine.Force) == 0); Shot("aide-sans-reflet"); st.Post(() => settings.Shine = true);
+                    // Batterie
+                    st.Post(() => { ui.TestFull = false; ui.TestPointer = new(5, 5); }); c.Check("barre cachee", Wait(() => !st.Shown)); st.Post(() => ui.TestBattery = (60, false)); Thread.Sleep(2200); c.Check("60 % : rien", On(st, () => !st.Shown && !ui.BatteryLow)); st.Post(() => ui.TestBattery = (18, false)); c.Check("18 % : la barre monte", Wait(() => st.Shown && ui.BatteryLow)); Thread.Sleep(900); Shot("aide-batterie"); c.Check("puis elle repart", Wait(() => !st.Shown, 13000)); Thread.Sleep(2500); c.Check("une seule fois", On(st, () => !st.Shown));
+                    st.Post(() => ui.TestBattery = (13, false)); c.Check("13 % : nouveau rappel", Wait(() => st.Shown)); st.Post(() => ui.TestBattery = (13, true)); c.Check("chargeur branche : fini", Wait(() => !ui.BatteryLow && !st.Shown, 6000)); st.Post(() => { ui.TestFull = true; ui.TestBattery = (9, false); }); Thread.Sleep(2600); c.Check("plein ecran : pas de barre", On(st, () => !st.Shown && ui.BatteryLow)); st.Post(() => { settings.BatteryAlert = false; ui.TestFull = false; }); Thread.Sleep(1500); c.Check("alerte retiree", On(st, () => !ui.BatteryLow));
+                    // Ecran de veille
+                    var tune = new Track("Morceau d'essai", "Artiste", true, true, true, null, 0, 20, 200, true); st.Post(() => { ui.TestTrack = tune; ui.TestIdle = 900; }); Thread.Sleep(2500); c.Check("eteint au depart : rien", On(st, () => ui.CinemaNow is null)); st.Post(() => { settings.Cinema.Saver = true; ui.TestIdle = 100; }); Thread.Sleep(2200); c.Check("pas encore l'heure", On(st, () => ui.CinemaNow is null));
+                    st.Post(() => { ui.TestTrack = tune with { Playing = false }; ui.TestIdle = 900; }); Thread.Sleep(2200); c.Check("musique en pause : rien", On(st, () => ui.CinemaNow is null)); st.Post(() => { ui.TestTrack = tune; ui.TestFull = true; }); Thread.Sleep(2200); c.Check("jeu en plein ecran : rien", On(st, () => ui.CinemaNow is null)); st.Post(() => ui.TestFull = false);
+                    c.Check("musique et personne : il s'ouvre", Wait(() => ui.CinemaNow is { Alive: true, Saver: true, Frames: > 5 }, 8000)); (uint, int, int, bool) act = (1, 500, 500, false); ui.CinemaNow!.TestInput = () => act; Thread.Sleep(500); act = (2, 503, 500, false); Thread.Sleep(400); act = (3, 503, 500, true); Thread.Sleep(400); c.Check("ni un tremblement ni une touche de volume ne le ferment", On(st, () => ui.CinemaNow is { Alive: true }));
+                    act = (4, 560, 500, false); c.Check("souris bougee : ferme", Wait(() => ui.CinemaNow is { Alive: false })); Thread.Sleep(3000); c.Check("il ne se rouvre pas aussitot", On(st, () => ui.CinemaNow is { Alive: false }));
                     return;
                 }
                 if (fresh) {

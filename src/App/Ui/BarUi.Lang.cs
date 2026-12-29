@@ -6,7 +6,7 @@ namespace LiquidWindows.Ui;
 sealed partial class BarUi {
     internal IReadOnlyList<Panel> AllPanels() {
         float x = layout.Bar.X + layout.Bar.W / 2; Panel P(string id, float w, Func<List<Row>> r) => new(id, x, w, r); var app = apps.Entries.FirstOrDefault(e => e.Windows.Count > 0) ?? apps.Entries[0];
-        return [P("menu", 300, MainMenu), P("reglages", 360, SettingsRows), P("langue", 340, LangRows), P("perso", 360, CustomRows), P("theme", 340, ThemeRows), P("applis", 340, AppRows), P("etirer", 340, StretchRows), P("widget", 300, WidgetRows), P("lecteur", 340, PlayerRows), P("sons", 340, BassRows),
+        return [P("recherche", 340, SearchRows), P("menu", 300, MainMenu), P("reglages", 360, SettingsRows), P("langue", 340, LangRows), P("perso", 360, CustomRows), P("theme", 340, ThemeRows), P("applis", 340, AppRows), P("etirer", 340, StretchRows), P("widget", 300, WidgetRows), P("lecteur", 340, PlayerRows), P("sons", 340, BassRows),
             P("effets", 340, EffectRows), P("paroles", 340, LyricRows), P("sommeil", 340, SleepRows), P("morceaux", 340, SongRows), P("sources", 340, SourceRows), P("grand", 330, BigRows), P("controle", 320, ControlRows), P("volumes", 360, MixerRows), P("meteo", 330, WeatherRows), P("ville", 330, CityRows),
             P("minuteur", 340, TimerRows), P("agenda", 340, CalendarRows), P("copies", 360, ClipRows), P("fleche", PerRow * 46 + 2 * Panel.Pad, TrayRows), P("appli", 260, () => AppMenu(app.AppId))];
     }

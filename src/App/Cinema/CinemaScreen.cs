@@ -23,24 +23,26 @@ sealed partial class CinemaScreen {
     /// Apres chaque image, pour les essais.
     public Action<ID3D11Device, ID3D11Texture2D>? AfterFrame; public nint Handle => win?.Handle ?? 0; public bool Instant; /// Pour mesurer : aucune pause, mais chaque image attend la fin du travail de la carte graphique.
     public volatile bool Bench;
-    public CinemaScreen(Settings s, CinemaLinks links, Rectangle screen, bool test = false) { all = s; c = s.Cinema; link = links; bounds = screen; hidden = test; new Thread(Run) { IsBackground = true, Name = "cinema" }.Start(); }
+    public CinemaScreen(Settings s, CinemaLinks links, Rectangle screen, bool test = false, bool saver = false) { Saver = saver; all = s; c = s.Cinema; link = links; bounds = screen; hidden = test; new Thread(Run) { IsBackground = true, Name = "cinema" }.Start(); }
+    /// Ouvert tout seul : se ferme au premier geste.
+    public bool Saver { get; }
     public void Post(Action a) => jobs.Enqueue(a); public void Close() => stop = true; public void Focus() => Post(() => win.Show());
     public void Say(string text) { toast = text; Post(() => toastUntil = Stage.Now + 1.4); }
     void Run() {
         try {
-            using (dev = Gpu.Create()) using (win = new(dev, bounds, hidden)) using (paint = new(dev)) using (glass = new(dev)) {
+            using (dev = Gpu.Create()) using (win = new(dev, bounds, hidden, Saver)) using (paint = new(dev)) using (glass = new(dev)) {
                 W = bounds.Width; H = bounds.Height; U = MathF.Min(W / 1920, H / 1080); D = MathF.Max(1, U * 1.15f); win.Message = OnMessage;
                 var d = Gpu.Desc((int)W, (int)H, BindFlags.RenderTarget | BindFlags.ShaderResource);
                 using var under = dev.CreateTexture2D(d); using var over = dev.CreateTexture2D(d); using var mid = dev.CreateTexture2D(d); using var midDraw = paint.Surface(mid, true); using var overView = dev.CreateRenderTargetView(over);
                 using var underDraw = paint.Surface(under, true); using var overRead = paint.Surface(over, false); using var final = paint.Surface(win.Buffer, true);
-                glass.Look = GlassLook.Default with { Strength = 30 * D, Bezel = 22 * D, Blur = 5 * D, Unit = D, Contrast = 0.9f, Shadow = 0.25f }; lastMove = Stage.Now; bool shown = false; var shapes = new List<GlassShape>();
+                glass.Look = GlassLook.Default with { Strength = 30 * D, Bezel = 22 * D, Blur = 5 * D, Unit = D, Contrast = 0.9f, Shadow = 0.25f }; lastMove = silentAt = Stage.Now; idle = 0; bool shown = false; var shapes = new List<GlassShape>();
                 while (true) {
                     while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessageW(ref m); }
                     while (jobs.TryDequeue(out var j)) j(); if (Bench) { using var q = dev.CreateQuery(QueryType.Event); dev.ImmediateContext.End(q); dev.ImmediateContext.Flush(); while (!dev.ImmediateContext.IsDataAvailable(q)) Thread.SpinWait(50); } else if (shown && !win.WaitFrame()) { if (stop) break; continue; }
                     now = Stage.Now; float dt = last == 0 ? 1 / 60f : (float)Math.Min(0.05, now - last); last = now;
                     fade = Math.Clamp(fade + (stop ? -dt : dt) / (Instant ? 0.001f : 0.32f), 0, 1); if (stop && fade <= 0) break;
                     Step(dt); shapes.Clear(); AddFrames(shapes); int frames = shapes.Count; void Lens(ID3D11Texture2D from) => glass.Render(from, overView, new((int)W, (int)H), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(shapes), 0);
-                    paint.Use(underDraw); paint.Begin(); PaintBack(); PaintUnder(); paint.End();
+                    paint.Use(underDraw); paint.Begin(); PaintBack(); PaintDust(); PaintUnder(); paint.End();
                     if (frames > 0) Lens(under); shapes.Clear(); AddMenu(shapes); bool front = shapes.Count > 0;
                     paint.Use(front ? midDraw : final); paint.Begin(); paint.Copy(underDraw); if (frames > 0) paint.Copy(overRead); PaintContent(); paint.End();
                     // Le menu est un verre pose sur tout le reste : paroles et textes se deforment et se floutent dessous.
@@ -73,8 +75,8 @@ sealed partial class CinemaScreen {
         if (track is { } k && k.CoverId != coverId) { if (k.Big is not null || k.Cover is not null || now - seenAt > 0.5 || coverId == -2) SwapCover(k); } if (MathF.Abs(madeBlur - c.BackBlur) > 0.001f && drag != Grab.Slider) MakeBack();
         mix = MathF.Min(1, mix + dt / 0.8f); float hit = link.TestBass ?? (Playing ? link.Sound.Level : 0); beat = hit > beat ? beat + (hit - beat) * 0.6f : MathF.Max(0, beat - dt * 2.6f);
         spinSpeed += ((c.Spin && Playing ? 1 : 0) - spinSpeed) * MathF.Min(1, dt * 1.6f); spin = c.Spin || spinSpeed > 0.01f ? (spin + dt * spinSpeed * 0.7f) % (2 * MathF.PI) : 0;
-        bool still = c.HideIdle && now - lastMove > 3 && !menu && !editing && drag == Grab.None && track is not null; idle = Math.Clamp(idle + (still ? -dt : dt * 2.5f) / 0.5f, 0, 1);
-        StepLyrics(dt); StepBars(); StepMenu(dt); bool keep = c.KeepOn && Playing && win.Front; if (keep != keeping) { keeping = keep; Native.SetThreadExecutionState(keep ? 0x80000003u : 0x80000000u); }
+        bool still = Saver || c.HideIdle && now - lastMove > 3 && !menu && !editing && drag == Grab.None && track is not null; idle = Math.Clamp(idle + (still ? -dt : dt * 2.5f) / 0.5f, 0, 1);
+        StepSaver(); StepLyrics(dt); StepBars(); StepRing(); if (c.Dust && !Instant) dust.Step(dt, beat); StepMenu(dt); bool keep = c.KeepOn && Playing && win.Front; if (keep != keeping) { keeping = keep; Native.SetThreadExecutionState(keep ? 0x80000003u : 0x80000000u); }
     }
     void StepLyrics(float dt) {
         sheet = all.Lyrics && c.Lyrics.On && track is { } t ? link.Lyrics.For(t) : null; float to = sheet is { Count: > 0 } || editing ? 1 : 0; lyricIn += (to - lyricIn) * (Instant ? 1 : MathF.Min(1, dt * 5)); if (sheet is not { Count: > 0 }) { flow = null; flowKey = ""; return; }
@@ -84,10 +86,25 @@ sealed partial class CinemaScreen {
     }
     float Bigger => c.Grow ? 0.08f + 0.34f * c.GrowPower : 0;
     readonly float[] bars = new float[28];
+    public void Loud(float v) => link.TestBass = v;
+    /// Niveau du son, des graves (0) aux aigus (1).
+    float Sound(float at) { float p = Math.Clamp(at, 0, 1) * (Equalizer.Bands - 1); int k = Math.Min(Equalizer.Bands - 2, (int)p); float L(int q) => link.TestBass is { } x ? x * (1 - 0.14f * q) : Playing ? link.Sound.Bands[q] : 0; return Mix(L(k), L(k + 1), p - k); }
+    // Egaliseur autour de la pochette : une moitie, l'autre est son reflet. Les graves, plus hauts, sont en haut : le titre est souvent dessous.
+    readonly float[] ring = new float[45]; readonly Dust dust = new();
+    void StepRing() { if (!c.Ring || !c.Cover.On) return; for (int i = 0; i < ring.Length; i++) { float v = Sound((i + 0.5f) / ring.Length) * (0.66f + 0.34f * MathF.Sin(i * 2.3f + (float)(now * 6 % 62.83)) * MathF.Cos(i * 0.9f - (float)(now * 3.1 % 62.83))); ring[i] += (v - ring[i]) * (v > ring[i] ? 0.5f : 0.18f); } }
+    void PaintRing(RectangleF r, float radius) {
+        if (!c.Ring) return; var mid = new PointF(r.X + r.Width / 2, r.Y + r.Height / 2); int half = ring.Length; float gap = r.Width * 0.024f + 5 * U, width = MathF.Max(2, r.Width * 0.013f), most = MathF.Min(r.Width * 0.17f * c.RingPower, MathF.Max(r.Width * 0.06f, r.Y - gap - 8 * U)); // sans sortir en haut de l'ecran
+        for (int i = 0; i < 2 * half; i++) {
+            int k = i < half ? i : 2 * half - 1 - i; var q = RingPath.At(r.Width + 2 * gap, r.Height + 2 * gap, radius + gap, (i + 0.5f) / (2 * half)); float v = MathF.Min(1, ring[k]), len = 0.1f + most * v; var from = new PointF(mid.X + q.X, mid.Y + q.Y);
+            paint.Line(from, new(from.X + q.Nx * len, from.Y + q.Ny * len), width, C(Accent.To(Accent2, k / (float)(half - 1)).To(new(1, 1, 1), 0.42f), 0.5f + 0.5f * MathF.Min(1, v * 1.6f)));
+        }
+    }
+    void PaintDust() {
+        if (!c.Dust) return; int n = Dust.Count(c.DustAmount); for (int i = 0; i < n; i++) { var p = dust[i]; float s = (2.4f + 7.5f * p.Size) * U * (1 + 0.5f * beat), o = p.Glow * (0.5f + 0.4f * beat); var col = (i % 2 == 0 ? Accent : Accent2).To(new(1, 1, 1), 0.45f); var at = new PointF(p.X * W, p.Y * H); paint.Fill(Around(at, s * 3.2f, s * 3.2f), s * 1.6f, C(col, o * 0.16f)); paint.Fill(Around(at, s, s), s / 2, C(col, o)); }
+    }
     void StepBars() {
         if (!c.Bars.On) return; int n = bars.Length; for (int i = 0; i < n; i++) {
-            float p = MathF.Abs(i - (n - 1) / 2f) / (n / 2f) * (Equalizer.Bands - 1); int k = Math.Min(Equalizer.Bands - 2, (int)p); float L(int q) => link.TestBass is { } x ? x * (1 - 0.14f * q) : Playing ? link.Sound.Bands[q] : 0;
-            float v = Mix(L(k), L(k + 1), p - k) * (0.72f + 0.28f * MathF.Sin(i * 1.7f + (float)(now * 5 % 62.83))); bars[i] += (v - bars[i]) * 0.4f;
+            float v = Sound(MathF.Abs(i - (n - 1) / 2f) / (n / 2f)) * (0.72f + 0.28f * MathF.Sin(i * 1.7f + (float)(now * 5 % 62.83))); bars[i] += (v - bars[i]) * 0.4f;
         }
     }
     static float Mix(float a, float b, float t) => a + (b - a) * t;
@@ -132,6 +149,7 @@ sealed partial class CinemaScreen {
         if (!c.Cover.On || track is null && !editing) return; var r = CoverBox; float s = 1 + (c.BackBeat ? 0.012f * beat : 0); r = Around(new(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width * s, r.Height * s); float rad = RadiusOf(r); var mid = new PointF(r.X + r.Width / 2, r.Y + r.Height / 2);
         if (c.Halo) { float k = r.Width * (0.86f + 0.1f * beat); paint.Glow(mid, k, k, C(Accent, Math.Clamp((0.42f + 0.4f * beat) * c.HaloPower, 0, 1))); }
         for (int i = 6; i > 0; i--) { float e = i * 4 * U; paint.Fill(new(r.X - e, r.Y - e + 8 * U, r.Width + 2 * e, r.Height + 2 * e), rad + e, new(0, 0, 0, 0.055f)); }
+        PaintRing(r, rad);
         if (oldCover is not null && mix < 1) paint.Cover(oldCover, r, rad, 1, 1, spin); if (cover is not null) paint.Cover(cover, r, rad, oldCover is null ? 1 : mix, 1, spin);
         else if (mix >= 1 || oldCover is null) { paint.Fill(r, rad, new(1, 1, 1, 0.1f)); paint.Text("\uE8D6", r, r.Width * 0.34f, White(0.7f), Align.Center, glyph: true); }
         if (c.Shape == "ronde" && c.Spin) { float h = r.Width * 0.16f; paint.Fill(Around(mid, h, h), h / 2, new(0.04f, 0.05f, 0.07f, 0.85f)); paint.Fill(Around(mid, h * 0.3f, h * 0.3f), h * 0.15f, White(0.85f)); }

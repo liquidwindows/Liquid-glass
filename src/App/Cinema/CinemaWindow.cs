@@ -13,10 +13,12 @@ sealed class CinemaWindow : IDisposable {
     public readonly nint Handle; public readonly Rectangle Bounds; public Func<uint, nint, nint, nint?>? Message; readonly bool hidden; readonly nint ready;
     readonly IDXGISwapChain1 chain; readonly IDCompositionDevice comp; readonly IDCompositionTarget target; readonly IDCompositionVisual visual; readonly IDCompositionEffectGroup effect; float opacity = -1;
     public ID3D11Texture2D Buffer { get; }
-    public CinemaWindow(ID3D11Device dev, Rectangle bounds, bool hidden) {
-        Bounds = bounds; this.hidden = hidden;
+    /// `top` : reste devant tout, meme si Windows refuse de lui donner la main (ecran de veille).
+    readonly bool top;
+    public CinemaWindow(ID3D11Device dev, Rectangle bounds, bool hidden, bool top = false) {
+        Bounds = bounds; this.hidden = hidden; this.top = top;
         lock (gate) if (!registered) { var c = new Native.WNDCLASS { proc = proc, name = Class }; if (Native.RegisterClassW(ref c) == 0) throw new Win32Exception(); registered = true; }
-        Handle = Native.CreateWindowExW(0x200000 | (hidden ? 0x80u : 0x40000u), Class, "Liquid Windows", 0x80000000, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, 0, 0); if (Handle == 0) throw new Win32Exception(); all[Handle] = this;
+        Handle = Native.CreateWindowExW(0x200000 | (hidden ? 0x80u : 0x40000u) | (top && !hidden ? 8u : 0), Class, "Liquid Windows", 0x80000000, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, 0, 0); if (Handle == 0) throw new Win32Exception(); all[Handle] = this;
         using var dxgi = dev.QueryInterface<IDXGIDevice>(); using var adapter = dxgi.GetAdapter(); using var factory = adapter.GetParent<IDXGIFactory2>();
         chain = factory.CreateSwapChainForComposition(dev, new SwapChainDescription1 { Width = (uint)bounds.Width, Height = (uint)bounds.Height, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipSequential, Scaling = Scaling.Stretch, AlphaMode = AlphaMode.Ignore, Flags = SwapChainFlags.FrameLatencyWaitableObject });
         using (var c2 = chain.QueryInterface<IDXGISwapChain2>()) { c2.MaximumFrameLatency = 1; ready = c2.FrameLatencyWaitableObject; }
@@ -26,7 +28,7 @@ sealed class CinemaWindow : IDisposable {
     public void Fade(float v) { if (v == opacity) return; opacity = v; effect.SetOpacity(v); comp.Commit(); }
     public bool WaitFrame() { if (hidden) { Thread.Sleep(15); return true; } return Native.WaitForSingleObject(ready, 100) == 0; }
     public void Show() { if (hidden) return; Native.ShowWindow(Handle, 5); Native.SetForegroundWindow(Handle); }
-    public bool Front => hidden || Native.GetForegroundWindow() == Handle;
+    public bool Front => hidden || top || Native.GetForegroundWindow() == Handle;
     public void Present() { if (hidden) return; var r = chain.Present(1, PresentFlags.DoNotWait); if (r.Code != unchecked((int)0x887A000A)) r.CheckError(); }
     public void Dispose() { visual.Dispose(); effect.Dispose(); target.Dispose(); comp.Dispose(); Buffer.Dispose(); chain.Dispose(); Native.CloseHandle(ready); all.TryRemove(Handle, out _); Native.DestroyWindow(Handle); }
 }

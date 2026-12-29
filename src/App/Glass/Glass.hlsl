@@ -13,7 +13,7 @@ cbuffer P : register(b0) {
   float4 color;    // teinte du verre et sa force
   float4 glow;     // lueur des bords et sa force
   float4 rimA0; float4 rimB0; float4 rimA1; float4 rimB1; // contours : couleurs d'avant et d'apres ; a : force, phase, distance de la vague, origine
-  float4 track; float4 done;                              // progression : lecteur ; part ecoulee et force
+  float4 track; float4 done; float4 shine;                              // progression : lecteur ; part ecoulee et force
 };
 float4 VS(uint id : SV_VertexID) : SV_Position {
   float2 uv = float2((id << 1) & 2, id & 2);
@@ -106,6 +106,8 @@ float4 shade(float2 p) {
     float b = box(w, track, track.w * 0.5), band = saturate(0.5 + 1.6 * unit - abs(b + 1.9 * unit)), on = saturate((done.x - along(w, track)) * track.z * 1.2 + 0.5);
     col = lerp(col, lerp(1 - theme, halo.rgb, rimA0.a > 0 ? 0.4 : 0), band * lerp(0.16, 1, on) * done.y);
   }
+  // Reflet de la souris : une lumiere douce glisse le long du bord.
+  [branch] if (shine.w > 0 && border) { float2 m = p - shine.xy; float g = shine.w * exp(-dot(m, m) / (2 * shine.z * shine.z)); col = lerp(col, 1, saturate(g * (rim + 0.3 * pow(saturate(1 + d / (9 * unit)), 2)))); }
   return float4(col * alpha, alpha + under * (1 - alpha));
 }
 #ifdef REFERENCE

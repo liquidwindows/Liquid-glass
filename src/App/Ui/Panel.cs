@@ -3,7 +3,7 @@ namespace LiquidWindows.Ui;
 /// Case d'une rangee : jour du calendrier, duree du minuteur...
 sealed record Cell(string Text, Action? Click, bool On = false, bool Dim = false, bool Glyph = false);
 sealed class Row {
-    public string Text = ""; public string? Detail, Glyph, IconId; public bool Header, Selected, Art; public Action? Done;
+    public string Text = ""; public string? Detail, Glyph, IconId; public bool Header, Selected, Art, Hot; public Action? Done;
     public Action? Click, GlyphClick; public Func<float>? Get; public Action<float>? Set; public Func<string>? Value; public string? Emoji; public IReadOnlyList<Shell.TrayIcon>? Tiles; public Func<string>? Input; public IReadOnlyList<Cell>? Cells; public IReadOnlyList<Core.AppWindow>? Thumbs;
     public float Height => Header ? 56 : Art ? 222 : Thumbs is not null ? 164 : Cells is not null ? 36 : Get is not null || Tiles is not null ? 46 : 40;
 }

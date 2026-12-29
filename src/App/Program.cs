@@ -36,6 +36,7 @@ static class Program {
             "--check-music" => UiCheck.Run(false, false, true),
             "--check-record" => GlassChecks.Record(),
             "--check-new" => UiCheck.Run(false, true),
+            "--check-assist" => UiCheck.Run(false, false, false, true),
             "--check-exits" => GuardianCheck.Exits(12),
             "--check-tray" => TrayCheck.Run(),
             "--check-system" => UiCheck.System_(),

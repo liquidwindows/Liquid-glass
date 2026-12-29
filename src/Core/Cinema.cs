@@ -25,6 +25,10 @@ public sealed class Cinema {
     public int Lines { get; set; } = 5; public float LyricWidth { get; set; } = 1; public bool Grow { get; set; } = true; public float GrowPower { get; set; } = 0.5f; public bool SeekLine { get; set; } = true;
     /// Cadres de verre derriere les elements ; commandes cachees sans souris ; tout au centre sans paroles ; ecran qui reste allume.
     public bool Frames { get; set; } public bool HideIdle { get; set; } = true; public bool CenterAlone { get; set; } = true; public bool KeepOn { get; set; } = true;
+    /// Ecran de veille musical : s'ouvre seul apres `SaverMinutes` sans toucher au PC. Eteint au depart.
+    public bool Saver { get; set; } public int SaverMinutes { get; set; } = 3;
+    /// Egaliseur autour de la pochette et sa force ; particules et leur nombre.
+    public bool Ring { get; set; } = true; public float RingPower { get; set; } = 1; public bool Dust { get; set; } = true; public float DustAmount { get; set; } = 1;
 
     public static readonly string[] Layouts = ["cote", "centre", "paroles", "pochette"], Shapes = ["arrondie", "carree", "ronde"], Backs = ["pochette", "degrade", "couleur", "noir"], Fonts = ["moderne", "elegante", "machine", "manuscrite", "epaisse"], Colors = ["blanc", "pochette"];
     [System.Text.Json.Serialization.JsonIgnore] public Block[] All => [Cover, Info, Lyrics, Controls, Bars, Clock];
@@ -52,6 +56,7 @@ public sealed class Cinema {
         Cover ??= new(); Info ??= new(); Lyrics ??= new(); Controls ??= new(); Bars ??= new(); Clock ??= new(); foreach (var b in All) b.Clamp();
         if (Layout != "perso" && !Layouts.Contains(Layout)) Layout = "perso"; if (!Shapes.Contains(Shape)) Shape = "arrondie"; if (!Backs.Contains(Back)) Back = "pochette"; if (!Fonts.Contains(Font)) Font = "moderne"; if (!Colors.Contains(TextColor)) TextColor = "blanc";
         HaloPower = Fix(HaloPower, 0.2f, 2, 1); BackBlur = Fix(BackBlur, 0, 1, 0.5f); BackLight = Fix(BackLight, 0.1f, 1, 0.6f); LyricWidth = Fix(LyricWidth, 0.5f, 1.5f, 1); GrowPower = Fix(GrowPower, 0.1f, 1, 0.5f); Lines = Math.Clamp(Lines, 1, 9);
+        SaverMinutes = Math.Clamp(SaverMinutes, 1, 30); RingPower = Fix(RingPower, 0.3f, 1.5f, 1); DustAmount = Fix(DustAmount, 0.2f, 2, 1);
     }
 
     /// Flou regulier (trois passages de moyenne) d'une image BGRA carree ; rend aussi sa luminosite moyenne, de 0 a 1.

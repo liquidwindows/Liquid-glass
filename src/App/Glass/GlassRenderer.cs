@@ -27,7 +27,7 @@ sealed unsafe class GlassRenderer : IDisposable {
         public fixed float Waves[16];
         public float RippleLift, RippleFreq, RipplePhase, Unused;
         public float TintR, TintG, TintB, TintA, GlowR, GlowG, GlowB, GlowA;
-        public System.Numerics.Vector4 RimA0, RimB0, RimA1, RimB1, Track, Done;
+        public System.Numerics.Vector4 RimA0, RimB0, RimA1, RimB1, Track, Done, Shine;
     }
     readonly ID3D11Device dev; readonly ID3D11DeviceContext ctx;
     readonly ID3D11VertexShader vs; readonly ID3D11PixelShader ps, lumPs;
@@ -42,6 +42,8 @@ sealed unsafe class GlassRenderer : IDisposable {
     public GlassColors Colors = Themes.Colors("verre", 0, 0);
     /// Contours a la couleur de la pochette : couleurs d'avant et d'apres le passage de la vague, force, phase du degrade, distance et origine de la vague.
     public RimLight Rim; public (GlassShape Shape, float Part, float Force) Progress;
+    /// Reflet de la souris : place, rayon et force.
+    public (float X, float Y, float Radius, float Force) Shine;
     /// Ondulation continue : hauteur, frequence, phase.
     public (float Lift, float Freq, float Phase) Ripple;
     /// Luminosite derriere la barre, de 0 a 1.
@@ -73,7 +75,7 @@ sealed unsafe class GlassRenderer : IDisposable {
             Count = Math.Min(shapes.Length, MaxShapes),
             Theme = Theme, Contrast = Look.Contrast, Shadow = Look.Shadow, Unit = Look.Unit, WaveTop = WaveTop, WaveFrom = WaveFrom, RippleLift = Ripple.Lift, RippleFreq = Ripple.Freq, RipplePhase = Ripple.Phase,
             TintR = Colors.Tint.R, TintG = Colors.Tint.G, TintB = Colors.Tint.B, TintA = Colors.TintAmount, GlowR = Colors.Glow.R, GlowG = Colors.Glow.G, GlowB = Colors.Glow.B, GlowA = Colors.GlowAmount,
-            RimA0 = V(Rim.A0, Rim.Force), RimB0 = V(Rim.B0, Rim.Phase), RimA1 = V(Rim.A1, Rim.Front), RimB1 = V(Rim.B1, Rim.From), Track = new(Progress.Shape.X, Progress.Shape.Y, Progress.Shape.W, Progress.Shape.H), Done = new(Progress.Part, Progress.Force, 0, 0) };
+            RimA0 = V(Rim.A0, Rim.Force), RimB0 = V(Rim.B0, Rim.Phase), RimA1 = V(Rim.A1, Rim.Front), RimB1 = V(Rim.B1, Rim.From), Track = new(Progress.Shape.X, Progress.Shape.Y, Progress.Shape.W, Progress.Shape.H), Done = new(Progress.Part, Progress.Force, 0, 0), Shine = new(Shine.X, Shine.Y, MathF.Max(1, Shine.Radius), Shine.Force) };
         for (int i = 0; i < 4; i++) { p.Waves[i * 4] = Waves[i].X; p.Waves[i * 4 + 1] = Waves[i].Lift; p.Waves[i * 4 + 2] = Math.Max(1, Waves[i].Width); }
         if (source is not null) { var d = source.Description; p.SrcW = d.Width; p.SrcH = d.Height; }
         for (int i = 0; i < (int)p.Count; i++) {
