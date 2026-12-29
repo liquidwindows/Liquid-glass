@@ -32,6 +32,8 @@ public sealed class Roulette(int games, int pick, int laps = 4) {
 /// Secondes jouees par jour et par jeu, dans un fichier du PC. Un an est garde.
 public sealed class PlayTime {
     public SortedDictionary<string, Dictionary<string, int>> Days { get; set; } = new(StringComparer.Ordinal); public Dictionary<string, string> Names { get; set; } = new();
+    /// Remet d'aplomb un fichier abime.
+    public void Repair() { Days ??= new(StringComparer.Ordinal); Names ??= new(); foreach (var k in Days.Where(d => d.Value is null).Select(d => d.Key).ToList()) Days.Remove(k); }
     static string Key(DateTime d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     public void Add(Game g, int seconds, DateTime now) { if (seconds <= 0) return; Names[g.Id] = g.Name; if (!Days.TryGetValue(Key(now), out var d)) { Days[Key(now)] = d = new(); var old = Key(now.AddDays(-366)); foreach (var k in Days.Keys.Where(k => string.CompareOrdinal(k, old) < 0).ToList()) Days.Remove(k); } d[g.Id] = d.GetValueOrDefault(g.Id) + seconds; }
     public static DateTime Monday(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));

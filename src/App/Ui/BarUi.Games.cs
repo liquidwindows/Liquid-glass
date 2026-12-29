@@ -10,9 +10,14 @@ namespace LiquidWindows.Ui;
 /// Jeux et cours de la 1.6 : roulette, temps de jeu, succes, et les widgets horloge liquide, ping et prochain cours.
 sealed partial class BarUi {
     GameShelf games = null!; Trophies trophies = new(); bool trophyDirty; public Trophies TrophiesNow => trophies; public GameShelf Games => games; string TrophyFile => Path.Combine(dataDir, "succes.json");
-    void LoadTrophies() { try { if (File.Exists(TrophyFile)) trophies = JsonSerializer.Deserialize<Trophies>(File.ReadAllText(TrophyFile)) ?? new(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { } }
-    void SaveTrophies() { if (!trophyDirty) return; trophyDirty = false; try { Directory.CreateDirectory(dataDir); File.WriteAllText(TrophyFile + ".tmp", JsonSerializer.Serialize(trophies)); File.Move(TrophyFile + ".tmp", TrophyFile, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"succes : {e.Message}"); } }
-    void Award(string id, int n = 1) { if (settings.Trophies) Won(trophies.Add(id, n)); }
+    bool trophyLocked;
+    void LoadTrophies() {
+        try { if (File.Exists(TrophyFile)) trophies = JsonSerializer.Deserialize<Trophies>(File.ReadAllText(TrophyFile)) ?? new(); trophies.Count ??= new(); trophies.Seen ??= new(); }
+        catch (JsonException) { try { File.Copy(TrophyFile, TrophyFile + ".bak", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { trophyLocked = true; } }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { trophyLocked = true; }
+    }
+    void SaveTrophies() { if (!trophyDirty || trophyLocked) return; trophyDirty = false; try { Directory.CreateDirectory(dataDir); File.WriteAllText(TrophyFile + ".tmp", JsonSerializer.Serialize(trophies)); File.Move(TrophyFile + ".tmp", TrophyFile, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"succes : {e.Message}"); } }
+    void Award(string id, int n = 1) { if (!settings.Trophies || trophies.Has(id)) return; int had = trophies.At(id); var t = trophies.Add(id, n); if (trophies.At(id) != had) Won(t); }
     void Won(Trophy? t) { trophyDirty = true; if (t is not null) { Tell(L.T("Succès : {0}", L.T(t.Name)), true); SaveTrophies(); } }
     static string Gift(string? g) => g switch { "lunettes" => L.T("Lunettes"), "casque" => L.T("Casque"), "noeud" => L.T("Nœud papillon"), "couronne" => L.T("Couronne"), _ => "" };
     List<Row> TrophyRows() => [new() { Header = true, Text = L.T("Succès"), Detail = $"{Trophies.All.Count(t => trophies.Has(t.Id))} / {Trophies.All.Length}" }, .. Trophies.All.OrderByDescending(t => trophies.Has(t.Id)).Select(t => { bool won = trophies.Has(t.Id); return new Row { Tall = 50, Draw = (r, a, ink) => PaintTrophy(t, won, r, a, ink) }; })];
@@ -23,9 +28,9 @@ sealed partial class BarUi {
     }
 
     // --- Roulette --------------------------------------------------------------------------
-    Roulette? wheel; double wheelAt; int lastPick = -1; IReadOnlyList<Game> GameList => games.All ?? []; const float CoverCell = 92; public int WheelPick => wheel?.Pick ?? -1; public Action<Game>? TestLaunch;
-    void OpenRoulette() { games.Refresh(() => st.Post(() => panel?.Update())); Open(new("roulette", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 420, RouletteRows)); }
-    void SpinWheel() { int n = GameList.Count; if (n == 0 || wheel is not null && !Roulette.Done(Stage.Now - wheelAt)) return; lastPick = Roulette.Draw(n, lastPick, Random.Shared); wheel = new(n, lastPick, Math.Max(2, 28 / n)); wheelAt = Stage.Now; Award("roulette"); panel?.Update(); }
+    Roulette? wheel; double wheelAt; int lastPick = -1; IReadOnlyList<Game> wheelGames = []; IReadOnlyList<Game> GameList => wheel is null ? games.All ?? [] : wheelGames; bool Turning => wheel is not null && !Roulette.Done(Stage.Now - wheelAt); const float CoverCell = 92; public int WheelPick => wheel?.Pick ?? -1; public Action<Game>? TestLaunch;
+    void OpenRoulette() { if (!Turning) wheel = null; games.Refresh(() => st.Post(() => panel?.Update())); Open(new("roulette", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 420, RouletteRows)); }
+    void SpinWheel() { if (Turning) return; wheel = null; wheelGames = games.All ?? []; int n = wheelGames.Count; if (n == 0) return; lastPick = Roulette.Draw(n, lastPick, Random.Shared); wheel = new(n, lastPick, Math.Max(2, 28 / n)); wheelAt = Stage.Now; Award("roulette"); panel?.Update(); }
     List<Row> RouletteRows() {
         List<Row> rows = [new() { Header = true, Text = L.T("Roulette des jeux") }]; if (games.All is null) { rows.Add(new() { Text = L.T("Chargement…"), Glyph = "\uE895" }); return rows; } if (GameList.Count == 0) { rows.Add(new() { Text = L.T("Aucun jeu trouvé (Steam, Epic, Riot)"), Glyph = "\uE946" }); return rows; }
         rows.Add(new() { Tall = 152, Draw = PaintRoulette }); bool done = wheel is not null && Roulette.Done(Stage.Now - wheelAt); if (done && wheel!.Pick < GameList.Count) { var g = GameList[wheel.Pick]; rows.Add(new() { Text = L.T("Jouer à {0}", g.Name), Glyph = "\uE768", Selected = true, Click = () => { ClosePanel(); (TestLaunch ?? GameShelf.Launch)(g); } }); }
@@ -45,7 +50,7 @@ sealed partial class BarUi {
     // --- Temps de jeu ---------------------------------------------------------------------------
     int week; bool forget; double gameTick;
     void StepGames(bool real) {
-        if (real) games.Step(settings.PlayTime); if (!real || Stage.Now < gameTick) return; gameTick = Stage.Now + 60; int min = games.Time.All / 60; foreach (var id in new[] { "jeu10", "jeu100" }) if (min > trophies.At(id)) Award(id, min - trophies.At(id));
+        if (real) games.Step(settings.PlayTime); if (!real || Stage.Now < gameTick) return; gameTick = Stage.Now + 60; SaveTrophies(); int min = games.Time.All / 60; foreach (var id in new[] { "jeu10", "jeu100" }) if (min > trophies.At(id)) Award(id, min - trophies.At(id));
         if (!settings.PlayTime) return; var monday = PlayTime.Monday(DateTime.Now); string key = monday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); if (settings.WeekTold == key) return; bool first = settings.WeekTold.Length == 0; settings.WeekTold = key; dirtySettings = true; if (first) return;
         int s = games.Time.Total(monday.AddDays(-7), monday); if (s >= 60) Tell(L.T("Semaine dernière : {0} de jeu", PlayTime.Text(s))); else if (games.Time.All > 0) Award("pause");
     }
@@ -84,18 +89,23 @@ sealed partial class BarUi {
     }
 
     // --- Prochain cours ---------------------------------------------------------------------------------------
-    static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 12_000_000 }; Lessons? lessons; double lessonsNext; int lessonsBusy; bool lessonsFailed; string lessonNote = ""; public Lessons? TestLessons { set => lessons = value; }
+    static readonly HttpClient web = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 12_000_000 }; Lessons? lessons; IReadOnlyList<Lesson> soon = []; double lessonsNext, soonAt; int soonBusy; int lessonsBusy; bool lessonsFailed; string lessonNote = ""; public Lessons? TestLessons { set { lessons = value; soonAt = 0; } }
+    static List<Lesson> Upcoming(Lessons l) { try { return l.Next(DateTime.Now, 6); } catch (Exception e) when (e is ArgumentException or OverflowException) { return []; } }
+    /// Prochains cours, prepares hors du dessin et relus chaque minute.
+    void StepSoon() { if (lessons is not { } l) { soon = []; return; } if (Stage.Now < soonAt || Interlocked.Exchange(ref soonBusy, 1) != 0) return; soonAt = Stage.Now + 60; Task.Run(() => { var r = Upcoming(l); soonBusy = 0; st.Post(() => { if (lessons == l) { soon = r; panel?.Update(); } }); }); }
+    List<Lesson> SoonNow => soon.Where(x => x.End > DateTime.Now).ToList();
     void StepLessons(bool real) {
+        if (settings.Widget == "cours" || panel is { Id: "lessons" }) StepSoon();
         if (settings.Lessons is not { } link) { return; } if (!real || settings.Widget != "cours" && panel is not { Id: "lessons" } || Stage.Now < lessonsNext || Interlocked.Exchange(ref lessonsBusy, 1) != 0) return; lessonsNext = Stage.Now + 3 * 3600;
-        Task.Run(async () => { Lessons? got = null; try { got = Lessons.Parse(await web.GetStringAsync(link).ConfigureAwait(false)); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException) { } lessonsBusy = 0; st.Post(() => { if (settings.Lessons != link) return; lessonsFailed = got is null; if (got is null) lessonsNext = Stage.Now + 300; else { lessons = got; if (got.Count > 0) Award("cours"); } panel?.Update(); }); });
+        Task.Run(async () => { Lessons? got = null; try { got = Lessons.Parse(await web.GetStringAsync(link).ConfigureAwait(false)); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException) { } finally { lessonsBusy = 0; } st.Post(() => { if (settings.Lessons != link) return; lessonsFailed = got is null; if (got is null) lessonsNext = Stage.Now + 300; else { lessons = got; soonAt = 0; if (got.Count > 0) Award("cours"); } panel?.Update(); }); });
     }
     static string When(Lesson l) { var now = DateTime.Now; if (l.Start <= now) return L.T("jusqu'à {0}", l.End.ToShortTimeString()); var d = l.Start - now; return d.TotalMinutes < 60 ? L.T("dans {0} min", (int)Math.Ceiling(d.TotalMinutes)) : l.Start.Date == now.Date ? l.Start.ToShortTimeString() : l.Start.ToString("ddd", L.Culture) + " " + l.Start.ToShortTimeString(); }
     void PaintLesson(RectangleF icon, RectangleF text, Color4 ink) {
         paint.Text("\uE7BE", icon, 22 * S, ink, Align.Center, glyph: true); if (settings.Lessons is null && lessons is null) { TwoLines(L.T("Prochain cours"), L.T("Ajouter"), text, ink); return; } if (lessons is null) { TwoLines(L.T("Prochain cours"), L.T(lessonsFailed ? "Pas de réseau" : "Chargement…"), text, ink); return; }
-        if (lessons.Next(DateTime.Now, 1) is not [var l]) { TwoLines(L.T("Aucun cours"), L.T("ces deux semaines"), text, ink); return; } TwoLines(l.Title, When(l) + (l.Place.Length > 0 ? ", " + l.Place : ""), text, ink);
+        if (SoonNow is not [var l, ..]) { TwoLines(L.T("Aucun cours"), L.T("ces deux semaines"), text, ink); return; } TwoLines(l.Title, When(l) + (l.Place.Length > 0 ? ", " + l.Place : ""), text, ink);
     }
     List<Row> LessonRows() {
-        List<Row> rows = [new() { Header = true, Text = L.T("Emploi du temps") }]; if (lessons is not null) { var next = lessons.Next(DateTime.Now, 6); rows.AddRange(next.Select(l => new Row { Text = l.Title, Detail = When(l), Glyph = "\uE7BE" })); if (next.Count == 0) rows.Add(new() { Text = L.T("Aucun cours"), Glyph = "\uE946" }); }
+        List<Row> rows = [new() { Header = true, Text = L.T("Emploi du temps") }]; if (lessons is not null) { var next = SoonNow; rows.AddRange(next.Select(l => new Row { Text = l.Title, Detail = When(l), Glyph = "\uE7BE" })); if (next.Count == 0) rows.Add(new() { Text = L.T("Aucun cours"), Glyph = "\uE946" }); }
         else if (settings.Lessons is not null) rows.Add(new() { Text = L.T(lessonsFailed ? "Pas de connexion, réessaie" : "Chargement…"), Glyph = "\uE895" }); else rows.Add(new() { Text = L.T("Copie ton lien iCal, puis colle-le"), Glyph = "\uE946" });
         rows.Add(new() { Text = L.T("Coller le lien"), Glyph = "\uE77F", Detail = lessonNote.Length > 0 ? L.T(lessonNote) : null, Click = PasteLessons }); if (settings.Lessons is not null) rows.Add(new() { Text = L.T("Retirer l'emploi du temps"), Glyph = "\uE74D", Click = () => { settings.Lessons = null; lessons = null; dirtySettings = true; panel?.Update(); } }); rows.Add(Sub(L.T("Changer de widget"), "\uE8AB", null, "widget", WidgetRows, 300)); return rows;
     }

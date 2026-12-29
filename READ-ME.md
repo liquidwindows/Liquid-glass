@@ -25,6 +25,13 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Music screen saver**: off by default. Opens the full-screen player when the PC is idle and music is playing, and closes as soon as you move the mouse or press a key. Never over a game, a film or a browser video.
 - **Lyrics** are off by default. When on, the title, artist and length of each track are sent to LRCLIB, a free online service.
 - **Widget, on the left**: weather, clock, CPU and memory, note or timer. Right-click to change it. Weather uses Open-Meteo, only once you choose a city.
+- **Activity island**: while the bar is hidden, a glass pill shows what is going on: timer, planned shutdown or download. Never in full screen.
+- **Shelf**: drag files onto the bar to keep them at hand, then drag them out anywhere. Your files never move. Your six latest screenshots are right below. "Send to phone" shows a QR code for a phone on the same Wi-Fi; Windows may ask to allow network access the first time.
+- **Tools** (right-click ⊞): always-on-top mini window, planned shutdown, keep awake, and fog to draw in.
+- **Frozen app**: right-click its icon, then "Force quit". Unsaved work is lost.
+- **Games** (right-click ⊞): a roulette that picks one of your games, weekly play time kept on your PC, and achievements.
+- **Pet, drop and materials**: a glass cat, rabbit or bear, a drop to throw, liquid metal or soap bubble. All in "Customize".
+- **More widgets**: liquid clock, ping (to 1.1.1.1, only while shown) and next class from an iCal link.
 - **Themes and effects**: right-click ⊞, then "Customize".
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
 

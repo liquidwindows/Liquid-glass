@@ -37,6 +37,17 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Mode jeu** : en plein écran, les effets et la capture de l'écran se coupent.
 - **Presse-papiers** : désactivé au départ, à activer dans les réglages. Les 15 derniers textes copiés sont dans le menu du bouton ⊞. Ils restent en mémoire, sans être écrits sur le disque ni envoyés, et disparaissent quand tu quittes. Ce que les gestionnaires de mots de passe marquent comme secret n'est pas gardé.
 - **Effets du son** : clic droit sur ⊞, « Personnalisation ». Choisis un effet (vague, pulsation, saut des icônes ou tremblement), puis ce qui le déclenche : les basses de la musique, les sons du PC (jeux, vidéos, notifications) quand aucune musique ne joue. « Voix et mélodie » ajoute une ondulation continue, désactivée au départ. Chacun a sa force.
+- **Île d'activité** : barre cachée, une goutte de verre montre ce qui est en cours : minuteur, extinction prévue ou téléchargement. Un clic ouvre le bon panneau. Jamais en plein écran. Elle se place en haut ou en bas, ou se retire.
+- **Étagère** : glisse des fichiers sur la barre pour les garder sous la main, puis glisse-les où tu veux. Seul le raccourci est gardé : tes fichiers ne bougent pas. Clic droit pour en retirer un. Tes six dernières captures d'écran sont juste en dessous, à glisser direct dans Discord. L'étagère se vide quand tu quittes.
+- **Envoyer au téléphone** : depuis l'étagère, un QR code à scanner avec un téléphone sur le même Wi-Fi. La première fois, Windows peut demander d'autoriser l'accès au réseau. Le partage s'arrête au bout de 10 minutes, ou quand tu le décides.
+- **Outils** (clic droit sur ⊞) : mini-fenêtre toujours devant, extinction dans 15 minutes à 3 heures ou après un téléchargement, PC gardé éveillé, et buée où dessiner avec la souris. Avant d'éteindre, la barre prévient une minute.
+- **Appli bloquée** : clic droit sur son icône, « Forcer la fermeture ». La ligne n'apparaît que si l'appli ne répond plus. Ce qui n'est pas enregistré est perdu.
+- **Jeux** (clic droit sur ⊞) : une roulette qui choisit parmi tes jeux Steam, Epic et Riot, ton temps de jeu par semaine, et les succès. Le temps de jeu reste sur ton PC et peut s'effacer ou se couper.
+- **Mascotte** : un chat, un lapin ou un ours en verre sur la barre. Caresse-le avec la souris. Les succès débloquent ses accessoires ; si tu coupes les succès, tout est ouvert.
+- **Goutte** : attrape la petite goutte en haut à gauche de la barre, étire-la et lance-la.
+- **Matière du verre** : verre, métal liquide ou bulle de savon, avec une intensité.
+- **Liquide au branchement, fenêtres aspirées** : dans « Personnalisation », « Île et effets ». Les fenêtres aspirées sont un essai, désactivé au départ.
+- **Trois nouveaux widgets** : horloge liquide, ping de ta connexion, et prochain cours. Pour les cours, copie le lien iCal de ton emploi du temps (Pronote, ADE, Google Agenda…), puis « Coller le lien ».
 - **Langue** : français si ton Windows est en français, anglais sinon. Clic droit sur ⊞, « Réglages », puis « Langue / Language » pour choisir.
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 
@@ -59,6 +70,8 @@ Clic droit sur ⊞, puis **Quitter**. La barre de Windows revient tout de suite.
 - Au départ, la barre n'apparaît pas dans les captures, les enregistrements ni les partages d'écran. Pour la montrer : clic droit sur ⊞, « Visible à l'enregistrement ». Le fond dans le verre est alors une photo, refaite quand la barre monte ou quand tu changes de fenêtre, au lieu de bouger en direct. À chaque nouvelle photo, la barre peut disparaître un court instant de l'enregistrement, pas de ton écran.
 - Les vidéos protégées, comme Netflix, peuvent paraître noires à travers le verre.
 - La météo vient d'Open-Meteo : seuls le nom de ville que tu tapes et sa position arrondie lui sont envoyés.
+- Le ping envoie un petit signal à 1.1.1.1 (Cloudflare) toutes les 3 secondes, seulement si tu choisis ce widget et que la barre est affichée.
+- Le lien de ton emploi du temps est gardé dans tes réglages et ne sert qu'à contacter le site qui le fournit. Ne le partage pas : il donne accès à ton agenda.
 - Les paroles viennent de LRCLIB : si tu les actives, le titre, l'artiste et la durée de chaque morceau lui sont envoyés. Rien ne part tant que l'option est éteinte.
 - Les 40 derniers morceaux sont gardés dans un fichier de ton PC, jamais envoyés. « Tout effacer » les supprime, et une option coupe l'historique.
 - Aucune image de l'écran n'est enregistrée ni envoyée.

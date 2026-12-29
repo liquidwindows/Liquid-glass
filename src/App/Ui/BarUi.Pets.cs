@@ -89,7 +89,7 @@ sealed partial class BarUi {
         if (ghost is not { } g) return; if (g.At == 0) ghost = g = g with { At = now }; float t = (float)((now - g.At) / SuckTime); if (t >= 1 || quiet || st.AnimSeconds <= 0) { ghost = null; return; }
         int i = apps.Entries.ToList().FindIndex(e => e.Windows.Any(w => w.Handle == g.Window)); PointF to = lastE > 0.9f && i >= 0 && i < layout.Icons.Count ? new(layout.Icons[i].X + layout.Cell / 2, layout.Bar.Y + layout.Bar.H / 2) : new(st.Win.Bounds.Width / 2f, st.Win.Bounds.Height + 20 * S);
         float k = t * t * (3 - 2 * t), fall = t * t * t, w = Mix(g.From.Width, 26 * S, 1 - MathF.Pow(1 - k, 2)), hh = Mix(g.From.Height, 26 * S, k), cx = Mix(g.From.X + g.From.Width / 2, to.X, k), cy = Mix(g.From.Y + g.From.Height / 2, to.Y, fall);
-        scene.Shapes.Add(new(cx - w / 2, cy - hh / 2, w, hh, Mix(10 * S, MathF.Min(w, hh) / 2, k)) { Melt = 40 * S });
+        scene.Shapes.Add(new(cx - w / 2, cy - hh / 2, w, hh, Mix(10 * S, MathF.Min(w, hh) / 2, k)) { Melt = 40 * S, Through = true });
     }
 
     // --- Reglages ------------------------------------------------------------------------------------

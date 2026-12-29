@@ -19,13 +19,21 @@ sealed partial class BarUi {
 
     // --- Une fois par seconde -----------------------------------------------------
     bool plugged, powerKnown; int powerLevel = 100; double chargeAt = -99, awakeShown = -99;
+    DateTime stepAt = DateTime.UtcNow; int pruning; double pruneAt;
+    /// Fichiers disparus : verifie hors du thread d'affichage, car un dossier reseau absent peut bloquer longtemps.
+    void PruneShelf() {
+        if (Stage.Now < pruneAt || shelf.Items.Count == 0 || Interlocked.Exchange(ref pruning, 1) != 0) return; pruneAt = Stage.Now + 3; var list = shelf.Items.ToList();
+        Task.Run(() => { var gone = list.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToHashSet(StringComparer.OrdinalIgnoreCase); pruning = 0; if (gone.Count > 0) st.Post(() => { if (shelf.Prune(p => !gone.Contains(p)) && panel is { Id: "shelf" } p) p.Update(); }); });
+    }
     void StepTools() {
         bool real = TestPointer is null; var now = DateTime.UtcNow;
         folders.Watch = (real || realFolders) && (settings.Island && settings.Follow || off.AfterDownload); folders.Captures = (real || realFolders) && panel is { Id: "shelf" } && !closing;
-        if (off.Step(now, folders.Now.Active > 0)) { SaveIfNeeded(true); games.Save(); SaveTrophies(); (TestOff ?? Tools.Power.Off)(); }
+        if ((now - stepAt).TotalSeconds > 10) off.Resumed(now); stepAt = now;
+        if (off.Step(now, folders.Now.Pending > 0)) { SaveIfNeeded(true); games.Save(); SaveTrophies(); (TestOff ?? Tools.Power.Off)(); }
         if (!off.Warns(now)) { if (warnedOff && panel is { Id: "offwarn" }) ClosePanel(); warnedOff = false; } else if (!warnedOff) { warnedOff = true; if (real) System.Media.SystemSounds.Exclamation.Play(); if (!Full && !suspended && !native.Peeking && !InCinema) { Appear(); Open(new("offwarn", layout.Bar.X + layout.Bar.W / 2, 320, WarnRows)); } }
         if (TestPower is { } tp) Plug(tp.Level, tp.Plugged); else if (real) { var w = SystemInformation.PowerStatus; if (w.BatteryLifePercent <= 1 && !w.BatteryChargeStatus.HasFlag(BatteryChargeStatus.NoSystemBattery)) Plug((int)MathF.Round(w.BatteryLifePercent * 100), w.PowerLineStatus == PowerLineStatus.Online); }
-        bool was = awake.On; Tools.Power.Awake(awake.Step(now, powerLevel, plugged || !powerKnown) || off.AfterDownload && folders.Now.Active > 0); if (was && !awake.On) Tell(L.T("Le PC peut se remettre en veille"));
+        bool was = awake.On; bool enough = plugged || !powerKnown || powerLevel >= AwakePlan.LowBattery;
+        Tools.Power.Awake(awake.Step(now, powerLevel, plugged || !powerKnown) | (off.At is not null || off.AfterDownload && (folders.Now.Pending > 0 || off.Seen)) && enough); if (panel is { Id: "shelf" }) PruneShelf(); if (was && !awake.On) Tell(L.T("Le PC peut se remettre en veille"));
         mini?.Step(); if (mini is { Alive: false }) mini = null; if (phone is { Over: true }) StopPhone(); if (phone is { Sent: > 0 }) Award("telephone");
         StepGames(real); StepLessons(real); StepPing(real); if (!st.Live && KeepUp) { Prepare(); st.Stay = true; }
     }
@@ -82,7 +90,7 @@ sealed partial class BarUi {
     internal void DropFiles(string[] paths) { droppedHere = true; int n = shelf.Add(paths); if (n > 0) Award("etagere", n); if (!st.Shown) Appear(); if (panel is { Id: "shelf" } p && !closing) p.Update(); else OpenShelf(); }
     internal void OpenShelf() => Open(new("shelf", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 360, ShelfRows));
     List<Row> ShelfRows() {
-        shelf.Prune(p => File.Exists(p) || Directory.Exists(p)); List<Row> rows = [new() { Header = true, Text = L.T("Étagère"), Detail = shelf.Items.Count > 0 ? L.T("clic droit : retirer") : null }];
+        List<Row> rows = [new() { Header = true, Text = L.T("Étagère"), Detail = shelf.Items.Count > 0 ? L.T("clic droit : retirer") : null }];
         if (shelf.Items.Count == 0) rows.Add(new() { Text = L.T(fileOver ? "Lâche ici" : "Glisse un fichier sur la barre"), Glyph = "\uE8B7" });
         foreach (var f in shelf.Items) { LoadIcon(f); rows.Add(new() { Text = Path.GetFileName(f.TrimEnd('\\')), IconId = f, Drag = f, Click = () => { ClosePanel(); Apps.Open(f); } }); }
         if (shelf.Items.Count > 0) { rows.Add(new() { Text = L.T("Envoyer au téléphone"), Glyph = "\uE8EA", Click = OpenPhone }); rows.Add(new() { Text = L.T("Vider l'étagère"), Glyph = "\uE74D", Click = () => { shelf.Clear(); panel?.Update(); } }); }
@@ -111,10 +119,14 @@ sealed partial class BarUi {
     }
 
     // --- Envoi au telephone --------------------------------------------------------------------
-    void OpenPhone() { StopPhone(); phone = PhoneShare.Start(shelf.Items, L.English, TestPointer is null ? null : System.Net.IPAddress.Loopback); phoneFailed = phone is null; phoneCode = phone is null ? null : new(phone.Url); Open(new("phone", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 320, PhoneRows)); }
-    void StopPhone() { phone?.Dispose(); phone = null; phoneCode = null; if (panel is { Id: "phone" }) ClosePanel(); }
+    int phoneTry;
+    void OpenPhone() {
+        StopPhone(); phoneFailed = false; int me = ++phoneTry; var list = shelf.Items.ToList(); var at = TestPointer is null ? null : System.Net.IPAddress.Loopback; bool en = L.English;
+        Task.Run(() => { var got = PhoneShare.Start(list, en, at); st.Post(() => { if (me != phoneTry || panel is not { Id: "phone" } p || closing) { got?.Dispose(); return; } phone = got; phoneFailed = got is null; phoneCode = got is null ? null : new(got.Url); p.Update(); }); }); Open(new("phone", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 320, PhoneRows));
+    }
+    void StopPhone() { phoneTry++; phone?.Dispose(); phone = null; phoneCode = null; if (panel is { Id: "phone" }) ClosePanel(); }
     List<Row> PhoneRows() {
-        List<Row> rows = [new() { Header = true, Text = L.T("Envoyer au téléphone") }]; if (phone is null) { if (phoneFailed) rows.Add(new() { Text = L.T("Aucun fichier, ou pas de réseau"), Glyph = "\uE946" }); return rows; }
+        List<Row> rows = [new() { Header = true, Text = L.T("Envoyer au téléphone") }]; if (phone is null) { rows.Add(new() { Text = L.T(phoneFailed ? "Aucun fichier, ou pas de réseau" : "Chargement…"), Glyph = phoneFailed ? "\uE946" : "\uE895" }); return rows; }
         rows.Add(new() { Tall = 236, Draw = PaintQr }); rows.Add(new() { Text = L.T("Scanne, sur le même Wi-Fi"), Glyph = "\uE701" }); rows.Add(new() { Text = L.T("Se ferme dans {0}", Countdown.Text(phone.End - DateTime.UtcNow)), Glyph = "\uE916" }); rows.Add(new() { Text = L.T("Arrêter le partage"), Glyph = "\uE71A", Click = StopPhone }); return rows;
     }
     void PaintQr(RectangleF r, float a, Color4 ink) {
@@ -136,7 +148,7 @@ sealed partial class BarUi {
         void Go(int? m) { awake.Start(m is { } x ? TimeSpan.FromMinutes(x) : null, DateTime.UtcNow); awakeShown = Stage.Now; panel?.Update(); } List<Row> rows = [new() { Header = true, Text = L.T("PC éveillé"), Detail = !awake.On ? null : awake.Until is { } u ? Countdown.Text(u - DateTime.UtcNow) : L.T("Sans limite") }, new() { Cells = [new(Span(30), () => Go(30)), new(Span(60), () => Go(60)), new(Span(120), () => Go(120))] }, new() { Text = L.T("Sans limite"), Glyph = "\uE945", Click = () => Go(null) }];
         if (awake.On) rows.Add(new() { Text = L.T("Laisser le PC dormir"), Glyph = "\uE708", Click = () => { awake.Stop(); panel?.Update(); } }); rows.Add(new() { Text = L.T("S'arrête seul à 15 % de batterie"), Glyph = "\uE851" }); return rows;
     }
-    internal void OpenMini(nint window) { ClosePanel(); mini?.Dispose(); mini = MiniWindow.Open(window, st.Screen, (int)(settings.MiniWidth * st.Scale)); if (mini is not null) { var m = mini; m.Closed += () => { int w = (int)(m.LastWidth / st.Scale); if (w >= 160) { settings.MiniWidth = w; settings.Clamp(); dirtySettings = true; } }; Award("mini"); } }
+    internal void OpenMini(nint window) { ClosePanel(); mini?.Dispose(); mini = MiniWindow.Open(window, st.Screen, (int)(settings.MiniWidth * st.Scale), f => st.Nested(f)); if (mini is not null) { var m = mini; m.Closed += () => { int w = (int)(m.LastWidth / st.Scale); if (w >= 160) { settings.MiniWidth = w; settings.Clamp(); dirtySettings = true; } }; Award("mini"); } }
     List<Row> MiniRows() {
         List<Row> rows = [new() { Header = true, Text = L.T("Mini-fenêtre") }, .. apps.Entries.SelectMany(e => e.Windows.Select(w => new Row { Text = w.Title, IconId = e.AppId, Click = () => OpenMini(w.Handle) }))]; if (rows.Count == 1) rows.Add(new() { Text = L.T("Aucune fenêtre ouverte"), Glyph = "\uE946" });
         if (mini is { Alive: true }) rows.Add(new() { Text = L.T("Fermer la mini-fenêtre"), Glyph = "\uE8BB", Click = () => { mini?.Dispose(); mini = null; ClosePanel(); } }); return rows;

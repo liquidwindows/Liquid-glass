@@ -33,7 +33,7 @@ sealed partial class BarUi : IDisposable {
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend(bool on) { suspended = on; if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
     void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
-        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); AcceptFiles(); ApplyLook(); Relayout(); }
+        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
         if (!st.Shown) Prepare(); visibility.Update(new(true, false, false, false), Time);
@@ -42,7 +42,7 @@ sealed partial class BarUi : IDisposable {
     void Prepare() { quiet = Full && settings.GameMode; st.NoSource = quiet; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.UseCapture = Desktop.Transparency && st.TestSource is null && !quiet; }
     static TimeSpan Time => TimeSpan.FromSeconds(Stage.Now);
     void Watch(bool on) { media.Active = settings.Player && (sleep.End is not null || !suspended && (on || InCinema || settings.PlayerStay || settings.Announce || settings.SongHistory || settings.Cinema.Saver)); media.All = settings.AllPlayers && media.Real; widgets.Active = on && settings.Widget is "meteo" or "systeme" && on; }
-    void OnHidden() { dragRow = -1; EndGrip(); EndAppDrag(); previews.Sync([]); sys.MixerOn = InCinema; bass.Active = InCinema; SaveSongs(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
+    void OnHidden() { SaveTrophies(); games.Save(); dragRow = -1; EndGrip(); EndAppDrag(); previews.Sync([]); sys.MixerOn = InCinema; bass.Active = InCinema; SaveSongs(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
     void OnSecond() {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
@@ -58,7 +58,7 @@ sealed partial class BarUi : IDisposable {
         bool inside = new RectangleF(x0, layout.Bar.Y, x1 - x0, st.Win.Bounds.Height - layout.Bar.Y).Contains(p) || panel is not null && RectangleF.Inflate(Rect(panelShape), 0, PanelGap * S).Contains(p);
         bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null; edgeTouched = false;
         bool pressed = (Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) < 0 && TestPointer is null;
-        if (pressed && panel is not null && !inside && dragRow < 0) ClosePanel();
+        if (pressed && panel is not null && !inside && dragRow < 0 && !wiping) ClosePanel();
         if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping || dragApp is not null || Ringing || BatteryRinging || ToolsHold, Full), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
         SaveIfNeeded(false);
     }
@@ -233,7 +233,7 @@ sealed partial class BarUi : IDisposable {
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
     bool CanStay => settings.Player && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
-    bool Busy() => MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
+    bool Busy() => MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (CanStay || player.Shape is not null) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
         if (lastE > 0.95f) return BarLayout.HitTest(layout, p); if (!player.Usable || layout.Media is not { } m) return default;
         for (int i = m.Count - 1; i >= 0; i--) if (m[i].Contains(p)) return new(HitKind.Media, i); return default;
@@ -389,6 +389,7 @@ sealed partial class BarUi : IDisposable {
 
     // --- Souris -------------------------------------------------------------
     nint? OnMessage(uint m, nint w, nint l) {
+        if (m == 0x16 && w != 0) { SaveIfNeeded(true); games.Save(); SaveTrophies(); SaveSongs(); return 0; } // la session se ferme
         if (m == 0x113 && w == Stage.NestedTimer) { st.Tick(); return 0; }
         if (m == ShellHook) { OnShell(w, l); return 0; }
         if (m == NativeTaskbar.TaskbarCreated) { if (replace) native.OnExplorerRestart(); return 0; }

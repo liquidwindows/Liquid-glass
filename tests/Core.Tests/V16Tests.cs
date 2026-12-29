@@ -21,9 +21,9 @@ public class AwakePlanTests {
 public class DownloadsTests {
     [Fact] public void Follows_growing_files_only() {
         var d = new Downloads(); Assert.False(d.Step([("jeu.zip.crdownload", 10), ("photo.png", 5)], 0)); Assert.Equal(1, d.Active); Assert.Equal("jeu.zip", d.Name); d.Step([("jeu.zip.crdownload", 10)], 19); Assert.Equal(1, d.Active); d.Step([("jeu.zip.crdownload", 10)], 21); Assert.Equal(0, d.Active);
-        d.Step([("jeu.zip.crdownload", 30)], 22); Assert.Equal(30, d.Bytes); Assert.True(d.Step([("jeu.zip", 40)], 23)); Assert.Equal(0, d.Active); Assert.False(d.Step([], 24));
+        d.Step([("jeu.zip.crdownload", 30)], 22); Assert.Equal(30, d.Bytes); Assert.True(d.Step([("jeu.zip", 40)], 23)); Assert.Equal(0, d.Active); Assert.False(d.Step(Array.Empty<(string, long)>(), 24));
     }
-    [Fact] public void Old_leftover_vanishing_is_not_a_finish() { var d = new Downloads(); d.Step([("a.part", 1)], 0); Assert.False(d.Step([], 60)); }
+    [Fact] public void Old_leftover_vanishing_is_not_a_finish() { var d = new Downloads(); d.Step([("a.part", 1)], 0); Assert.False(d.Step(Array.Empty<(string, long)>(), 60)); }
     [Theory] [InlineData("Unconfirmed 1234.crdownload", "")] [InlineData("Non confirmé 77.crdownload", "")] [InlineData("cours.pdf.part", "cours.pdf")] public void Hides_temporary_names(string n, string want) => Assert.Equal(want, Downloads.Title(n));
     [Fact] public void Weight_in_both_languages() { Assert.Equal("1,5 Go", Downloads.Weight(1610612736, false)); Assert.Equal("1.5 GB", Downloads.Weight(1610612736, true)); Assert.Equal("300 Mo", Downloads.Weight(314572800, false)); }
 }
@@ -82,4 +82,16 @@ public class LiquidTests {
     [Fact] public void Fog_is_wiped_then_comes_back() { var f = new Fog(80, 40); f.Wipe(10, 20, 60, 20, 5); Assert.Equal(0, f[30, 20]); Assert.Equal(1, f[30, 35]); f.Wipe(-50, -50, 200, 90, 6); for (int i = 0; i < 400; i++) f.Step(0.1f); Assert.Equal(1, f[30, 20]); Assert.Equal(0, f.Drips); }
     [Fact] public void Pet_mood() { Assert.Equal(Mood.Happy, PetMind.Of(true, true, 1, 0, 12)); Assert.Equal(Mood.Worried, PetMind.Of(false, true, 1, 0, 12)); Assert.Equal(Mood.Dance, PetMind.Of(false, false, 0.5f, 99, 12)); Assert.Equal(Mood.Awake, PetMind.Of(false, false, 0, 10, 12)); Assert.Equal(Mood.Asleep, PetMind.Of(false, false, 0, 10, 2)); }
     [Fact] public void Settings_refuse_nonsense() { var s = new Settings { Pet = "x", Matter = "x", PetWear = "x", MatterPower = float.NaN, Lessons = "file:///c:/x" }; s.Clamp(); Assert.Equal(("chat", "verre", "", 0.8f, null), (s.Pet, s.Matter, s.PetWear, s.MatterPower, s.Lessons)); }
+}
+public class ReviewTests {
+    static readonly DateTime Now = new(2026, 12, 29, 12, 0, 0);
+    static string Cal(string more) => $"BEGIN:VEVENT\nSUMMARY:X\nDTSTART:20261201T100000\n{more}\nEND:VEVENT";
+    [Theory] [InlineData("DTEND:20261201T110000\nRRULE:FREQ=DAILY;UNTIL=99991231")] [InlineData("RRULE:FREQ=WEEKLY;BYDAY=MO;BYDAY=TU")] [InlineData("DTEND:99991231T235959\nRRULE:FREQ=DAILY")] [InlineData("DTEND;TZID=Nulle/Part:20261201T110000\nRRULE:FREQ=DAILY")]
+    public void Strange_calendars_do_not_break(string more) { var l = Lessons.Parse(Cal(more)); Assert.Equal(1, l.Count); Assert.All(l.Next(Now), x => Assert.True(x.End > Now)); }
+    [Fact] public void Old_series_keep_their_rhythm_and_are_fast() { var ics = string.Concat(Enumerable.Range(0, 400).Select(i => "BEGIN:VEVENT\nSUMMARY:X\nDTSTART:20160104T080000\nDTEND:20160104T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2\nEND:VEVENT\n")); var l = Lessons.Parse(ics); var w = System.Diagnostics.Stopwatch.StartNew(); var n = l.Next(Now, 400); Assert.True(w.ElapsedMilliseconds < 300); Assert.All(n, x => { Assert.Equal(DayOfWeek.Monday, x.Start.DayOfWeek); Assert.Equal(0, (x.Start.Date - new DateTime(2016, 1, 4)).Days % 14); }); Assert.NotEmpty(n); }
+    [Fact] public void Paused_download_does_not_shut_down() { var d = new Downloads(); d.Step([("a.crdownload", 1)], 0); d.Step([("a.crdownload", 2)], 5); d.Step([("a.crdownload", 2)], 500); Assert.Equal((0, 1), (d.Active, d.Pending)); d.Step(Array.Empty<(string, long)>(), 501); Assert.Equal(0, d.Pending); }
+    [Fact] public void Old_leftover_is_ignored() { var d = new Downloads(); d.Step([("vieux.part", 9, false)], 0); Assert.Equal((0, 0), (d.Active, d.Pending)); d.Step([("vieux.part", 10, false)], 2); Assert.Equal((1, 1), (d.Active, d.Pending)); }
+    [Fact] public void Waking_up_gives_a_full_minute() { var p = new ShutdownPlan(); p.In(TimeSpan.FromMinutes(30), Now); var late = Now.AddMinutes(30.5); p.Resumed(late); Assert.False(p.Step(late, false)); Assert.Equal(60, p.Left(late)); Assert.True(p.Step(late.AddSeconds(60), false)); p.In(TimeSpan.FromMinutes(30), Now); p.Resumed(Now.AddHours(8)); Assert.False(p.Step(Now.AddHours(8), false)); Assert.False(p.Armed); }
+    [Fact] public void Small_files_have_a_size() { Assert.Equal("200 Ko", Downloads.Weight(204800, false)); Assert.Equal("1 KB", Downloads.Weight(12, true)); Assert.Equal("0 Ko", Downloads.Weight(0, false)); }
+    [Fact] public void Damaged_play_time_is_repaired() { var t = System.Text.Json.JsonSerializer.Deserialize<PlayTime>("{\"Days\":null,\"Names\":null}")!; t.Repair(); Assert.Equal(0, t.All); t = System.Text.Json.JsonSerializer.Deserialize<PlayTime>("{\"Days\":{\"2026-12-28\":null}}")!; t.Repair(); Assert.Equal(0, t.All); }
 }
