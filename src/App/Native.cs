@@ -64,6 +64,13 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern nint LoadCursorW(nint i, nint n);
     [DllImport("user32")] public static extern nint SetCursor(nint c);
     [DllImport("user32")] public static extern bool LockWorkStation();
+    [DllImport("advapi32")] static extern bool OpenProcessToken(nint p, uint access, out nint t);
+    [DllImport("advapi32")] static extern bool GetTokenInformation(nint t, int kind, out int v, int n, out int need);
+    /// La fenetre appartient a une appli lancee en administrateur. Acces refuse : c'en est une aussi.
+    public static bool Elevated(nint h) {
+        if (h == 0 || Environment.IsPrivilegedProcess) return false; GetWindowThreadProcessId(h, out var pid); nint p = OpenProcess(0x1000, false, pid); if (p == 0) return true;
+        bool ok = OpenProcessToken(p, 8, out var t); CloseHandle(p); if (!ok) return true; ok = GetTokenInformation(t, 20, out int v, 4, out _); CloseHandle(t); return !ok || v != 0;
+    }
     [DllImport("powrprof")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool IsPwrHibernateAllowed();
     [DllImport("user32")] public static extern void keybd_event(byte vk, byte scan, uint f, nint x);
     [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, out int v, uint f);

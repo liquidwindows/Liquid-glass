@@ -19,7 +19,9 @@ static class Desktop {
     /// Presentation, ou appli qui demande a ne pas etre derangee.
     public static bool Presenting() => Native.SHQueryUserNotificationState(out int s) == 0 && s is 2 or 3 or 4;
     static unsafe string ClassOf(nint h) { var b = stackalloc char[64]; return new(b, 0, Native.GetClassNameW(h, b, 64)); }
-    public static void OpenStart() { Native.keybd_event(0x5B, 0, 0, 0); Native.keybd_event(0x5B, 0, 2, 0); }
+    /// Le meme raccourci que ferait la personne au clavier. Windows l'ignore si une appli administrateur est devant : la barre passe alors devant elle.
+    public static void Keys(nint bar, params byte[] k) { if (Native.Elevated(Native.GetForegroundWindow())) Native.SetForegroundWindow(bar); foreach (var b in k) Native.keybd_event(b, 0, 0, 0); foreach (var b in k.Reverse()) Native.keybd_event(b, 0, 2, 0); }
+    public static void OpenStart(nint bar) => Keys(bar, 0x5B);
     public static bool Animations => !Native.SystemParametersInfoW(0x1042, 0, out int v, 0) || v != 0;
     public static bool Transparency => new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled;
 }

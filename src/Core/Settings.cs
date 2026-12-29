@@ -55,8 +55,8 @@ public sealed class Settings {
     public bool Notices { get; set; } public int NoticeSeconds { get; set; } = 5; public bool NoticeText { get; set; } = true; public float NoticeSound { get; set; } public bool NoticeAlone { get; set; } public List<NoticeRule> NoticeRules { get; set; } = [];
     /// « Ne pas deranger » : sans limite, jusqu'a une heure, a horaires fixes ou en plein ecran. `QuietSkip` : horaires ignores jusque-la.
     public bool QuietOn { get; set; } public DateTime? QuietUntil { get; set; } public DateTime? QuietSkip { get; set; } public bool QuietHours { get; set; } public int QuietFrom { get; set; } = 23; public int QuietTo { get; set; } = 8; public bool QuietFull { get; set; } = true;
-    /// Style d'avant le dernier style recu, pour y revenir.
-    public string? StyleBefore { get; set; }
+    /// Ce que chaque style recu a remplace, du plus ancien au plus recent.
+    public List<string> StylesBefore { get; set; } = [];
     /// Lecteur en plein ecran.
     public Cinema Cinema { get; set; } = new();
     public bool Player { get; set; } = true; public bool AutoUpdate { get; set; } = true;
@@ -80,7 +80,7 @@ public sealed class Settings {
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new() { Locked = true }; }
     }
     static float Unit(float v, float bad) => float.IsFinite(v) ? Math.Clamp(v, 0, 1) : bad;
-    public void Clamp() { if (StyleBefore?.Length > Style.MaxText) StyleBefore = null; NoticeSeconds = Math.Clamp(NoticeSeconds, 2, 15); NoticeSound = float.IsFinite(NoticeSound) ? Math.Clamp(NoticeSound, 0, 1) : 0; QuietFrom = Math.Clamp(QuietFrom, 0, 23); QuietTo = Math.Clamp(QuietTo, 0, 23);
+    public void Clamp() { StylesBefore ??= []; StylesBefore.RemoveAll(x => x is null || x.Length > Style.MaxText); while (StylesBefore.Count > Style.MaxBefore) StylesBefore.RemoveAt(1); NoticeSeconds = Math.Clamp(NoticeSeconds, 2, 15); NoticeSound = float.IsFinite(NoticeSound) ? Math.Clamp(NoticeSound, 0, 1) : 0; QuietFrom = Math.Clamp(QuietFrom, 0, 23); QuietTo = Math.Clamp(QuietTo, 0, 23);
         NoticeRules = (NoticeRules ?? []).Where(r => r is { Id.Length: > 0, Rule: "non" or "toujours" }).DistinctBy(r => r.Id.ToLowerInvariant()).Take(200).ToList(); foreach (var r in NoticeRules) r.Name ??= r.Id;
         MatterPower = float.IsFinite(MatterPower) ? Math.Clamp(MatterPower, 0.2f, 1) : 0.8f; if (Matter is not ("verre" or "metal" or "bulle")) Matter = "verre"; if (Pet is not ("chat" or "lapin" or "ours" or "aucun")) Pet = "chat"; if (PetWear is not ("" or "noeud" or "couronne" or "lunettes" or "casque")) PetWear = ""; MiniWidth = Math.Clamp(MiniWidth, 200, 1200); WeekTold ??= ""; if (Lessons is not null) Lessons = Core.Lessons.Link(Lessons); Cinema ??= new(); Cinema.Clamp(); ShinePower = float.IsFinite(ShinePower) ? Math.Clamp(ShinePower, 0.2f, 2) : 1; BatteryLevel = Math.Clamp(BatteryLevel, 5, 50); PlayerX = Unit(PlayerX, 1); PlayerY = Unit(PlayerY, 1); ThemeHue = Unit(ThemeHue, 0.55f); ThemeAmount = Unit(ThemeAmount, 0.6f); if (!Themes.All.Any(t => t.Id == Theme)) Theme = "verre"; Order?.RemoveAll(o => o is null);
         Size = Math.Clamp(Size, 0.8f, 1.3f); Strength = Math.Clamp(Strength, 0, 2); Blur = Math.Clamp(Blur, 0, 3); Contrast = Math.Clamp(Contrast, 0, 1); BassPower = Math.Clamp(BassPower, 0.2f, 2); PcPower = Math.Clamp(PcPower, 0.2f, 2); VoicePower = Math.Clamp(VoicePower, 0.2f, 2); LyricSize = float.IsFinite(LyricSize) ? Math.Clamp(LyricSize, 0.8f, 1.8f) : 1; LyricShift = float.IsFinite(LyricShift) ? Math.Clamp(LyricShift, -1.5f, 1.5f) : 0; RimPower = float.IsFinite(RimPower) ? Math.Clamp(RimPower, 0.3f, 1.5f) : 1; if (BassMode is not ("vague" or "pulsation" or "saut" or "tremblement")) BassMode = "vague"; if (Stretch is not ("titres" or "taille" or "classique")) Stretch = "titres";

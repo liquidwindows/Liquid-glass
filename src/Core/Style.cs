@@ -46,10 +46,28 @@ public sealed class Style {
         } catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException or NotSupportedException) { return null; }
         return r.HasBar || r.HasPlayer ? r : null;
     }
-    public void Apply(Settings s, bool withBar, bool withPlayer) {
-        if (withBar) foreach (var (p, v) in bar) p.SetValue(s, v);
-        // Les elements sont recopies sur place : le grand lecteur ouvert garde les siens. Copies, car le meme style peut servir deux fois.
-        if (withPlayer) foreach (var (p, v) in player) if (v is Block b && p.GetValue(s.Cinema) is Block mine) mine.Take(b); else p.SetValue(s.Cinema, v);
-        s.Clamp();
+    /// Valeurs corrigees avant d'etre posees : le grand lecteur ouvert les lit depuis un autre thread.
+    /// `mine` : retour a son propre style. Sinon, un style recu ne rallume jamais les paroles, qui interrogent un site.
+    public void Apply(Settings s, bool withBar, bool withPlayer, bool mine = false) {
+        if (withBar && HasBar) { var t = new Settings(); foreach (var (p, v) in bar) p.SetValue(t, v); t.Clamp(); foreach (var (p, _) in bar) p.SetValue(s, p.GetValue(t)); }
+        if (!withPlayer || !HasPlayer) return; var c = new Cinema(); foreach (var (p, v) in player) if (v is Block b) ((Block)p.GetValue(c)!).Take(b); else p.SetValue(c, v);
+        c.Clamp(); if (!mine) c.Lyrics.On &= s.Cinema.Lyrics.On; foreach (var (p, v) in player) if (v is Block) ((Block)p.GetValue(s.Cinema)!).Take((Block)p.GetValue(c)!); else p.SetValue(s.Cinema, p.GetValue(c));
+    }
+
+    // --- Retour en arriere : chaque style recu garde seulement ce qu'il a remplace ---------------
+    public const int MaxBefore = 10;
+    public void Take(Settings s, bool withBar, bool withPlayer) {
+        withBar &= HasBar; withPlayer &= HasPlayer; if (!withBar && !withPlayer) return; string old = Export(s, withBar, withPlayer); Apply(s, withBar, withPlayer); if (Export(s, withBar, withPlayer) == old) return;
+        s.StylesBefore.Add(old); if (s.StylesBefore.Count > MaxBefore) s.StylesBefore.RemoveAt(1); // le tout premier, le sien, reste toujours
+    }
+    public static bool CanUndo(Settings s, bool playerOnly) => s.StylesBefore.Any(x => Read(x) is { } b && (!playerOnly || b.HasPlayer));
+    /// Defait le dernier style recu. `playerOnly` : seulement sa partie grand lecteur ; la partie barre reste a defaire.
+    public static bool Undo(Settings s, bool playerOnly) {
+        for (int i = s.StylesBefore.Count - 1; i >= 0; i--) {
+            if (Read(s.StylesBefore[i]) is not { } b) { s.StylesBefore.RemoveAt(i); continue; } if (playerOnly && !b.HasPlayer) continue;
+            if (playerOnly && b.HasBar) { var j = JsonNode.Parse(s.StylesBefore[i])!.AsObject(); j.Remove("Player"); s.StylesBefore[i] = j.ToJsonString(); } else s.StylesBefore.RemoveAt(i);
+            b.Apply(s, !playerOnly, true, mine: true); return true;
+        }
+        return false;
     }
 }

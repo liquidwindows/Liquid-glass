@@ -11,20 +11,26 @@ sealed partial class BarUi {
     void OpenShare() { shareNote = shareFile = takeNote = ""; Open(new("share", panel?.Anchor ?? layout.Bar.X, 350, ShareRows)); }
     List<Row> ShareRows() {
         List<Row> rows = [new() { Header = true, Text = L.T("Partager mon style") }, new() { Text = L.T("Partager"), Glyph = "\uE771", Detail = L.T(Parts[shareWhat].Name), Click = () => { shareWhat = (shareWhat + 1) % Parts.Length; shareNote = shareFile = ""; panel?.Update(); } },
-            new() { Text = L.T("Copier le code"), Glyph = "\uE8C8", Detail = shareNote.Length > 0 ? L.T(shareNote) : null, Click = () => { shareNote = CopyStyle(shareWhat); panel?.Update(); } }, new() { Text = L.T("Créer un fichier"), Glyph = "\uE72D", Detail = shareFile.Length > 0 ? L.T(shareFile) : null, Click = () => { shareFile = SaveStyle(shareWhat); panel?.Update(); } },
+            new() { Text = L.T("Copier le code"), Glyph = "\uE8C8", Detail = shareNote.Length > 0 ? L.T(shareNote) : null, Click = () => CopyStyle(shareWhat, t => { shareNote = t; if (panel?.Id == "share") panel.Update(); }) }, new() { Text = L.T("Créer un fichier"), Glyph = "\uE72D", Detail = shareFile.Length > 0 ? L.T(shareFile) : null, Click = () => { shareFile = SaveStyle(shareWhat); panel?.Update(); } },
             new() { Text = L.T("Rien de personnel n'est dedans"), Glyph = "\uE72E" }, new() { Header = true, Text = L.T("Style reçu") },
             new() { Text = L.T("Coller un code"), Glyph = "\uE77F", Detail = takeNote.Length > 0 ? L.T(takeNote) : null, Click = PasteStyle }, new() { Text = L.T("Ouvrir un fichier"), Glyph = "\uE8E5", Click = PickStyle }];
-        if (settings.StyleBefore is not null) rows.Add(new() { Text = L.T("Revenir à mon style d'avant"), Glyph = "\uE7A7", Click = UndoStyle }); return rows;
+        if (Style.CanUndo(settings, false)) rows.Add(new() { Text = L.T("Revenir à mon style d'avant"), Glyph = "\uE7A7", Click = UndoStyle }); return rows;
     }
-    string CopyStyle(int what) { if (TestPointer is not null) { TestClip = Style.Code(MyStyle(what)); return "Copié"; } try { System.Windows.Forms.Clipboard.SetText(Style.Code(MyStyle(what))); return "Copié"; } catch (System.Runtime.InteropServices.ExternalException) { return "Impossible"; } }
+    void CopyStyle(int what, Action<string> then) { var code = Style.Code(MyStyle(what)); Clip(() => { System.Windows.Forms.Clipboard.SetText(code); return code; }, t => then(t is null ? ClipBusy : "Copié"), code); }
+    const string ClipBusy = "Presse-papiers occupé";
+    /// Hors du thread d'affichage : Windows attend une seconde quand une autre appli tient le presse-papiers. Null : occupe.
+    void Clip(Func<string> job, Action<string?> then, string? put = null) {
+        if (TestPointer is not null) { if (put is not null) TestClip = put; then(TestClip); return; }
+        var t = new Thread(() => { string? got; try { got = job(); } catch (System.Runtime.InteropServices.ExternalException) { got = null; } st.Post(() => then(got)); }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+    }
+    void Pasted(Action<string?> then) => Clip(System.Windows.Forms.Clipboard.GetText, then);
     string SaveStyle(int what) {
         try { var dir = TestDesktop ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); string name = L.T("Mon style"), f = Path.Combine(dir, name + Style.Extension); for (int i = 2; File.Exists(f); i++) f = Path.Combine(dir, $"{name} {i}{Style.Extension}"); File.WriteAllText(f, MyStyle(what)); return "Sur le Bureau"; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "Impossible"; }
     }
     /// Essais : ni le Bureau ni le presse-papiers de la personne ne sont touches.
     public string? TestDesktop; public string TestClip = "";
-    string Pasted() { if (TestPointer is not null) return TestClip; try { return System.Windows.Forms.Clipboard.GetText(); } catch (System.Runtime.InteropServices.ExternalException) { return ""; } }
-    void PasteStyle() { string t = Pasted(); Receive(t); }
+    void PasteStyle() => Pasted(t => { if (t is null) { takeNote = ClipBusy; if (panel?.Id == "share") panel.Update(); } else Receive(t); });
     void PickStyle() {
         ClosePanel(); var t = new Thread(() => { using var d = new OpenFileDialog { Title = L.T("Ouvrir un style Liquid Windows"), Filter = L.T("Style") + $"|*{Style.Extension};*{ThemeFile.Extension}" }; if (d.ShowDialog() == DialogResult.OK) ReadStyle(d.FileName); }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
@@ -40,14 +46,13 @@ sealed partial class BarUi {
         if (g.HasBar && g.HasPlayer) rows.Add(Use("Tout appliquer", "\uE73E", true, true)); if (g.HasBar) rows.Add(Use("Appliquer à la barre", "\uE771", true, false)); if (g.HasPlayer) rows.Add(Use("Appliquer au grand lecteur", "\uE740", false, true));
         rows.Add(new() { Text = L.T("Tu pourras revenir en arrière"), Glyph = "\uE946" }); rows.Add(new() { Text = L.T("Annuler"), Glyph = "\uE711", Click = () => { got = null; ClosePanel(); } }); return rows;
     }
-    public void TakeStyle(Style g, bool bar, bool player) { settings.StyleBefore = MyStyle(0); g.Apply(settings, bar, player); got = null; ApplyLook(); dirtySettings = true; }
-    /// Un deuxieme clic revient au style recu.
-    void UndoStyle() { if (Style.Read(settings.StyleBefore) is { } b) TakeStyle(b, true, true); else { settings.StyleBefore = null; dirtySettings = true; } panel?.Update(); }
+    public void TakeStyle(Style g, bool bar, bool player) { g.Take(settings, bar, player); got = null; ApplyLook(); dirtySettings = true; }
+    void UndoStyle() { Style.Undo(settings, false); ApplyLook(); dirtySettings = true; panel?.Update(); }
     /// Demandes venues du menu du grand lecteur ; la reponse s'affiche dans l'ecran.
     void ShareFromCinema(string what) => st.Post(() => {
-        if (!InCinema) return; string say; if (what == "code") say = CopyStyle(2) == "Copié" ? "Code copié" : "Impossible"; else if (what == "fichier") say = SaveStyle(2);
-        else if (what == "retour") { if (Style.Read(settings.StyleBefore) is not { } b) return; TakeStyle(b, false, true); say = "Style d'avant remis"; }
-        else { string t = Pasted(); if (Style.Read(t) is not { HasPlayer: true } g) say = "Style non reconnu"; else { TakeStyle(g, false, true); say = "Style appliqué"; } }
-        cinema!.Say(L.T(say), 2.5);
+        void Say(string t) => cinema?.Say(L.T(t), 2.5); if (!InCinema) return;
+        if (what == "code") CopyStyle(2, t => Say(t == "Copié" ? "Code copié" : t)); else if (what == "fichier") Say(SaveStyle(2));
+        else if (what == "retour") { if (Style.Undo(settings, true)) { dirtySettings = true; Say("Style d'avant remis"); } }
+        else Pasted(t => { if (t is null) Say(ClipBusy); else if (Style.Read(t) is not { HasPlayer: true } g) Say("Style non reconnu"); else { TakeStyle(g, false, true); Say("Style appliqué"); } });
     });
 }

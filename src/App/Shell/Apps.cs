@@ -93,9 +93,17 @@ sealed unsafe class Apps : IDisposable {
         dirty = true; return r;
     }
     public void Launch(AppEntry e) => Open(LaunchOf(e));
-    public static void Open(string what, Action? done = null, Action? failed = null, string verb = "") {
+    /// Programmes qui en font tourner d'autres : leur donner le fichier n'ouvrirait pas la bonne appli.
+    static readonly string[] Hosts = ["java", "javaw", "python", "pythonw", "explorer", "applicationframehost", "mmc", "rundll32"];
+    /// Ouvre un fichier recent avec l'appli choisie ; a defaut, avec celle prevue par Windows.
+    public void OpenWith(AppEntry e, string path) {
+        if (e.AppId.Contains('!')) { Recents.Open(e.AppId, path, () => Open(path)); return; }
+        string? exe = e.Windows.Count > 0 ? PathOf(e.Windows[0].Handle) : null; if (exe is null && LaunchOf(e) is var l && !l.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) exe = l;
+        if (exe is null || Hosts.Contains(Path.GetFileNameWithoutExtension(exe).ToLowerInvariant())) Open(path); else Open(exe, null, () => Open(path), "", "\"" + path + "\"");
+    }
+    public static void Open(string what, Action? done = null, Action? failed = null, string verb = "", string args = "") {
         var t = new Thread(() => {
-            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, Verb = verb, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
+            try { Process.Start(new ProcessStartInfo(what, args) { UseShellExecute = true, Verb = verb, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
             catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); failed?.Invoke(); }
         }); t.SetApartmentState(ApartmentState.STA); t.Start();
     }

@@ -7,7 +7,8 @@ static class Power {
     public static void Off() => Ask("/s /t 0"); public static void Restart() => Ask("/r /t 0"); public static void LogOff() => Ask("/l");
     static void Ask(string what) { try { using var _ = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), what) { CreateNoWindow = true, UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception e) { Console.Error.WriteLine($"session : {e.Message}"); } }
     /// Hors du thread d'affichage : l'appel ne revient qu'au reveil.
-    public static void Sleep(bool deep) => Task.Run(() => Application.SetSuspendState(deep ? PowerState.Hibernate : PowerState.Suspend, false, false));
+    /// Certains portables recents refusent cette veille : eteindre l'ecran les fait alors s'endormir d'eux-memes.
+    public static void Sleep(bool deep, nint window) => Task.Run(() => { if (Application.SetSuspendState(deep ? PowerState.Hibernate : PowerState.Suspend, false, false)) return; Console.Error.WriteLine("veille refusee"); if (!deep) Native.PostMessageW(window, 0x112, 0xF170, 2); });
     public static readonly bool CanHibernate = Native.IsPwrHibernateAllowed();
     static bool awake;
     /// A appeler depuis le meme thread : Windows oublie la demande quand il se termine.

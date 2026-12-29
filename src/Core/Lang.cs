@@ -110,6 +110,6 @@ public static class L {
         ["Coller un code"] = "Paste a code", ["Ouvrir un fichier"] = "Open a file", ["Revenir à mon style d'avant"] = "Go back to my previous style", ["Mon style"] = "My style",
         ["Ouvrir un style Liquid Windows"] = "Open a Liquid Windows style", ["Style"] = "Style", ["Style non reconnu"] = "Style not recognized", ["Tout appliquer"] = "Apply everything",
         ["Appliquer à la barre"] = "Apply to the bar", ["Appliquer au grand lecteur"] = "Apply to the big player", ["Tu pourras revenir en arrière"] = "You can go back afterwards", ["Partager ce style"] = "Share this style",
-        ["Code copié"] = "Code copied", ["Style appliqué"] = "Style applied", ["Style d'avant remis"] = "Previous style restored",
+        ["Presse-papiers occupé"] = "Clipboard is busy", ["Terminal (administrateur)"] = "Terminal (administrator)", ["Code copié"] = "Code copied", ["Style appliqué"] = "Style applied", ["Style d'avant remis"] = "Previous style restored",
     };
 }
