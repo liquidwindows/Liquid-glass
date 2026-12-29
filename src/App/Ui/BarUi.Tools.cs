@@ -7,7 +7,7 @@ using Color4 = LiquidWindows.Ui.Ink;
 
 namespace LiquidWindows.Ui;
 
-/// Outils de la 1.6 : ile, etagere, captures, telephone, mini-fenetre, extinction, PC eveille et applis bloquees.
+/// Outils ajoutes pour la 2.0 : ile, etagere, captures, telephone, mini-fenetre, extinction, PC eveille et applis bloquees.
 sealed partial class BarUi {
     Folders folders = new(); readonly ShutdownPlan off = new(); readonly AwakePlan awake = new(); readonly Shelf shelf = new(); MiniWindow? mini; PhoneShare? phone; Qr? phoneCode; bool phoneFailed, warnedOff; string dataDir = "";
     public ShutdownPlan Off => off; public AwakePlan AwakeNow => awake; public Shelf Files => shelf; public MiniWindow? Mini => mini; public PhoneShare? Phone => phone;

@@ -7,7 +7,7 @@ using Color4 = LiquidWindows.Ui.Ink;
 
 namespace LiquidWindows.Ui;
 
-/// Jeux et cours de la 1.6 : roulette, temps de jeu, succes, et les widgets horloge liquide, ping et prochain cours.
+/// Jeux et cours ajoutes pour la 2.0 : roulette, temps de jeu, succes, et les widgets horloge liquide, ping et prochain cours.
 sealed partial class BarUi {
     GameShelf games = null!; Trophies trophies = new(); bool trophyDirty; public Trophies TrophiesNow => trophies; public GameShelf Games => games; string TrophyFile => Path.Combine(dataDir, "succes.json");
     bool trophyLocked;

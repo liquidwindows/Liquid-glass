@@ -5,7 +5,7 @@ using Color4 = LiquidWindows.Ui.Ink;
 
 namespace LiquidWindows.Ui;
 
-/// Compagnons et effets de la 1.6 : goutte antistress, mascotte en verre, buee et fenetres aspirees.
+/// Compagnons et effets ajoutes pour la 2.0 : goutte antistress, mascotte en verre, buee et fenetres aspirees.
 sealed partial class BarUi {
     // --- Goutte antistress ------------------------------------------------------------
     readonly Droplet drop = new(); bool holdingDrop, dropHigh; float dropOut; int bounced; GlassShape dropShape; bool DropAway => drop.State != Droplet.Mode.Home; const float DropRadius = 13;

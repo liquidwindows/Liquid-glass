@@ -82,7 +82,7 @@ public static class L {
         ["Joue 100 heures"] = "Play for 100 hours", ["Dehors"] = "Outside", ["Une semaine sans jouer"] = "A week without playing", ["Plein"] = "Full", ["Charge la batterie à 100 %"] = "Charge the battery to 100%", ["Sur le fil"] = "Close call",
         ["Branche le PC sous 5 %"] = "Plug in the PC below 5%", ["Couche-tard"] = "Night owl", ["Programme l'extinction après minuit"] = "Schedule a shutdown after midnight", ["À l'heure"] = "On time", ["Ajoute ton emploi du temps"] = "Add your timetable", ["Réseau parfait"] = "Perfect network",
         ["Un ping sous 10 ms"] = "A ping under 10 ms", ["Décorateur"] = "Decorator", ["Essaie tous les thèmes"] = "Try every theme",
-        // 1.7 : notifications et « Ne pas deranger »
+        // 2.0 : notifications et « Ne pas deranger »
         ["Ne pas déranger"] = "Do not disturb", ["Notifications"] = "Notifications", ["Notification"] = "Notification", ["Afficher dans l'île"] = "Show in the island",
         ["Windows refuse l'accès"] = "Windows denies access", ["Autoriser"] = "Allow", ["Windows ne répond pas, j'attends"] = "Windows isn't responding, waiting", ["Couper les bulles de Windows"] = "Turn off Windows pop-ups",
         ["Me le rappeler avant de quitter"] = "Remind me before quitting", ["Montrer le texte"] = "Show the text", ["Durée"] = "Duration", ["Son de l'île"] = "Island sound",
@@ -92,7 +92,7 @@ public static class L {
         ["Elles arrivent avec leurs messages"] = "They show up with their messages", ["Toujours : passe aussi au calme"] = "Always: gets through quiet times too", ["Avant de quitter"] = "Before quitting", ["Les bulles de Windows sont coupées"] = "Windows pop-ups are turned off",
         ["Les remettre"] = "Turn them back on", ["Nouvelle notification"] = "New notification", [", {0} messages"] = ", {0} messages", ["{0} : {1}"] = "{0}: {1}",
         [" : {0}"] = ": {0}", ["{0} notification en attente"] = "{0} notification waiting", ["{0} notifications en attente"] = "{0} notifications waiting", ["{0} ne passera plus dans l'île"] = "{0} won't show in the island anymore",
-        // 1.7 : Windows et partage de style
+        // 2.0 : Windows et partage de style
         ["Marche/arrêt"] = "Power", ["Éteindre"] = "Shut down", ["Redémarrer"] = "Restart", ["Mettre en veille"] = "Sleep",
         ["Veille prolongée"] = "Hibernate", ["Verrouiller"] = "Lock", ["Se déconnecter"] = "Sign out", ["Extinction programmée"] = "Scheduled shutdown",
         ["Bureau et fenêtres"] = "Desktop and windows", ["Afficher le Bureau"] = "Show the desktop", ["Toutes les fenêtres"] = "All windows", ["Nouveau bureau"] = "New desktop",
