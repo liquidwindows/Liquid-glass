@@ -11,7 +11,9 @@ Liquid Windows is a free taskbar for Windows 11 made of live liquid glass. It ta
 - **Live glass:** windows, videos and animated wallpapers bend behind the bar as they move.
 - **Apps:** pinned and open apps, live window previews, drag to reorder, message badges.
 - **Music player:** cover, title and controls for Spotify and other Windows media players. The bar's outline takes the colours of the cover, and lyrics can light up word by word.
-- **Controls:** sound, volume per app, brightness, network and battery in one panel.
+- **Full-screen player:** cover, lyrics and controls on the whole screen, with a ring equalizer and particles. You can move every element, change fonts, colours and background, or use it as a music screen saver.
+- **App search:** type a few letters to open an app.
+- **Controls:** sound, volume per app, brightness, network and battery in one panel, with a low battery alert.
 - **Widgets:** weather, clock, CPU and memory, notes, calendar and timer.
 - **Style:** light, dark, coloured and neon themes you can share as a small file.
 - **Game mode:** effects and screen capture stop in full screen.
@@ -72,7 +74,8 @@ Liquid Windows est une barre des tâches gratuite en verre liquide pour Windows 
 
 - **Applis :** aperçu des fenêtres en direct, icônes à ranger, pastilles de messages.
 - **Musique :** lecteur pour Spotify et d'autres, contours aux couleurs de la pochette, paroles mot par mot.
-- **Pratique :** volume par appli, météo, calendrier, minuteur, notes.
+- **Plein écran :** pochette, paroles et commandes sur tout l'écran, avec égaliseur rond et particules. Tout se déplace et se personnalise, et il peut servir d'écran de veille musical.
+- **Pratique :** recherche d'applis, alerte de batterie, volume par appli, météo, calendrier, minuteur, notes.
 - **Style :** thèmes clair, sombre, coloré et néon, à partager entre amis.
 
 L'appli est en français et en anglais. Elle suit la langue de Windows, et tu peux la changer dans « Réglages », puis « Langue / Language ».
