@@ -58,14 +58,21 @@ public sealed class Style {
     public const int MaxBefore = 10;
     public void Take(Settings s, bool withBar, bool withPlayer) {
         withBar &= HasBar; withPlayer &= HasPlayer; if (!withBar && !withPlayer) return; string old = Export(s, withBar, withPlayer); Apply(s, withBar, withPlayer); if (Export(s, withBar, withPlayer) == old) return;
-        s.StylesBefore.Add(old); if (s.StylesBefore.Count > MaxBefore) s.StylesBefore.RemoveAt(1); // le tout premier, le sien, reste toujours
+        s.StylesBefore = Trim([.. s.StylesBefore, old]);
+    }
+    /// Toujours une nouvelle liste : le menu du grand lecteur la lit depuis un autre thread. La plus ancienne copie de chaque partie, la sienne, n'est jamais retiree.
+    public static List<string> Trim(IEnumerable<string?> all) {
+        var l = all.Where(x => x is not null && x.Length <= MaxText).Select(x => (Text: x!, Style: Read(x))).Where(x => x.Style is not null).ToList();
+        while (l.Count > MaxBefore) { bool bar = false, player = false; int drop = l.FindIndex(x => { bool known = (!x.Style!.HasBar || bar) && (!x.Style.HasPlayer || player); bar |= x.Style.HasBar; player |= x.Style.HasPlayer; return known; }); l.RemoveAt(drop); }
+        return l.Select(x => x.Text).ToList();
     }
     public static bool CanUndo(Settings s, bool playerOnly) => s.StylesBefore.Any(x => Read(x) is { } b && (!playerOnly || b.HasPlayer));
     /// Defait le dernier style recu. `playerOnly` : seulement sa partie grand lecteur ; la partie barre reste a defaire.
     public static bool Undo(Settings s, bool playerOnly) {
-        for (int i = s.StylesBefore.Count - 1; i >= 0; i--) {
-            if (Read(s.StylesBefore[i]) is not { } b) { s.StylesBefore.RemoveAt(i); continue; } if (playerOnly && !b.HasPlayer) continue;
-            if (playerOnly && b.HasBar) { var j = JsonNode.Parse(s.StylesBefore[i])!.AsObject(); j.Remove("Player"); s.StylesBefore[i] = j.ToJsonString(); } else s.StylesBefore.RemoveAt(i);
+        var l = s.StylesBefore.ToList(); for (int i = l.Count - 1; i >= 0; i--) {
+            if (Read(l[i]) is not { } b) { l.RemoveAt(i); continue; } if (playerOnly && !b.HasPlayer) continue;
+            if (playerOnly && b.HasBar) { var j = JsonNode.Parse(l[i])!.AsObject(); j.Remove("Player"); l[i] = j.ToJsonString(); } else l.RemoveAt(i);
+            s.StylesBefore = l;
             b.Apply(s, !playerOnly, true, mine: true); return true;
         }
         return false;

@@ -435,7 +435,7 @@ sealed partial class BarUi : IDisposable {
         if (panel is not null && Rect(panelShape).Contains(p)) { if (closing || ClickTile(p, false)) return; int i = RowAt(p); if (i >= 0) { var r = panel.Rows[i]; if (ClickParts(r, RowRects().First(x => x.I == i).R, p)) return; if (r.Get is not null) r.GlyphClick?.Invoke(); else r.Click?.Invoke(); } return; }
         var h = Hit(p); string? was = closing ? null : panel?.Id; ClosePanel();
         switch (h.Kind) {
-            case HitKind.Start: Desktop.OpenStart(st.Win.Handle); break;
+            case HitKind.Start: Real("demarrer", () => Desktop.OpenStart(st.Win.Handle)); break;
             case HitKind.App: var e = apps.Entries[h.Index]; if (ModifiedClick(e)) break; if (apps.Click(e) == ClickResult.ShowList && was != "w" + e.AppId) Open(new("w" + e.AppId, Center(h), 340, () => WindowRows(e.AppId))); break;
             case HitKind.More when was != "more": Open(new("more", Center(h), 340, MoreRows)); break;
             case HitKind.Media: if (h.Index == 4) { if (track is { CanSeek: true } t && layout.Media is { } mr) media.Seek(Math.Clamp((p.X - mr[4].X) / mr[4].Width, 0, 1) * t.Duration); } else if (h.Index == 0 && layout.Right is { } pr && p.X < pr.X + pr.H) { if (was != "big") OpenBig(); } else MediaClick(h.Index); break;

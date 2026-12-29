@@ -30,9 +30,9 @@ sealed partial class BarUi {
     }
     /// Essais : ni le Bureau ni le presse-papiers de la personne ne sont touches.
     public string? TestDesktop; public string TestClip = "";
-    void PasteStyle() => Pasted(t => { if (t is null) { takeNote = ClipBusy; if (panel?.Id == "share") panel.Update(); } else Receive(t); });
+    void PasteStyle() => Pasted(t => { if (panel is not { Id: "share" } p || closing) return; if (t is null) { takeNote = ClipBusy; p.Update(); } else Receive(t); });
     void PickStyle() {
-        ClosePanel(); var t = new Thread(() => { using var d = new OpenFileDialog { Title = L.T("Ouvrir un style Liquid Windows"), Filter = L.T("Style") + $"|*{Style.Extension};*{ThemeFile.Extension}" }; if (d.ShowDialog() == DialogResult.OK) ReadStyle(d.FileName); }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        ClosePanel(); if (TestPointer is not null) return; var t = new Thread(() => { using var d = new OpenFileDialog { Title = L.T("Ouvrir un style Liquid Windows"), Filter = L.T("Style") + $"|*{Style.Extension};*{ThemeFile.Extension}" }; if (d.ShowDialog() == DialogResult.OK) ReadStyle(d.FileName); }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     static bool IsStyle(string path) => path.EndsWith(Style.Extension, StringComparison.OrdinalIgnoreCase) || path.EndsWith(ThemeFile.Extension, StringComparison.OrdinalIgnoreCase);
     void ReadStyle(string path) => Task.Run(() => { string text = ""; try { if (new FileInfo(path).Length <= Style.MaxText * 2) text = File.ReadAllText(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } st.Post(() => { Appear(); Receive(text); }); });
@@ -53,6 +53,6 @@ sealed partial class BarUi {
         void Say(string t) => cinema?.Say(L.T(t), 2.5); if (!InCinema) return;
         if (what == "code") CopyStyle(2, t => Say(t == "Copié" ? "Code copié" : t)); else if (what == "fichier") Say(SaveStyle(2));
         else if (what == "retour") { if (Style.Undo(settings, true)) { dirtySettings = true; Say("Style d'avant remis"); } }
-        else Pasted(t => { if (t is null) Say(ClipBusy); else if (Style.Read(t) is not { HasPlayer: true } g) Say("Style non reconnu"); else { TakeStyle(g, false, true); Say("Style appliqué"); } });
+        else Pasted(t => { if (!InCinema) return; if (t is null) Say(ClipBusy); else if (Style.Read(t) is not { HasPlayer: true } g) Say("Style non reconnu"); else { TakeStyle(g, false, true); Say("Style appliqué"); } });
     });
 }

@@ -53,7 +53,7 @@ sealed partial class BarUi {
         if (TestPointer is null) Recents.Read(id, l => st.Post(() => { if (recentsOf != id) return; recents = l; if (panel?.Id == "m" + id && !closing) panel.Update(); }));
     }
     /// Une appli du Store ne se lance pas en administrateur, sauf le Terminal.
-    static bool IsTerminal(string id) => id.StartsWith("Microsoft.WindowsTerminal", StringComparison.OrdinalIgnoreCase);
+    static bool IsTerminal(string id) => id.StartsWith("Microsoft.WindowsTerminal_", StringComparison.OrdinalIgnoreCase);
     static bool CanElevate(string id) => (!id.Contains('!') || IsTerminal(id)) && !id.Equals("Microsoft.Windows.Explorer", StringComparison.OrdinalIgnoreCase);
     IEnumerable<Row> SystemAppRows(AppEntry e) {
         if (CanElevate(e.AppId)) yield return new() { Text = L.T("Ouvrir en administrateur"), Glyph = "\uE7EF", Click = Then(() => LaunchAdmin(e)) };
