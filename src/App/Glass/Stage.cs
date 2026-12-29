@@ -51,7 +51,9 @@ sealed unsafe class Stage : IDisposable {
         strip = Win.Bounds;
     }
     /// Apres un changement de resolution, d'echelle ou une sortie de veille.
+    bool again;
     public void Rebuild() {
+        if (nested) { again = true; return; } // la minuterie appartient a la fenetre
         bool was = shown; Cap.Stop(); shown = live = token = false; reveal = last = tick = 0; Win.Dispose(); CreateWindow(); WindowChanged?.Invoke();
         if (was && !Wanted) Hidden?.Invoke(); else if (was) wake.Set();
     }
@@ -99,15 +101,21 @@ sealed unsafe class Stage : IDisposable {
         nint h = wake.SafeWaitHandle.DangerousGetHandle();
         while (!quit) {
             while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessageW(ref m); }
-            Mark = "taches"; while (jobs.TryDequeue(out var j)) j();
-            if (quit) break;
-            if (Now >= nextSecond) { nextSecond = Now + 1; Mark = "seconde"; Second?.Invoke(); }
+            Jobs(); if (quit) break; Seconds();
             if (!Wanted && !live && !Stay) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
             Mark = "avant"; if (live) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
             if (live && !Wanted && reveal <= 0 && Busy?.Invoke() != true) Native.MsgWaitForMultipleObjects(1, &h, false, RestMs, 0x4FF);
         }
         Win.Hide(); Cap.Stop();
     }
+    void Jobs() { Mark = "taches"; while (jobs.TryDequeue(out var j)) j(); }
+    void Seconds() { if (Now >= nextSecond) { nextSecond = Now + 1; Mark = "seconde"; Second?.Invoke(); } }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern nint SetTimer(nint h, nint id, uint ms, nint p);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool KillTimer(nint h, nint id);
+    public const nint NestedTimer = 77; bool nested, ticking;
+    /// Pendant une action de Windows qui a sa propre boucle (glisser un fichier), une minuterie continue de dessiner et de donner signe de vie au gardien.
+    public T Nested<T>(Func<T> f) { if (nested) return f(); nint h = Win.Handle; nested = true; SetTimer(h, NestedTimer, 10, 0); try { return f(); } finally { KillTimer(h, NestedTimer); nested = false; if (again) { again = false; Post(Rebuild); } } }
+    public void Tick() { if (!nested || ticking || quit) return; ticking = true; try { Jobs(); Seconds(); if (!Wanted && !live && !Stay) return; if (live) BeforeFrame?.Invoke(); Frame(); } finally { ticking = false; } }
     void Frame() {
         if (live && Win.Visible && !token && !Win.WaitFrame()) return; token = live && Win.Visible;
         double now = Now;
@@ -149,6 +157,6 @@ sealed unsafe class Stage : IDisposable {
     /// Souris fictive : la fenetre laisse alors passer tous les vrais clics.
     public PointF? TestPointer;
     public PointF Pointer() { if (TestPointer is { } t) return t; Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
-    public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (s.Contains(p.X, p.Y)) return true; return false; }
+    public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (!s.Through && s.Contains(p.X, p.Y)) return true; return false; }
     public void Dispose() { Cap.Dispose(); Glass.Dispose(); Win.Dispose(); Dev.Dispose(); }
 }

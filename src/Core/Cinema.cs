@@ -17,6 +17,8 @@ public sealed class Cinema {
     public string Layout { get; set; } = "cote";
     public Block Cover { get; set; } = new(0.26f, 0.39f, 1); public Block Info { get; set; } = new(0.26f, 0.7f, 1); public Block Lyrics { get; set; } = new(0.7f, 0.5f, 1, 0); public Block Controls { get; set; } = new(0.26f, 0.87f, 1);
     public Block Bars { get; set; } = new(0.7f, 0.93f, 1, 1, false); public Block Clock { get; set; } = new(0.08f, 0.07f, 1, 1, false);
+    /// Bulle des notifications de l'ecran de veille : posee ici, elle s'ouvre vers le milieu de l'ecran.
+    public Block Notes { get; set; } = new(0.5f, 0.94f, 1);
     /// Pochette : arrondie, carree ou ronde ; tourne ; lueur derriere.
     public string Shape { get; set; } = "arrondie"; public bool Spin { get; set; } public bool Halo { get; set; } = true; public float HaloPower { get; set; } = 1;
     /// Fond : pochette, degrade, couleur ou noir.
@@ -25,13 +27,15 @@ public sealed class Cinema {
     public int Lines { get; set; } = 5; public float LyricWidth { get; set; } = 1; public bool Grow { get; set; } = true; public float GrowPower { get; set; } = 0.5f; public bool SeekLine { get; set; } = true;
     /// Cadres de verre derriere les elements ; commandes cachees sans souris ; tout au centre sans paroles ; ecran qui reste allume.
     public bool Frames { get; set; } public bool HideIdle { get; set; } = true; public bool CenterAlone { get; set; } = true; public bool KeepOn { get; set; } = true;
-    /// Ecran de veille musical : s'ouvre seul apres `SaverMinutes` sans toucher au PC. Eteint au depart.
+    /// Ecran de veille : s'ouvre seul apres `SaverMinutes` sans toucher au PC. Eteint au depart.
     public bool Saver { get; set; } public int SaverMinutes { get; set; } = 3;
+    /// S'ouvre aussi sans musique, avec l'heure ; montre le texte des messages, cache au depart car le PC n'est pas verrouille.
+    public bool SaverAlone { get; set; } = true; public bool SaverText { get; set; }
     /// Egaliseur autour de la pochette et sa force ; particules et leur nombre.
     public bool Ring { get; set; } = true; public float RingPower { get; set; } = 1; public bool Dust { get; set; } = true; public float DustAmount { get; set; } = 1;
 
     public static readonly string[] Layouts = ["cote", "centre", "paroles", "pochette"], Shapes = ["arrondie", "carree", "ronde"], Backs = ["pochette", "degrade", "couleur", "noir"], Fonts = ["moderne", "elegante", "machine", "manuscrite", "epaisse"], Colors = ["blanc", "pochette"];
-    [System.Text.Json.Serialization.JsonIgnore] public Block[] All => [Cover, Info, Lyrics, Controls, Bars, Clock];
+    [System.Text.Json.Serialization.JsonIgnore] public Block[] All => [Cover, Info, Lyrics, Controls, Bars, Clock, Notes];
 
     public void Apply(string id) {
         Block[]? b = id switch {
@@ -45,15 +49,15 @@ public sealed class Cinema {
     /// Echange la gauche et la droite.
     public void Mirror() { foreach (var b in All) { b.X = 1 - b.X; if (b.Align != 1) b.Align = 2 - b.Align; } }
     /// Sans paroles a montrer, la colonne de la pochette glisse au milieu : decalage a appliquer aux elements qui la composent.
-    public float Shift(Block b, bool lyrics) => lyrics || !CenterAlone || !Lyrics.On || ReferenceEquals(b, Lyrics) || MathF.Abs(Lyrics.X - Cover.X) < 0.2f || MathF.Abs(b.X - Cover.X) > 0.06f || Layout == "paroles" ? 0 : 0.5f - Cover.X;
+    public float Shift(Block b, bool lyrics) => lyrics || !CenterAlone || !Lyrics.On || ReferenceEquals(b, Lyrics) || ReferenceEquals(b, Notes) || MathF.Abs(Lyrics.X - Cover.X) < 0.2f || MathF.Abs(b.X - Cover.X) > 0.06f || Layout == "paroles" ? 0 : 0.5f - Cover.X;
     /// Aimante au milieu de l'ecran, puis aux autres elements.
     public (float X, float Y) Snap(Block b, float x, float y, float near = 0.012f) {
-        float P(float v, Func<Block, float> of) { if (MathF.Abs(v - 0.5f) < near) return 0.5f; foreach (var o in All) if (o.On && !ReferenceEquals(o, b) && MathF.Abs(of(o) - v) < near) return of(o); return Math.Clamp(v, 0, 1); }
+        float P(float v, Func<Block, float> of) { if (MathF.Abs(v - 0.5f) < near) return 0.5f; foreach (var o in All) if (o.On && !ReferenceEquals(o, b) && (Saver || !ReferenceEquals(o, Notes)) && MathF.Abs(of(o) - v) < near) return of(o); return Math.Clamp(v, 0, 1); }
         return (P(x, o => o.X), P(y, o => o.Y));
     }
     static float Fix(float v, float lo, float hi, float bad) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : bad;
     public void Clamp() {
-        Cover ??= new(); Info ??= new(); Lyrics ??= new(); Controls ??= new(); Bars ??= new(); Clock ??= new(); foreach (var b in All) b.Clamp();
+        Cover ??= new(); Info ??= new(); Lyrics ??= new(); Controls ??= new(); Bars ??= new(); Clock ??= new(); Notes ??= new(0.5f, 0.94f, 1); foreach (var b in All) b.Clamp();
         if (Layout != "perso" && !Layouts.Contains(Layout)) Layout = "perso"; if (!Shapes.Contains(Shape)) Shape = "arrondie"; if (!Backs.Contains(Back)) Back = "pochette"; if (!Fonts.Contains(Font)) Font = "moderne"; if (!Colors.Contains(TextColor)) TextColor = "blanc";
         HaloPower = Fix(HaloPower, 0.2f, 2, 1); BackBlur = Fix(BackBlur, 0, 1, 0.5f); BackLight = Fix(BackLight, 0.1f, 1, 0.6f); LyricWidth = Fix(LyricWidth, 0.5f, 1.5f, 1); GrowPower = Fix(GrowPower, 0.1f, 1, 0.5f); Lines = Math.Clamp(Lines, 1, 9);
         SaverMinutes = Math.Clamp(SaverMinutes, 1, 30); RingPower = Fix(RingPower, 0.3f, 1.5f, 1); DustAmount = Fix(DustAmount, 0.2f, 2, 1);

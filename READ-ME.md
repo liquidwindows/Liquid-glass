@@ -11,7 +11,10 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 ## Use
 
 - **Click an app** to open, show or minimize it. Leave the mouse on it to preview its windows. Drag an icon to reorder your apps. Right-click it to pin or close.
-- **Sound, network and battery icons**: volume, brightness, network and "Volume per app".
+- **Sound, network and battery icons**: volume, brightness and Do Not Disturb. "Sound" picks the output and the volume of each app; the network line opens Wi-Fi and Bluetooth.
+- **Power**: in that same panel, or right-click ⊞. Shut down, restart, sleep, lock, sign out, or schedule a shutdown. Nothing is forced: an app with unsaved work can still stop it.
+- **Windows menus**: right-click ⊞, then "Windows" (Task Manager, Settings, File Explorer, Run and more) and "Desktop and windows". Right-click the clock or an empty part of the bar for the essentials.
+- **New window**: Shift + click or middle-click an app. Ctrl + Shift + click runs it as administrator.
 - **Search button, next to ⊞**: type a few letters to open an app. Arrow keys to choose, Enter to open. It can be hidden in the settings.
 - **Low battery**: the bar rises and pulses red below the level you choose, 20% by default. Never over a game or a film.
 - **Glow**: a light follows the mouse along the edge of the glass, with adjustable strength.
@@ -22,10 +25,23 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Full-screen player**: "Full screen" in the big player or its settings. Cover, title, artist, album and lyrics fill the whole screen. Click a line to jump to it, if the player allows it. Space: pause; left and right arrows: tracks; up, down or scroll: player volume; Esc: close.
 - **Customize the full screen**: the button at the top right, or right-click. Four layouts, or "Move elements" to place each one anywhere and resize it with the scroll wheel. Background, cover, font, colors, lyrics, equalizer, clock and glass frames are all in the same menu.
 - **Equalizer around the cover and particles**: in "Customize", on the "Cover" and "Background" pages. Each has its own strength and can be turned off.
-- **Music screen saver**: off by default. Opens the full-screen player when the PC is idle and music is playing, and closes as soon as you move the mouse or press a key. Never over a game, a film or a browser video.
+- **Screen saver**: off by default. Opens when the PC is idle, with your music or with a large clock. A bubble at the bottom counts your notifications: click it and it rises with the whole list. Moving the mouse does not close it; a key or a click outside the bubble does. Message text is hidden at first. Choose the delay, the place and the size of the bubble. It does not lock the PC, and it never opens over a game or a film.
+- **When you come back**: after a lock or a screen turned off, the island tells you how many notifications you missed, and a click unfolds the list.
 - **Lyrics** are off by default. When on, the title, artist and length of each track are sent to LRCLIB, a free online service.
 - **Widget, on the left**: weather, clock, CPU and memory, note or timer. Right-click to change it. Weather uses Open-Meteo, only once you choose a city.
+- **Activity island**: while the bar is hidden, a glass pill shows what is going on: timer, planned shutdown or download.
+- **Notifications in the island**: off by default, turn them on in "Settings", "Notifications". The island shows the app and the start of the message. Click to open the app, right-click to keep that app out of the island, hover to hold the message. Your messages are neither saved nor sent; only the names of the apps you set a rule for are kept. The text is hidden while the bar is visible in screen shares.
+- **No duplicates**: "Turn off Windows pop-ups" opens the Windows page where you turn on its own Do Not Disturb. The bar never changes it for you. If you quit the bar, turn it back off: you get a reminder.
+- **Do not disturb**: in the control center, for a few hours, until tomorrow, with no limit or at set times, and automatically during a game or a movie. You can let some apps through. Afterwards, the island tells you how many notifications are waiting. The timer, low battery and shutdown warning always come through.
+- **Shelf**: drag files onto the bar to keep them at hand, then drag them out anywhere. Your files never move. Your six latest screenshots are right below. "Send to phone" shows a QR code for a phone on the same Wi-Fi; Windows may ask to allow network access the first time.
+- **Tools** (right-click ⊞): always-on-top mini window, planned shutdown, keep awake, and fog to draw in.
+- **Frozen app**: right-click its icon, then "Force quit". Unsaved work is lost.
+- **Games** (right-click ⊞): a roulette that picks one of your games, weekly play time kept on your PC, and achievements.
+- **Pet, drop and materials**: a glass cat, rabbit or bear, a drop to throw, liquid metal or soap bubble. All in "Customize".
+- **More widgets**: liquid clock, ping (to 1.1.1.1, only while shown) and next class from an iCal link.
 - **Themes and effects**: right-click ⊞, then "Customize".
+- **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.
+- **Try someone else's style**: "Paste a code", "Open a file", or drop the file on the bar. Nothing changes until you choose what to apply, and "Go back to my previous style" undoes it.
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
 
 ## Updates
@@ -34,4 +50,4 @@ The app looks for a new version when it starts, then every 6 hours. It checks th
 
 ## Quit
 
-Right-click ⊞, then "Quit". The Windows taskbar comes back. If it does not: Ctrl + Shift + Esc, right-click "Windows Explorer", then "Restart".
+Right-click ⊞, then "Quit Liquid Windows". The Windows taskbar comes back. If it does not: Ctrl + Shift + Esc, right-click "Windows Explorer", then "Restart".

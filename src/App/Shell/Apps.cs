@@ -93,10 +93,23 @@ sealed unsafe class Apps : IDisposable {
         dirty = true; return r;
     }
     public void Launch(AppEntry e) => Open(LaunchOf(e));
-    public static void Open(string what) {
+    /// Programmes qui en font tourner d'autres : leur donner le fichier n'ouvrirait pas la bonne appli.
+    static readonly string[] Hosts = ["java", "javaw", "python", "pythonw", "explorer", "applicationframehost", "mmc", "rundll32"];
+    /// Ouvre un fichier recent avec l'appli choisie ; a defaut, avec celle prevue par Windows.
+    public void OpenWith(AppEntry e, string path) {
+        if (e.AppId.Contains('!')) { Recents.Open(e.AppId, path, () => Open(path)); return; }
+        string? exe = e.Windows.Count > 0 ? PathOf(e.Windows[0].Handle) : null; string launch = LaunchOf(e);
         var t = new Thread(() => {
-            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); }
-            catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); }
+            static bool Exe(string? x) => x is not null && x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+            if (!Exe(exe)) try { exe = Exe(launch) ? launch : ShellItems.Shortcut(launch).Target; } catch (Exception x) { Console.Error.WriteLine($"programme introuvable : 0x{x.HResult:X8}"); exe = null; }
+            // Une barre oblique juste avant le guillemet fermant le ferait disparaitre.
+            if (!Exe(exe) || Hosts.Contains(Path.GetFileNameWithoutExtension(exe!).ToLowerInvariant())) Open(path); else Open(exe!, null, () => Open(path), "", "\"" + path + (path.EndsWith('\\') ? "\\" : "") + "\"");
+        }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+    }
+    public static void Open(string what, Action? done = null, Action? failed = null, string verb = "", string args = "") {
+        var t = new Thread(() => {
+            try { Process.Start(new ProcessStartInfo(what, args) { UseShellExecute = true, Verb = verb, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
+            catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); if (x is not System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }) failed?.Invoke(); /* 1223 : la personne a dit non */ }
         }); t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     public static void Activate(nint h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }

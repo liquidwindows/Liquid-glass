@@ -5,7 +5,7 @@ namespace LiquidWindows.SystemState;
 
 /// Meteo (Open-Meteo, sans compte) et charge du PC. Rien ne part sur Internet tant qu'aucune ville n'est choisie.
 sealed class WidgetData : IDisposable {
-    static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    static readonly HttpClient http = new(Net.Handler()) { Timeout = TimeSpan.FromSeconds(10) };
     readonly System.Threading.Timer timer; City? city; double nextFetch; int fetching; volatile bool active; long idle0, all0; int searchId;
     public volatile Weather? Weather; public volatile bool Failed; public volatile IReadOnlyList<City> Found = []; public volatile string SearchState = "";
     public int Cpu { get; private set; } public int Memory { get; private set; }

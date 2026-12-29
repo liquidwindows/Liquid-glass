@@ -8,7 +8,7 @@ namespace LiquidWindows.Cine;
 /// Menu de personnalisation, a droite de l'ecran : chaque changement se voit tout de suite derriere.
 sealed partial class CinemaScreen {
     bool menu; string page = "menu"; float menuIn, menuScroll; int slider = -1; List<Row> rows = []; double rowsAt;
-    public const float MenuWidth = 380; public static readonly string[] Pages = ["menu", "place", "elements", "pochette", "fond", "textes", "paroles", "effets"];
+    public const float MenuWidth = 380; public static readonly string[] Pages = ["menu", "place", "elements", "pochette", "fond", "textes", "paroles", "effets", "veille", "partage"];
     RectangleF MenuBox { get { float w = MenuWidth * D, m = 16 * D, e = menuIn * menuIn * (3 - 2 * menuIn), h = MathF.Min(H - 2 * m, rows.Sum(r => r.Height) * D + 24 * D); return new(W - (w + m) * e, m, w, h); } }
     void OpenMenu(string id) { page = id; menu = true; menuScroll = 0; slider = -1; rows = Build(id); rowsAt = now; }
     void StepMenu(float dt) {
@@ -62,10 +62,17 @@ sealed partial class CinemaScreen {
                 p.AddRange([Label("Taille", "\uE8E9"), Slide(Block.Min, 2, () => c.Lyrics.Size, SizeOf(c.Lyrics)), Label("Largeur", "\uE76F"), Slide(0.5f, 1.5f, () => c.LyricWidth, v => c.LyricWidth = v), Label("Phrases affichées", "\uE8FD"), Slide(1, 9, () => c.Lines, v => c.Lines = (int)v, () => c.Lines.ToString(), 1), AlignRow(c.Lyrics), Yes("Le mot chanté grossit", "\uE8E8", () => c.Grow, v => c.Grow = v)]);
                 if (c.Grow) p.Add(Slide(0.1f, 1, () => c.GrowPower, v => c.GrowPower = v)); p.AddRange([Yes("Clic sur une phrase : y aller", "\uE8B0", () => c.SeekLine, v => c.SeekLine = v), Label("Décalage", "\uE916"), Slide(-1.5f, 1.5f, () => all.LyricShift, v => all.LyricShift = v, () => $"{all.LyricShift:+0.00;-0.00;0} s"),
                     new() { Text = L.T(sheet is null ? "Ce morceau : pas de paroles" : sheet.Exact ? "Ce morceau : chaque mot est minuté" : "Ce morceau : mots estimés"), Glyph = "\uE8D6" }]); return p;
-            case "effets": return [Head(L.T("Commandes et écran")), Yes("Cacher sans souris", "\uE7B3", () => c.HideIdle, v => c.HideIdle = v), Label("Taille des commandes", "\uE740"), Slide(Block.Min, 2, () => c.Controls.Size, SizeOf(c.Controls)), Yes("Garder l'écran allumé", "\uE7F4", () => c.KeepOn, v => c.KeepOn = v), Yes("Écran de veille musical", "\uE708", () => c.Saver, v => c.Saver = v),
-                .. c.Saver ? new[] { Label("S'ouvre sans toucher au PC", "\uE916"), Slide(1, 30, () => c.SaverMinutes, v => c.SaverMinutes = (int)v, () => $"{c.SaverMinutes} min", 1) } : []];
+            case "effets": return [Head(L.T("Commandes et écran")), Yes("Cacher sans souris", "\uE7B3", () => c.HideIdle, v => c.HideIdle = v), Label("Taille des commandes", "\uE740"), Slide(Block.Min, 2, () => c.Controls.Size, SizeOf(c.Controls)), Yes("Garder l'écran allumé", "\uE7F4", () => c.KeepOn, v => c.KeepOn = v), Go("Écran de veille", "\uE708", "veille", c.Saver ? L.T("Oui") : L.T("Non"))];
+            case "veille":
+                List<Row> v0 = [Head(L.T("Écran de veille")), Yes("S'ouvrir tout seul", "\uE708", () => c.Saver, v => c.Saver = v)]; if (!c.Saver) return v0;
+                v0.AddRange([Label("S'ouvre sans toucher au PC", "\uE916"), Slide(1, 30, () => c.SaverMinutes, v => c.SaverMinutes = (int)v, () => $"{c.SaverMinutes} min", 1), Yes("Aussi sans musique", "\uE823", () => c.SaverAlone, v => c.SaverAlone = v), Yes("Bulle des notifications", "\uEA8F", () => c.Notes.On, v => c.Notes.On = v)]); if (!c.Notes.On) return v0;
+                if (!all.Notices) { v0.Add(new() { Text = L.T("Lire les notifications de Windows"), Glyph = "\uE7BA", Detail = L.T("Activer"), Click = () => { all.Notices = true; Touch(); } }); return v0; }
+                v0.AddRange([Yes("Montrer les messages", "\uE8BD", () => c.SaverText, v => c.SaverText = v), Label("Taille de la bulle", "\uE740"), Slide(0.6f, 2, () => c.Notes.Size, v => c.Notes.Size = v), new() { Text = L.T("Placer la bulle"), Glyph = "\uE7C2", Click = StartEdit }]); return v0;
+            case "partage":
+                Row Ask(string t, string g, string what) => new() { Text = L.T(t), Glyph = g, Click = () => link.Share(what) };
+                List<Row> q = [Head(L.T("Partager ce style")), Ask("Copier le code", "\uE8C8", "code"), Ask("Créer un fichier", "\uE72D", "fichier"), Ask("Coller un code", "\uE77F", "coller")]; if (Style.CanUndo(all, true)) q.Add(Ask("Revenir à mon style d'avant", "\uE7A7", "retour")); q.Add(new() { Text = L.T("Rien de personnel n'est dedans"), Glyph = "\uE72E" }); return q;
             default: page = "menu"; return [Head(L.T("Personnaliser")), Go("Disposition", "\uE8A1", "place", Name(LayoutNames, c.Layout)), new() { Text = L.T("Déplacer les éléments"), Glyph = "\uE7C2", Click = StartEdit }, Go("Éléments affichés", "\uE8FD", "elements"), Go("Pochette", "\uE91B", "pochette", Name(ShapeNames, c.Shape)), Go("Fond", "\uE7B3", "fond", Name(BackNames, c.Back)), Go("Textes", "\uE8D2", "textes", Name(FontNames, c.Font)),
-                Go("Paroles", "\uED1E", "paroles", all.Lyrics && c.Lyrics.On ? L.T("Oui") : L.T("Non")), Go("Commandes et écran", "\uE713", "effets"), new() { Text = L.T(sure > now ? "Sûr ? Clique encore" : "Tout remettre d'origine"), Glyph = "\uE7A7", Click = ResetAll }, new() { Text = L.T("Fermer le plein écran"), Detail = L.T("Échap"), Glyph = "\uE711", Click = () => stop = true }];
+                Go("Paroles", "\uED1E", "paroles", all.Lyrics && c.Lyrics.On ? L.T("Oui") : L.T("Non")), Go("Commandes et écran", "\uE713", "effets"), Go("Partager ce style", "\uE72D", "partage"), new() { Text = L.T(sure > now ? "Sûr ? Clique encore" : "Tout remettre d'origine"), Glyph = "\uE7A7", Click = ResetAll }, new() { Text = L.T("Fermer le plein écran"), Detail = L.T("Échap"), Glyph = "\uE711", Click = () => stop = true }];
         }
     }
     double sure;

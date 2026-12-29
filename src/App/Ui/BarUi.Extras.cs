@@ -160,24 +160,12 @@ sealed partial class BarUi {
         rows.Add(new() { Text = L.T("Minuteur"), Detail = TimerLeft is { } l ? Countdown.Text(l) : null, Glyph = "\uE916", Click = OpenTimer }); return rows;
     }
     // --- Themes ----------------------------------------------------------------------------------
-    string themeNote = "";
     List<Row> ThemeRows() {
         void Set(Action a) { a(); settings.Clamp(); ApplyLook(); dirtySettings = true; }
-        List<Row> rows = [new() { Header = true, Text = L.T("Thème") }, .. Themes.All.Select(t => new Row { Text = L.T(t.Name), Glyph = t.Id switch { "clair" => "\uE706", "sombre" => "\uE708", "colore" => "\uE790", "neon" => "\uE945", _ => "\uE81E" }, Selected = settings.Theme == t.Id, Detail = settings.Theme == t.Id ? L.T("Choisi") : null, Click = () => { Set(() => settings.Theme = t.Id); panel?.Update(); } })];
+        List<Row> rows = [new() { Header = true, Text = L.T("Thème") }, .. Themes.All.Select(t => new Row { Text = L.T(t.Name), Glyph = t.Id switch { "clair" => "\uE706", "sombre" => "\uE708", "colore" => "\uE790", "neon" => "\uE945", _ => "\uE81E" }, Selected = settings.Theme == t.Id, Detail = settings.Theme == t.Id ? L.T("Choisi") : null, Click = () => { Set(() => settings.Theme = t.Id); if (settings.Trophies) Won(trophies.AddOnce("theme", t.Id)); panel?.Update(); } })];
         if (settings.Theme is "colore" or "neon") { rows.Add(new() { Text = L.T("Couleur"), Glyph = "\uE790" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeHue, Set = v => Set(() => settings.ThemeHue = v), Value = () => "" }); }
         if (settings.Theme != "verre") { rows.Add(new() { Text = L.T("Intensité"), Glyph = "\uE9E9" }); rows.Add(new() { Glyph = "", Get = () => settings.ThemeAmount, Set = v => Set(() => settings.ThemeAmount = v), Value = () => L.Percent(settings.ThemeAmount * 100) }); }
-        rows.Add(new() { Text = L.T("Créer un fichier à partager"), Glyph = "\uE72D", Detail = L.T(themeNote), Click = ExportTheme }); rows.Add(new() { Text = L.T("Ouvrir un thème reçu"), Glyph = "\uE8E5", Click = ImportTheme }); return rows;
-    }
-    void ExportTheme() {
-        try { var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); string f = Path.Combine(dir, L.T("Mon thème") + ThemeFile.Extension); for (int i = 2; File.Exists(f); i++) f = Path.Combine(dir, L.T("Mon thème") + $" {i}{ThemeFile.Extension}"); File.WriteAllText(f, ThemeFile.Export(settings)); themeNote = "Sur le Bureau"; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { themeNote = "Impossible"; } panel?.Update();
-    }
-    void ImportTheme() {
-        ClosePanel(); var t = new Thread(() => {
-            using var d = new OpenFileDialog { Title = L.T("Ouvrir un thème Liquid Windows"), Filter = L.T("Thème") + $"|*{ThemeFile.Extension}" }; if (d.ShowDialog() != DialogResult.OK) return; string text = "";
-            try { if (new FileInfo(d.FileName).Length < 100000) text = File.ReadAllText(d.FileName); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            st.Post(() => { if (ApplyTheme(text)) Appear(); else MessageBox.Show(L.T("Ce fichier n'est pas un thème Liquid Windows."), "Liquid Windows"); });
-        }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        rows.Add(new() { Text = L.T("Partager mon style"), Glyph = "\uE72D", Click = OpenShare }); return rows;
     }
     public bool ApplyTheme(string text) { if (!ThemeFile.Import(text, settings)) return false; ApplyLook(); dirtySettings = true; return true; }
     // --- Presse-papiers ----------------------------------------------------------------------------

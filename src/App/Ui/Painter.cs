@@ -48,6 +48,12 @@ sealed class Painter : IDisposable {
     ID2D1StrokeStyle? round;
     /// Trait aux bouts ronds.
     public void Line(PointF a, PointF b, float width, Color4 c) { round ??= factory.CreateStrokeStyle(new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round, MiterLimit = 10 }); brush.Color = c; ctx.DrawLine(new Vector2(a.X, a.Y), new Vector2(b.X, b.Y), brush, width, round); }
+    /// Trait continu, aux bouts et aux angles ronds ; `fill` : forme fermee et pleine.
+    public void Path(ReadOnlySpan<PointF> p, float width, Color4 c, bool fill = false) {
+        if (p.Length < 2) return; Line(p[0], p[0], 0.01f, new(0, 0, 0, 0)); using var g = factory.CreatePathGeometry(); using (var k = g.Open()) { k.BeginFigure(new Vector2(p[0].X, p[0].Y), fill ? FigureBegin.Filled : FigureBegin.Hollow); for (int i = 1; i < p.Length; i++) k.AddLine(new Vector2(p[i].X, p[i].Y)); k.EndFigure(fill ? FigureEnd.Closed : FigureEnd.Open); k.Close(); }
+        brush.Color = c; if (fill) ctx.FillGeometry(g, brush); else ctx.DrawGeometry(g, brush, width, round);
+    }
+    public ID2D1Bitmap Bitmap(byte[] bgra, int w, int h) { var a = GCHandle.Alloc(bgra, GCHandleType.Pinned); try { return ctx.CreateBitmap(new Vortice.Mathematics.SizeI(w, h), a.AddrOfPinnedObject(), (uint)w * 4, new BitmapProperties(new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96)); } finally { a.Free(); } }
     public void Release() { ctx.Target = null; target?.Dispose(); target = null; }
     public void Begin() => ctx.BeginDraw();
     public void End() => ctx.EndDraw().CheckError();

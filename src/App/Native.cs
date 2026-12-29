@@ -63,6 +63,21 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern bool ReleaseCapture();
     [DllImport("user32")] public static extern nint LoadCursorW(nint i, nint n);
     [DllImport("user32")] public static extern nint SetCursor(nint c);
+    [DllImport("user32")] public static extern bool LockWorkStation();
+    [DllImport("powrprof")] static extern uint CallNtPowerInformation(int level, nint input, uint inputSize, out uint state, uint size);
+    [DllImport("wtsapi32", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(nint server, int session, int what, out nint data, out int size); [DllImport("wtsapi32")] static extern void WTSFreeMemory(nint p);
+    /// Session verrouillee en ce moment ; faux si Windows ne repond pas. WTSINFOEXW : niveau, puis (aligne sur 8) session, etat, drapeau.
+    public static bool SessionLocked() { if (!WTSQuerySessionInformationW(0, -1, 25, out var p, out int n)) return false; try { return n >= 20 && Marshal.ReadInt32(p) == 1 && Marshal.ReadInt32(p, 16) == 0; } finally { WTSFreeMemory(p); } }
+    /// Une appli (video, visio, presentation) demande a Windows de garder l'ecran allume.
+    public static bool ScreenAsked() => CallNtPowerInformation(16, 0, 0, out uint s, 4) == 0 && (s & 2) != 0;
+    [DllImport("advapi32")] static extern bool OpenProcessToken(nint p, uint access, out nint t);
+    [DllImport("advapi32")] static extern bool GetTokenInformation(nint t, int kind, out int v, int n, out int need);
+    /// La fenetre appartient a une appli lancee en administrateur. Acces refuse : c'en est une aussi.
+    public static bool Elevated(nint h) {
+        if (h == 0 || Environment.IsPrivilegedProcess) return false; GetWindowThreadProcessId(h, out var pid); nint p = OpenProcess(0x1000, false, pid); if (p == 0) return true;
+        bool ok = OpenProcessToken(p, 8, out var t); CloseHandle(p); if (!ok) return true; ok = GetTokenInformation(t, 20, out int v, 4, out _); CloseHandle(t); return !ok || v != 0;
+    }
+    [DllImport("powrprof")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool IsPwrHibernateAllowed();
     [DllImport("user32")] public static extern void keybd_event(byte vk, byte scan, uint f, nint x);
     [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, out int v, uint f);
     [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int s);

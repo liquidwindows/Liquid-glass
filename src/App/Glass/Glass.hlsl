@@ -6,14 +6,15 @@ cbuffer P : register(b0) {
   float blur; float tint; float highlight; float hasSource;
   float merge; float count; float theme; float contrast; // theme : 0 textes blancs, 1 textes noirs
   float shadow; float unit; float waveTop; float waveFrom; // vagues : au-dessous de waveTop, a partir de waveFrom
-  float4 rects[8];
-  float4 radii[8];
+  float4 rects[12];
+  float4 radii[12]; // arrondi, distance de fusion avec les autres, part retrecie vers le haut
   float4 waves[4]; // distance parcourue, hauteur, largeur
   float4 ripple;   // hauteur, frequence, phase
   float4 color;    // teinte du verre et sa force
   float4 glow;     // lueur des bords et sa force
   float4 rimA0; float4 rimB0; float4 rimA1; float4 rimB1; // contours : couleurs d'avant et d'apres ; a : force, phase, distance de la vague, origine
-  float4 track; float4 done; float4 shine;                              // progression : lecteur ; part ecoulee et force
+  float4 track; float4 done; float4 shine; float4 fluid; float4 dye; float4 matter; // liquide de charge : niveau, force, phase ; matiere : 1 metal, 2 bulle, force, temps
+ //                              // progression : lecteur ; part ecoulee et force
 };
 float4 VS(uint id : SV_VertexID) : SV_Position {
   float2 uv = float2((id << 1) & 2, id & 2);
@@ -24,14 +25,14 @@ float box(float2 p, float4 r, float rad) {
   float2 q = abs(p - r.xy - h) - h + rad;
   return min(max(q.x, q.y), 0) + length(max(q, 0)) - rad;
 }
-float join(float a, float b) {
-  if (merge <= 0) return min(a, b);
-  float h = max(merge - abs(a - b), 0) / merge;
-  return min(a, b) - h * h * merge * 0.25;
+float join(float a, float b, float k) {
+  if (k <= 0) return min(a, b);
+  float h = max(k - abs(a - b), 0) / k;
+  return min(a, b) - h * h * k * 0.25;
 }
 float field(float2 p) {
   float d = 1e5;
-  for (int i = 0; i < (int)count; i++) d = join(d, box(p, rects[i], radii[i].x));
+  for (int i = 0; i < (int)count; i++) { float4 q = rects[i]; float k = radii[i].z * q.z * 0.5 * saturate((q.y + q.w - p.y) / max(q.w, 1)); q.x += k; q.z -= 2 * k; d = join(d, box(p, q, min(radii[i].x, q.z * 0.5)), radii[i].y); }
   return d;
 }
 // Les vagues soulevent la barre et ses gouttes, pas les panneaux au-dessus.
@@ -67,6 +68,17 @@ float along(float2 p, float4 r) {
   else s = l + PI * h + l - c.x;
   return s / all;
 }
+// Metal liquide : un ciel clair, une ligne d'horizon et un sol sombre, replies par la courbure du bord.
+float3 metal(float3 col, float2 n, float t, float2 p) {
+  float bend = n.y * (0.25 + 0.75 * t) + 0.10 * sin(p.x / (70 * unit) + matter.z * 0.7) + 0.06 * sin((p.x - p.y) / (31 * unit) - matter.z);
+  float sky = smoothstep(-0.05, -0.85, bend), ground = smoothstep(0.02, 0.75, bend), y = dot(col, float3(0.299, 0.587, 0.114));
+  float g = lerp(0.46, 0.93, sky); g = lerp(g, 0.13, ground); g += 0.5 * exp(-pow((bend + 0.42) * 7, 2)) * t; return lerp(g, g * (0.55 + 0.9 * col / max(y, 0.12)), 0.35);
+}
+// Bulle de savon : l'epaisseur du film change la couleur, surtout pres du bord.
+float3 film(float2 n, float t, float2 p) {
+  float thick = 1.6 + 1.5 * t + 0.5 * sin(p.x / (90 * unit) + matter.z * 0.5) + 0.35 * sin(p.y / (24 * unit) - p.x / (150 * unit) + matter.z * 0.8) + 0.4 * n.x;
+  return 0.5 + 0.5 * cos(6.2831 * (thick * float3(1, 1.19, 1.42) + float3(0, 0.05, 0.12)));
+}
 float4 shade(float2 p) {
   float2 w = float2(p.x, p.y + lift(p));
   float d = field(w), alpha = saturate(0.5 - d); float4 halo = 0; bool border = d > -max(bezel, 9 * unit) - 2;
@@ -96,7 +108,15 @@ float4 shade(float2 p) {
     }
     col /= 16;
   }
-  col = readable(lerp(lerp(col, 1, tint), color.rgb, color.a));
+  if (matter.x == 1) col = lerp(col, metal(col, n, t, p), matter.y);
+  // Liquide de charge : monte dans la barre par la gauche, avec une surface qui ondule.
+  float wet = 0, foam = 0;
+  [branch] if (fluid.y > 0) {
+    float x = rects[0].x + rects[0].z * fluid.x + (3.5 * sin(p.y / (11 * unit) + fluid.z * 5) + 2 * sin(p.y / (6 * unit) - fluid.z * 8)) * unit, inbar = saturate(0.5 - box(w, rects[0], radii[0].x));
+    wet = saturate(x - p.x + 0.5) * fluid.y * inbar; foam = exp(-pow((x - p.x) / (2.2 * unit), 2)) * fluid.y * inbar; col = lerp(col, dye.rgb * (0.75 + 0.5 * dot(col, 0.333)), wet * dye.a);
+  }
+  col = readable(lerp(lerp(col, 1, tint), color.rgb, color.a)); col = lerp(col, 1, foam * 0.6);
+  if (matter.x == 2) col = lerp(col, film(n, t, p), matter.y * (0.10 + 0.55 * t * t));
   float rim = saturate(1 - abs(d + 1.0) / 1.5);
   float light = 0.35 + 0.65 * pow(abs(dot(n, normalize(float2(-0.6, -0.8)))), 2);
   col = lerp(col, 1, saturate(rim * light) * highlight);

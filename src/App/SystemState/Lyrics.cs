@@ -8,7 +8,7 @@ namespace LiquidWindows.SystemState;
 /// Paroles minutees de LRCLIB (gratuit, sans compte). Rien ne part tant que l'option est eteinte ; ensuite, titre, artiste et duree sont envoyes.
 sealed class Lyrics {
     static readonly HttpClient http = Client(); readonly ConcurrentDictionary<string, LyricSheet?> known = new(); readonly ConcurrentDictionary<string, long> asked = new();
-    static HttpClient Client() { var h = new HttpClient { Timeout = TimeSpan.FromSeconds(12) }; h.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows"); return h; }
+    static HttpClient Client() { var h = new HttpClient(Net.Handler()) { Timeout = TimeSpan.FromSeconds(12) }; h.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows"); return h; }
     static string Key(Track t) => t.Title + "\n" + t.Artist;
     public LyricSheet? For(Track t) {
         if (known.TryGetValue(Key(t), out var l)) return l; if (t.Web || t.Artist.Length == 0 || t.Duration < 20) return null; long now = Environment.TickCount64;

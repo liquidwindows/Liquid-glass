@@ -25,7 +25,7 @@ sealed class Updater : IDisposable {
     public async Task Check() {
         if (!Configured || Ready is not null || Interlocked.Exchange(ref busy, 1) == 1) return;
         try {
-            state = "Recherche…"; using var slow = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); slow.CancelAfter(TimeSpan.FromMinutes(30)); using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) }; http.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows");
+            state = "Recherche…"; using var slow = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); slow.CancelAfter(TimeSpan.FromMinutes(30)); using var http = new HttpClient(Net.Handler()) { Timeout = TimeSpan.FromMinutes(20) }; http.DefaultRequestHeaders.UserAgent.ParseAdd("LiquidWindows");
             var r = Release.Parse(await http.GetStringAsync(channel!.Manifest, stop.Token));
             if (r is null || !r.IsAuthentic(channel.PublicKey) || !Release.SafeUrl(r.Url)) throw new InvalidDataException("annonce refusee : signature incorrecte");
             if (!r.IsNewerThan(Version)) { state = "À jour"; return; }
