@@ -75,8 +75,9 @@ sealed partial class BarUi {
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct PLACE { public int Length, Flags, Show; public Point Min, Max; public Native.RECT Normal; }
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool GetWindowPlacement(nint h, ref PLACE p);
     nint suctionHook; Native.WinEventProc? onMinimize; (RectangleF From, nint Window, double At)? ghost; const double SuckTime = 0.42; bool Sucking => ghost is { } g && (g.At == 0 || Stage.Now - g.At < SuckTime);
+    public bool TestSuction; public void HookSuction() => WatchSuction();
     void WatchSuction() {
-        EndSuction(); if (!settings.Suction || TestPointer is not null) return; onMinimize = (_, _, h, obj, child, _, _) => { if (obj == 0 && child == 0) Suck(h); }; suctionHook = Native.SetWinEventHook(0x16, 0x16, 0, onMinimize, 0, 0, 2);
+        EndSuction(); if (!settings.Suction || TestPointer is not null && !TestSuction) return; onMinimize = (_, _, h, obj, child, _, _) => { if (obj == 0 && child == 0) Suck(h); }; suctionHook = Native.SetWinEventHook(0x16, 0x16, 0, onMinimize, 0, 0, 2);
     }
     void EndSuction() { if (suctionHook != 0) Native.UnhookWinEvent(suctionHook); suctionHook = 0; }
     void Suck(nint h) {
