@@ -65,6 +65,9 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern nint SetCursor(nint c);
     [DllImport("user32")] public static extern bool LockWorkStation();
     [DllImport("powrprof")] static extern uint CallNtPowerInformation(int level, nint input, uint inputSize, out uint state, uint size);
+    [DllImport("wtsapi32", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(nint server, int session, int what, out nint data, out int size); [DllImport("wtsapi32")] static extern void WTSFreeMemory(nint p);
+    /// Session verrouillee en ce moment ; faux si Windows ne repond pas. WTSINFOEXW : niveau, puis (aligne sur 8) session, etat, drapeau.
+    public static bool SessionLocked() { if (!WTSQuerySessionInformationW(0, -1, 25, out var p, out int n)) return false; try { return n >= 20 && Marshal.ReadInt32(p) == 1 && Marshal.ReadInt32(p, 16) == 0; } finally { WTSFreeMemory(p); } }
     /// Une appli (video, visio, presentation) demande a Windows de garder l'ecran allume.
     public static bool ScreenAsked() => CallNtPowerInformation(16, 0, 0, out uint s, 4) == 0 && (s & 2) != 0;
     [DllImport("advapi32")] static extern bool OpenProcessToken(nint p, uint access, out nint t);

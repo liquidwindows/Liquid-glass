@@ -10,21 +10,25 @@ namespace LiquidWindows.Cine;
 /// Ecran de veille : l'heure quand rien ne joue, et la bulle des notifications qui s'ouvre d'un clic. Une seule bulle, la liste est a plat dedans.
 sealed partial class CinemaScreen {
     const float NoteHead = 52, NoteOpen = 470; readonly record struct NoteLine(AwayGroup Group, AwayItem? Item, float Height, string Text, string Side);
-    AwayView notes = AwayView.Empty; bool noteOpen, notePress, noteFirst = true, noteText, wasEditing; float noteIn, noteOut, noteScroll, noteWidth, restIn; List<NoteLine> noteLines = []; readonly Dictionary<string, ID2D1Bitmap?> noteIcons = new(StringComparer.OrdinalIgnoreCase);
+    AwayView notes = AwayView.Empty; bool noteOpen, notePress, noteFirst = true, noteText, wasEditing; bool arrow; uint shield; double noteAt = -9; float noteIn, noteOut, noteScroll, noteWidth, restIn; List<NoteLine> noteLines = []; readonly Dictionary<string, ID2D1Bitmap?> noteIcons = new(StringComparer.OrdinalIgnoreCase);
     /// La bulle peut servir : la souris bouge sans fermer l'ecran.
     bool Reach => Saver && c.Notes.On && all.Notices;
     public bool NotesOpen => noteOpen; public int NotesCount => notes.Count; public bool AtRest => restIn > 0.5f; public IReadOnlyList<string> NoteTexts => noteLines.Select(l => l.Text).ToList();
     bool NotesShown => noteOut > 0.01f; float NoteK => D * c.Notes.Size;
     /// Rien ne bouge vraiment : inutile de dessiner a pleine vitesse.
     bool Resting => restIn >= 1 && noteIn is 0 or 1 && noteOut is 0 or 1 && now - lastMove > 3 && fade >= 1 && !stop && !Bench && !Instant;
+    /// La bulle ne se deplace que si elle sert.
+    bool Movable(Block b) => b.On && (b != c.Notes || c.Saver && all.Notices);
     public void Arrange() => Post(StartEdit);
 
     void StepNotes(float dt) {
         if (noteFirst) { noteFirst = false; restIn = Saver && c.SaverAlone && !Playing ? 1 : 0; }
         bool rest = Saver && c.SaverAlone && !Playing && (restIn > 0.5f || now - silentAt > 2); restIn = Math.Clamp(restIn + (rest ? dt : -dt) / (Instant ? 0.001f : 0.7f), 0, 1);
+        if (arrow && now - lastMove >= 3) { arrow = false; Native.SetCursor(0); } // Windows ne redemande rien quand la souris ne bouge plus
+        uint hide = Saver && c.SaverText && !all.Record && Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is null ? 0x11u : 0; if (hide != shield) { shield = hide; Native.SetWindowDisplayAffinity(win.Handle, hide); } // messages lisibles : absents des captures, comme la barre
         if (!Reach && !editing && !NotesShown) return; bool text = c.SaverText && !all.Record; var v = editing ? Sample : Reach ? link.Away() : AwayView.Empty;
         if (v.Count > 0 && (!ReferenceEquals(v, notes) || text != noteText || editing != wasEditing)) { notes = v; noteText = text; wasEditing = editing; noteLines = Lines(v, text); foreach (var g in v.Groups) NoteIcon(g.App); }
-        bool show = v.Count > 0 && (editing && c.Notes.On || Reach); if (!show || editing) noteOpen = false; float Go(float a, bool to, float s) => Math.Clamp(a + (to ? dt : -dt) / (Instant ? 0.001f : s), 0, 1);
+        bool show = v.Count > 0 && (editing && Movable(c.Notes) || Reach); if (!show || editing) noteOpen = false; float Go(float a, bool to, float s) => Math.Clamp(a + (to ? dt : -dt) / (Instant ? 0.001f : s), 0, 1);
         noteOut = Go(noteOut, show, 0.35f); noteIn = Go(noteIn, noteOpen, 0.42f); if (!noteOpen && noteIn <= 0) noteScroll = 0; noteWidth = paint.Measure(NoteTitle, 15 * NoteK, true) + 92 * NoteK; noteScroll = Math.Clamp(noteScroll, 0, MathF.Max(0, NoteAll - NoteRoom));
     }
     static AwayView Sample { get; } = new([new("", "", [], 3)], 3);
@@ -56,7 +60,7 @@ sealed partial class CinemaScreen {
     // --- Souris et clavier ---------------------------------------------------------------
     nint? NoteMessage(uint m, nint w, PointF p) {
         switch (m) {
-            case 0x20: Native.SetCursor(now - lastMove < 3 ? Native.LoadCursorW(0, 32512) : 0); return 1;
+            case 0x20: arrow = now - lastMove < 3; Native.SetCursor(arrow ? Native.LoadCursorW(0, 32512) : 0); return 1;
             case 0x200: if (mouse.X >= 0 && MathF.Abs(p.X - mouse.X) + MathF.Abs(p.Y - mouse.Y) > 0.5f) { lastMove = now; keys?.Mouse(now); } mouse = p; return 0;
             case 0x201: lastMove = now; keys?.Mouse(now); mouse = p; notePress = true; return 0;
             case 0x202: keys?.Mouse(now); mouse = p; if (notePress) { notePress = false; NoteClick(p); } return 0;
@@ -67,8 +71,10 @@ sealed partial class CinemaScreen {
         return null;
     }
     void NoteClick(PointF p) {
+        if (stop) return; // deja en train de se fermer
         if (!NotesShown || !NoteBox.Contains(p)) { if (noteOpen) noteOpen = false; else stop = true; return; }
-        if (!noteOpen) { noteOpen = true; return; } if (p.Y < NoteBox.Y + NoteHead * NoteK) { noteOpen = false; return; }
+        if (!noteOpen) { noteOpen = true; noteAt = now; return; } if (!Instant && now - noteAt < 0.5) return; // double-clic sur la bulle
+        if (p.Y < NoteBox.Y + NoteHead * NoteK) { noteOpen = false; return; }
         foreach (var (l, r) in NoteRows()) if (r.Contains(p)) { link.OpenNote(l.Group.App, l.Group.Ids.ToList()); stop = true; return; }
     }
 
@@ -81,8 +87,8 @@ sealed partial class CinemaScreen {
         Disc(Deep, 0.82f, 0.22f, 0.3f, 1); Disc(Blue, 0.22f, 0.86f, 0.4f, 0); Disc(Coral, 0.77f, 0.88f, 0.23f, 2);
     }
     void PaintRestClock() {
-        float e = Soft(noteIn) * (NotesShown ? 1 : 0), size = Mix(190, 92, e) * U, y = c.Notes.On && c.Notes.Y is > 0.2f and < 0.66f ? NoteUp ? 0.16f : 0.84f : 0.42f; y = Mix(y, NoteUp ? 0.12f : 0.88f, e) * H; float drift = c.BackMove && !Instant ? 8 * U * MathF.Sin((float)(now % 100000) * 0.019f) : 0; var d = DateTime.Now; float o = Math.Clamp(2 * restIn - 1, 0, 1);
-        paint.Text(d.ToShortTimeString(), new(drift, y - size * 0.72f, W, size * 1.2f), size, White(o), Align.Center, true); paint.Text(L.Day(d), new(drift, y + size * 0.5f, W, 40 * U), Mix(28, 20, e) * U, White(0.86f * o), Align.Center);
+        float e = Soft(noteIn) * (NotesShown ? 1 : 0), size = Mix(190, 92, e) * MathF.Min(W, H) / 1080, u = MathF.Min(W, H) / 1080, y = c.Notes.On && c.Notes.Y is > 0.2f and < 0.66f ? NoteUp ? 0.16f : 0.84f : 0.42f; y = Mix(y, NoteUp ? 0.12f : 0.88f, e) * H; float drift = c.BackMove && !Instant ? 8 * u * MathF.Sin((float)(now % 100000) * 0.019f) : 0; var d = DateTime.Now; float o = Math.Clamp(2 * restIn - 1, 0, 1);
+        paint.Text(d.ToShortTimeString(), new(drift, y - size * 0.72f, W, size * 1.2f), size, White(o), Align.Center, true); paint.Text(L.Day(d), new(drift, y + size * 0.5f, W, 40 * u), Mix(28, 20, e) * u, White(0.86f * o), Align.Center);
     }
     void PaintNotes() {
         if (!NotesShown) return; var b = NoteBox; float k = NoteK, a = Soft(noteOut), e = Soft(noteIn), x = b.X + 18 * k; paint.Fill(b, MathF.Min(26 * k, b.Height / 2), new(0.03f, 0.04f, 0.06f, 0.5f * a)); var head = new RectangleF(b.X, b.Y, b.Width, NoteHead * k);

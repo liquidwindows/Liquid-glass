@@ -37,7 +37,7 @@ sealed partial class CinemaScreen {
                 var d = Gpu.Desc((int)W, (int)H, BindFlags.RenderTarget | BindFlags.ShaderResource);
                 using var under = dev.CreateTexture2D(d); using var over = dev.CreateTexture2D(d); using var mid = dev.CreateTexture2D(d); using var midDraw = paint.Surface(mid, true); using var overView = dev.CreateRenderTargetView(over);
                 using var underDraw = paint.Surface(under, true); using var overRead = paint.Surface(over, false); using var final = paint.Surface(win.Buffer, true);
-                glass.Look = GlassLook.Default with { Strength = 30 * D, Bezel = 22 * D, Blur = 5 * D, Unit = D, Contrast = 0.9f, Shadow = 0.25f }; lastMove = silentAt = Stage.Now; idle = 0; bool shown = false; var shapes = new List<GlassShape>();
+                glass.Look = GlassLook.Default with { Strength = 30 * D, Bezel = 22 * D, Blur = 5 * D, Unit = D, Contrast = 0.9f, Shadow = 0.25f }; silentAt = Stage.Now; lastMove = silentAt - (Saver ? 3 : 0); idle = 0; bool shown = false; var shapes = new List<GlassShape>();
                 while (true) {
                     while (Native.PeekMessageW(out var m, 0, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessageW(ref m); }
                     while (jobs.TryDequeue(out var j)) j(); if (Bench) { using var q = dev.CreateQuery(QueryType.Event); dev.ImmediateContext.End(q); dev.ImmediateContext.Flush(); while (!dev.ImmediateContext.IsDataAvailable(q)) Thread.SpinWait(50); } else if (shown && !win.WaitFrame()) { if (stop) break; continue; }

@@ -71,8 +71,8 @@ sealed partial class BarUi {
     public double? TestIdle; uint saverTick; double saverAt = -99;
     void StepSaver() {
         if (cinema is { Alive: true, Saver: true } && suspended) cinema.Close(); if (!settings.Cinema.Saver || InCinema || suspended || native.Peeking || Ringing) return;
-        double idle = TestIdle ?? Native.IdleSeconds(); if (!SaverRule.Opens(true, settings.Cinema.SaverMinutes, idle, true)) return; var t = TestTrack ?? media.Now; bool plays = t is { Playing: true }, song = settings.Player && t is { Playing: true, Web: false, Video: false };
-        if (!song && !SaverRule.Alone(settings.Cinema.SaverAlone, plays, TestPointer is null && !awake.On && off.At is null && !off.AfterDownload && Native.ScreenAsked())) return; // la demande peut venir de « PC eveille » lui-meme
+        double idle = TestIdle ?? Native.IdleSeconds(); if (!SaverRule.Opens(true, settings.Cinema.SaverMinutes, idle, true)) return; var t = TestTrack ?? media.Now; bool plays = settings.Player && t is { Playing: true }, song = settings.Player && t is { Playing: true, Web: false, Video: false };
+        if (!song && !SaverRule.Alone(settings.Cinema.SaverAlone, plays, TestPointer is null && Tools.Power.OthersAsk())) return;
         if (Full || TestPointer is null && Desktop.Presenting()) return; uint tick = TestIdle is null ? Native.LastInput() : 1; if (tick == saverTick && Stage.Now - saverAt < 60) return; (saverTick, saverAt) = (tick, Stage.Now); // une seule fois par absence, meme s'il se referme aussitot
         OpenCinema(true); // ni pendant un film, ni un jeu, ni une presentation
     }

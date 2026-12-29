@@ -32,7 +32,7 @@ sealed partial class BarUi : IDisposable {
     bool suspended, locked, dark;
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend() { bool on = locked || dark, was = suspended; suspended = on; if (was && !on) Back(); if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
-    void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
+    void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); if (locked && !Native.SessionLocked()) { locked = false; Suspend(); } Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
         paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
@@ -49,7 +49,7 @@ sealed partial class BarUi : IDisposable {
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
         UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); media.Slow = !st.Live && !InCinema; if (!st.Live && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         // Une mise a jour prete s'installe quand la barre est cachee et qu'aucune appli n'est en plein ecran.
-        if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !InCinema && !full && !native.Peeking && Stage.Now - hiddenAt > 5 && inbox.Now is null && notices.Count == 0 && (inbox.Missed == 0 || settings.QuietOn)) InstallUpdate();
+        if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !InCinema && !full && !native.Peeking && Stage.Now - hiddenAt > 5 && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
     }
     PointF Pointer => st.Pointer();
     void Decide() {

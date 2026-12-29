@@ -13,6 +13,8 @@ static class Power {
     static bool awake;
     /// A appeler depuis le meme thread : Windows oublie la demande quand il se termine.
     public static void Awake(bool on) { if (on == awake) return; awake = on; Native.SetThreadExecutionState(on ? 0x80000003u : 0x80000000u); }
+    /// Une autre appli garde l'ecran allume. Notre propre demande est retiree le temps de regarder ; meme thread que `Awake`.
+    public static bool OthersAsk() { bool was = awake; Awake(false); try { return Native.ScreenAsked(); } finally { Awake(was); } }
     /// Force la fermeture d'une appli que Windows dit bloquee. Reverifie juste avant : elle a pu se debloquer.
     public static bool Kill(nint window) {
         if (!Native.IsHungAppWindow(window)) return false; Native.GetWindowThreadProcessId(window, out var pid); if (pid == 0 || pid == Environment.ProcessId) return false;

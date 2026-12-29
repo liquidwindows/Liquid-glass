@@ -46,7 +46,7 @@ sealed partial class CinemaScreen {
     void Key(int k) {
         lastMove = now; switch (k) { case 27: if (editing) EndEdit(); else if (menu) menu = false; else stop = true; break; case 32: link.Media.Toggle(); break; case 37: link.Media.Previous(); break; case 39: link.Media.Next(); break; case 38: link.Volume(0.04f); break; case 40: link.Volume(-0.04f); break; case 0x7A: stop = true; break; }
     }
-    Block? BlockAt(PointF p) { Block? best = null; float area = float.MaxValue; foreach (var b in c.All) if (b.On && Box(b) is var r && r.Contains(p) && r.Width * r.Height < area) { best = b; area = r.Width * r.Height; } return best; }
+    Block? BlockAt(PointF p) { Block? best = null; float area = float.MaxValue; foreach (var b in c.All) if (Movable(b) && Box(b) is var r && r.Contains(p) && r.Width * r.Height < area) { best = b; area = r.Width * r.Height; } return best; }
     void Down(PointF p) {
         moved = false; if (menu && MenuBox.Contains(p)) { MenuDown(p); return; } if (editing) { if (!DoneBox.Contains(p) && BlockAt(p) is { } b) { held = b; drag = Grab.Block; grabAt = new(p.X - b.X * W, p.Y - b.Y * H); } return; }
         if (idle > 0.3f && c.Controls.On && track is { CanSeek: true, Duration: > 0 } && RectangleF.Inflate(SeekBar, 4, 4).Contains(p)) { drag = Grab.Seek; Move(p); }
@@ -77,7 +77,7 @@ sealed partial class CinemaScreen {
     string NameOf(Block b) => L.T(ReferenceEquals(b, c.Cover) ? "Pochette" : ReferenceEquals(b, c.Info) ? "Titre et artiste" : ReferenceEquals(b, c.Lyrics) ? "Paroles" : ReferenceEquals(b, c.Controls) ? "Commandes" : ReferenceEquals(b, c.Bars) ? "Égaliseur" : ReferenceEquals(b, c.Notes) ? "Notifications" : "Horloge");
     void PaintEdit() {
         var over = held ?? BlockAt(mouse); if (held is { } h) { if (h.X == 0.5f) paint.Fill(new(W / 2 - 1, 0, 2, H), 0, C(Accent, 0.8f)); if (h.Y == 0.5f) paint.Fill(new(0, H / 2 - 1, W, 2), 0, C(Accent, 0.8f)); }
-        foreach (var b in c.All) if (b.On) {
+        foreach (var b in c.All) if (Movable(b)) {
             var r = Box(b); bool on = ReferenceEquals(b, over); paint.Fill(r, 14 * D, White(on ? 0.12f : 0.04f)); paint.Outline(r, 14 * D, (on ? 2.5f : 1.5f) * D, White(on ? 0.95f : 0.45f)); var tag = new RectangleF(r.X, r.Y > 30 * D ? r.Y - 28 * D : r.Y + 6 * D, 190 * D, 24 * D); string s = on ? $"{NameOf(b)}  {L.Percent(b.Size * 100)}" : NameOf(b); tag.Width = paint.Measure(s, 13 * D, true) + 18 * D; paint.Fill(tag, 12 * D, new(0, 0, 0, 0.6f)); paint.Text(s, tag, 13 * D, White(1), Align.Center, true);
         }
         paint.Text(L.T("Terminé"), DoneBox, 16 * D, White(1), Align.Center, true); string hint = L.T("Glisse pour déplacer, molette pour la taille"); var hr = Around(new(W / 2, DoneBox.Bottom + 24 * D), paint.Measure(hint, 13.5f * D) + 28 * D, 28 * D); paint.Fill(hr, 14 * D, new(0, 0, 0, 0.5f)); paint.Text(hint, hr, 13.5f * D, White(0.95f), Align.Center);

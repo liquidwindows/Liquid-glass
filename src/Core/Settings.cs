@@ -74,7 +74,8 @@ public sealed class Settings {
     public static Settings Load(string path) {
         if (!File.Exists(path)) return new();
         try {
-            var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? throw new JsonException("vide");
+            string text = File.ReadAllText(path); var s = JsonSerializer.Deserialize<Settings>(text) ?? throw new JsonException("vide");
+            if (s.Cinema is { Saver: true } k && !text.Contains("\"SaverAlone\"")) k.SaverAlone = false; // avant la 2.0, il ne s'ouvrait qu'avec de la musique
             s.Clamp(); s.Pinned?.RemoveAll(p => p?.AppId is null || p.Name is null || p.Launch is null); return s;
         } catch (JsonException) { File.Copy(path, path + ".bak", true); return new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new() { Locked = true }; }

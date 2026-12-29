@@ -22,7 +22,7 @@ sealed partial class BarUi {
         if (!settings.Notices) return; bool ring = false; StepCalm();
         foreach (var n in list) {
             if (n.App.Length > 0) noticeApps[n.App] = n.Name.Length > 0 ? n.Name : n.App; var rule = DoNotDisturb.Rule(settings, n.App); if (rule == "non") continue;
-            if (Absent) away.Add(n, DateTime.Now); if (suspended || SaverNotes) { ring |= calm == Calm.None || SaverNotes && calm == Calm.Full || rule == "toujours"; continue; } // la bulle les compte deja
+            bool held = calm != Calm.None && rule != "toujours" && !suspended && !SaverNotes; if (Absent && !held) away.Add(n, DateTime.Now); if (suspended || SaverNotes) { ring |= calm == Calm.None || SaverNotes && calm == Calm.Full || rule == "toujours"; continue; } // la bulle les compte deja
             if (calm != Calm.None && rule != "toujours") { inbox.Miss(n); continue; }
             if (CinemaFront) { string what = Secret || n.Title.Length + n.Body.Length == 0 ? L.T("Nouvelle notification") : n.Title.Length == 0 ? n.Body : n.Title; cinema!.Say(L.T("{0} : {1}", n.Name.Length > 0 ? n.Name : L.T("Notification"), what), settings.NoticeSeconds); ring = true; continue; }
             inbox.Add(n, settings.NoticeSeconds); ring = true;

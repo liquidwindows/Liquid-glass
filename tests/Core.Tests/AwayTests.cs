@@ -30,4 +30,6 @@ public class AwayTests {
         var c = new Cinema(); c.Notes.X = 0.2f; c.Notes.Y = 0.1f; foreach (var id in Cinema.Layouts) c.Apply(id); Assert.Equal((0.2f, 0.1f), (c.Notes.X, c.Notes.Y)); Assert.Equal(0, c.Shift(c.Notes, false));
         c.Notes = null!; c.Clamp(); Assert.Equal(0.94f, c.Notes.Y); Assert.True(c.Notes.On);
     }
+    [Theory] [InlineData("{\"Cinema\":{\"Saver\":true}}", false)] [InlineData("{\"Cinema\":{\"Saver\":true,\"SaverAlone\":true}}", true)] [InlineData("{}", true)]
+    public void Ancien_ecran_de_veille_reste_musical(string json, bool alone) { var f = Path.GetTempFileName(); try { File.WriteAllText(f, json); Assert.Equal(alone, Settings.Load(f).Cinema.SaverAlone); } finally { File.Delete(f); } }
 }

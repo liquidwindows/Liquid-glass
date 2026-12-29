@@ -52,7 +52,7 @@ public sealed class Cinema {
     public float Shift(Block b, bool lyrics) => lyrics || !CenterAlone || !Lyrics.On || ReferenceEquals(b, Lyrics) || ReferenceEquals(b, Notes) || MathF.Abs(Lyrics.X - Cover.X) < 0.2f || MathF.Abs(b.X - Cover.X) > 0.06f || Layout == "paroles" ? 0 : 0.5f - Cover.X;
     /// Aimante au milieu de l'ecran, puis aux autres elements.
     public (float X, float Y) Snap(Block b, float x, float y, float near = 0.012f) {
-        float P(float v, Func<Block, float> of) { if (MathF.Abs(v - 0.5f) < near) return 0.5f; foreach (var o in All) if (o.On && !ReferenceEquals(o, b) && MathF.Abs(of(o) - v) < near) return of(o); return Math.Clamp(v, 0, 1); }
+        float P(float v, Func<Block, float> of) { if (MathF.Abs(v - 0.5f) < near) return 0.5f; foreach (var o in All) if (o.On && !ReferenceEquals(o, b) && (Saver || !ReferenceEquals(o, Notes)) && MathF.Abs(of(o) - v) < near) return of(o); return Math.Clamp(v, 0, 1); }
         return (P(x, o => o.X), P(y, o => o.Y));
     }
     static float Fix(float v, float lo, float hi, float bad) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : bad;
