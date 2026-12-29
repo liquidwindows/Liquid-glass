@@ -15,6 +15,10 @@ public class LangTests {
         var ui = File.ReadAllText(Path.Combine(Src(), "App", "Ui", "BarUi.cs")); var names = ui.Split('\n').Where(l => l.Contains("Kinds = [") || l.Contains("Stretches = [") || l.Contains("BassModes = [")).SelectMany(l => Regex.Matches(l, @"\(" + Lit + ", " + Lit).Select(m => m.Groups[2].Value)).ToList(); Assert.Equal(13, names.Count);
         names.AddRange(Themes.All.Select(t => t.Name)); names.AddRange(Enumerable.Range(0, 100).Select(c => Weather.Describe(c).Text)); Assert.Empty(names.Where(t => !L.Words.ContainsKey(t)).Distinct());
     }
+    [Fact] public void Menu_du_plein_ecran_traduit() {
+        var code = string.Join("\n", Directory.GetFiles(Path.Combine(Src(), "App", "Cinema"), "*.cs").Select(File.ReadAllText)); var fonts = new[] { "Georgia", "Cascadia Mono", "Segoe Print", "Arial Black", "Liquid Windows", "LiquidWindowsCinema" };
+        var texts = Regex.Matches(code, @"""([A-ZÀ-Ý][a-zà-ÿ][^""]*)""").Select(m => m.Groups[1].Value).Except(fonts).ToList(); Assert.True(texts.Count > 60); Assert.Empty(texts.Where(x => !L.Words.ContainsKey(x)));
+    }
     [Fact] public void Memes_emplacements_dans_les_deux_langues() => Assert.All(L.Words, w => Assert.Equal(Regex.Matches(w.Key, @"\{\d\}").Select(m => m.Value).Order(), Regex.Matches(w.Value, @"\{\d\}").Select(m => m.Value).Order()));
     [Fact] public void Etat_des_mises_a_jour_traduit() => Assert.Empty(Regex.Matches(File.ReadAllText(Path.Combine(Src(), "App", "Updater.cs")), @"state = (?:Configured \? """" : )?" + Lit).Select(m => m.Groups[1].Value).Where(t => t.Length > 0 && !L.Words.ContainsKey(t)));
     [Fact] public void Langue_inconnue_refusee() { var s = new Settings { Language = "xx" }; s.Clamp(); Assert.Equal("auto", s.Language); }

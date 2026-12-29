@@ -67,6 +67,7 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, out int v, uint f);
     [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int s);
     [DllImport("kernel32")] public static extern uint WaitForSingleObject(nint h, uint ms);
+    [DllImport("kernel32")] public static extern uint SetThreadExecutionState(uint f);
     [DllImport("shcore")] public static extern int GetDpiForMonitor(nint m, int kind, out uint x, out uint y);
     [DllImport("wtsapi32")] public static extern bool WTSRegisterSessionNotification(nint h, uint f);
     [DllImport("user32")] public static extern nint RegisterPowerSettingNotification(nint h, in Guid g, uint f);

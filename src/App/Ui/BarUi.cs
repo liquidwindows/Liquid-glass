@@ -41,13 +41,13 @@ sealed partial class BarUi : IDisposable {
     }
     void Prepare() { quiet = Full && settings.GameMode; st.NoSource = quiet; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.UseCapture = Desktop.Transparency && st.TestSource is null && !quiet; }
     static TimeSpan Time => TimeSpan.FromSeconds(Stage.Now);
-    void Watch(bool on) { media.Active = settings.Player && (sleep.End is not null || !suspended && (on || settings.PlayerStay || settings.Announce || settings.SongHistory)); media.All = settings.AllPlayers && media.Real; widgets.Active = on && settings.Widget is "meteo" or "systeme" && on; }
-    void OnHidden() { dragRow = -1; EndGrip(); EndAppDrag(); previews.Sync([]); sys.MixerOn = false; bass.Active = false; SaveSongs(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
+    void Watch(bool on) { media.Active = settings.Player && (sleep.End is not null || !suspended && (on || InCinema || settings.PlayerStay || settings.Announce || settings.SongHistory)); media.All = settings.AllPlayers && media.Real; widgets.Active = on && settings.Widget is "meteo" or "systeme" && on; }
+    void OnHidden() { dragRow = -1; EndGrip(); EndAppDrag(); previews.Sync([]); sys.MixerOn = InCinema; bass.Active = InCinema; SaveSongs(); Watch(false); closing = false; apps.Watch(false); sys.Active = false; leftOut = 0; hiddenAt = Stage.Now; panel = null; open = 0; hover = default; SaveIfNeeded(true); }
     void OnSecond() {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
-        UpdateTrack(); StepSong(); StepSleep(); media.Slow = !st.Live; if (!st.Live) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
+        UpdateTrack(); StepSong(); StepSleep(); media.Slow = !st.Live && !InCinema; if (!st.Live && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         // Une mise a jour prete s'installe quand la barre est cachee et qu'aucune appli n'est en plein ecran.
         if (updates.Ready is not null && settings.AutoUpdate && !st.Shown && !full && !native.Peeking && Stage.Now - hiddenAt > 5) InstallUpdate();
     }
@@ -228,7 +228,7 @@ sealed partial class BarUi : IDisposable {
         if (track is not { Playing: false }) pausedAt = -1; else if (pausedAt < 0) pausedAt = Stage.Now;
     }
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
-    bool CanStay => settings.Player && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
+    bool CanStay => settings.Player && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
     bool Busy() => MusicBusy || panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
@@ -243,7 +243,7 @@ sealed partial class BarUi : IDisposable {
     void ShakeBar(float dt) {
         bool animate = st.AnimSeconds > 0 && !quiet; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
         if (!animate || MathF.Abs(pushX) < 0.05f && MathF.Abs(pushV) < 1) pushX = pushV = 0;
-        bass.Active = (Reacts || settings.Voice || BarsOn && Song || settings.Rim && settings.RimBeat && Song) && animate && !suspended; float level = animate ? BassNow : 0;
+        bass.Active = InCinema || (Reacts || settings.Voice || BarsOn && Song || settings.Rim && settings.RimBeat && Song) && animate && !suspended; float level = animate ? BassNow : 0;
         tremble = level > tremble ? level : MathF.Max(0, tremble - dt * 5); shakeClock += dt; double c = shakeClock * 2 * Math.PI; float k = tremble * MathF.Sqrt(tremble) * Power * S;
         float from = layout.Right is { } o && player.Shape is { } ps ? (player.Free ? ps.X + ps.W / 2 : o.X + o.W / 2) : layout.Bar.X + layout.Bar.W / 2;
         int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if ((settings.BassMode != "vague" || !Reacts) && !Ringing && Stage.Now > songWave || !animate) waves.Clear();
@@ -489,7 +489,7 @@ sealed partial class BarUi : IDisposable {
     List<Row> StretchRows() => [new() { Header = true, Text = L.T("Barre étirée") }, .. Stretches.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Glyph, Selected = settings.Stretch == k.Id, Detail = settings.Stretch == k.Id ? L.T("Choisi") : null, Click = () => { settings.Stretch = k.Id; dirtySettings = true; panel?.Update(); } }),
         new() { Text = L.T("Largeur"), Detail = settings.Width > 0 ? L.T("Remettre en auto") : L.T("Auto : tire un bord"), Glyph = "\uE76F", Click = () => { settings.Width = 0; dirtySettings = true; panel?.Update(); } }];
     List<Row> PlayerRows() => [new() { Header = true, Text = L.T("Lecteur de musique") },
-        Toggle(L.T("Afficher le lecteur"), "\uE8D6", () => settings.Player, v => settings.Player = v), Toggle(L.T("Toujours affiché"), "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
+        Toggle(L.T("Afficher le lecteur"), "\uE8D6", () => settings.Player, v => settings.Player = v), CinemaRow(), Toggle(L.T("Toujours affiché"), "\uE718", () => settings.PlayerStay, v => settings.PlayerStay = v),
         new() { Text = L.T("Coin"), Glyph = "\uE8AB", Detail = settings.PlayerPlaced ? L.T("Remettre") : settings.PlayerLeft ? L.T("Gauche") : L.T("Droite"), Click = () => { settings.PlayerLeft = !settings.PlayerLeft; settings.PlayerPlaced = false; dirtySettings = true; panel?.Update(); } },
         Toggle(L.T("Rejoint la barre"), "\uE74B", () => settings.PlayerJoin, v => settings.PlayerJoin = v), Toggle(L.T("Rester en plein écran"), "\uE740", () => settings.PlayerFull, v => settings.PlayerFull = v),
         Toggle(L.T("Mini-format au repos"), "\uE73F", () => settings.PlayerMini, v => settings.PlayerMini = v), Toggle(L.T("Effet de rebond"), "\uE945", () => settings.PlayerBounce, v => settings.PlayerBounce = v),
@@ -526,5 +526,5 @@ sealed partial class BarUi : IDisposable {
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },
         new() { Text = L.T("Lancer au démarrage"), Detail = settings.Autostart ? L.T("Oui") : L.T("Non"), Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];
     void SaveIfNeeded(bool now) { if (!dirtySettings || !now && Stage.Now < nextSave) return; nextSave = Stage.Now + 1; Stage.Mark = "reglages"; try { settings.Save(settingsPath); dirtySettings = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"reglages non enregistres, nouvel essai : {e.Message}"); } LoadIcons(); }
-    public void Dispose() { if (sleep.Cancel() is { } v && sleepKey is { } k) Mixer.Set(k, v, null); SaveSongs(); oldCover?.Dispose(); back?.Dispose(); clips.Watch(false); previews.Dispose(); SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); foreach (var b in trayIcons.Values) b?.Dispose(); cover?.Dispose(); bass.Dispose(); edge.Dispose(); paint.Dispose(); }
+    public void Dispose() { cinema?.Close(); for (int i = 0; i < 100 && InCinema; i++) Thread.Sleep(10); if (sleep.Cancel() is { } v && sleepKey is { } k) Mixer.Set(k, v, null); SaveSongs(); oldCover?.Dispose(); back?.Dispose(); clips.Watch(false); previews.Dispose(); SaveIfNeeded(true); foreach (var b in icons.Values) b?.Dispose(); foreach (var b in trayIcons.Values) b?.Dispose(); cover?.Dispose(); bass.Dispose(); edge.Dispose(); paint.Dispose(); }
 }

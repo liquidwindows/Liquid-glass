@@ -70,7 +70,10 @@ public sealed record LyricLine(double At, string Text, IReadOnlyList<LyricWord> 
 }
 /// Paroles minutees : par phrase (LRC), ou par mot quand le service les a.
 public sealed class LyricSheet(IReadOnlyList<LyricLine> lines) {
-    public int Count => lines.Count; public bool Exact => lines.Any(l => l.Exact);
+    public int Count => lines.Count; public LyricLine this[int i] => lines[i];
+    /// Derniere phrase commencee ; -1 avant la premiere.
+    public int IndexAt(double t) { t += 0.09; int lo = 0, hi = lines.Count; while (lo < hi) { int m = (lo + hi) / 2; if (lines[m].At <= t) lo = m + 1; else hi = m; } return lo - 1; }
+    public bool Exact => lines.Any(l => l.Exact);
     public static LyricSheet? Parse(string? lrc) {
         if (string.IsNullOrWhiteSpace(lrc) || lrc.Length > 200000) return null; var all = new List<(double At, string Text)>(); var times = new List<double>();
         foreach (var raw in lrc.Split('\n')) {
@@ -107,7 +110,7 @@ public sealed class LyricSheet(IReadOnlyList<LyricLine> lines) {
     }
     /// Phrase en cours ; null avant la premiere et pendant les passages sans paroles.
     public LyricLine? LineAt(double t) {
-        t += 0.09; int lo = 0, hi = lines.Count; while (lo < hi) { int m = (lo + hi) / 2; if (lines[m].At <= t) lo = m + 1; else hi = m; } if (lo == 0) return null; var l = lines[lo - 1];
+        int at = IndexAt(t); if (at < 0) return null; var l = lines[at]; t += 0.09;
         return l.Text.Length == 0 || t - Math.Max(l.At + (l.Exact ? 0 : 9), l.Words[^1].End) > 3 ? null : l;
     }
     public string At(double t) => LineAt(t)?.Text ?? "";
