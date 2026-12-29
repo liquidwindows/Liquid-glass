@@ -8,7 +8,7 @@ namespace LiquidWindows.Cine;
 /// Menu de personnalisation, a droite de l'ecran : chaque changement se voit tout de suite derriere.
 sealed partial class CinemaScreen {
     bool menu; string page = "menu"; float menuIn, menuScroll; int slider = -1; List<Row> rows = []; double rowsAt;
-    public const float MenuWidth = 380; public static readonly string[] Pages = ["menu", "place", "elements", "pochette", "fond", "textes", "paroles", "effets"];
+    public const float MenuWidth = 380; public static readonly string[] Pages = ["menu", "place", "elements", "pochette", "fond", "textes", "paroles", "effets", "partage"];
     RectangleF MenuBox { get { float w = MenuWidth * D, m = 16 * D, e = menuIn * menuIn * (3 - 2 * menuIn), h = MathF.Min(H - 2 * m, rows.Sum(r => r.Height) * D + 24 * D); return new(W - (w + m) * e, m, w, h); } }
     void OpenMenu(string id) { page = id; menu = true; menuScroll = 0; slider = -1; rows = Build(id); rowsAt = now; }
     void StepMenu(float dt) {
@@ -64,8 +64,11 @@ sealed partial class CinemaScreen {
                     new() { Text = L.T(sheet is null ? "Ce morceau : pas de paroles" : sheet.Exact ? "Ce morceau : chaque mot est minuté" : "Ce morceau : mots estimés"), Glyph = "\uE8D6" }]); return p;
             case "effets": return [Head(L.T("Commandes et écran")), Yes("Cacher sans souris", "\uE7B3", () => c.HideIdle, v => c.HideIdle = v), Label("Taille des commandes", "\uE740"), Slide(Block.Min, 2, () => c.Controls.Size, SizeOf(c.Controls)), Yes("Garder l'écran allumé", "\uE7F4", () => c.KeepOn, v => c.KeepOn = v), Yes("Écran de veille musical", "\uE708", () => c.Saver, v => c.Saver = v),
                 .. c.Saver ? new[] { Label("S'ouvre sans toucher au PC", "\uE916"), Slide(1, 30, () => c.SaverMinutes, v => c.SaverMinutes = (int)v, () => $"{c.SaverMinutes} min", 1) } : []];
+            case "partage":
+                Row Ask(string t, string g, string what) => new() { Text = L.T(t), Glyph = g, Click = () => link.Share(what) };
+                List<Row> q = [Head(L.T("Partager ce style")), Ask("Copier le code", "\uE8C8", "code"), Ask("Créer un fichier", "\uE72D", "fichier"), Ask("Coller un code", "\uE77F", "coller")]; if (all.StyleBefore is not null) q.Add(Ask("Revenir à mon style d'avant", "\uE7A7", "retour")); q.Add(new() { Text = L.T("Rien de personnel n'est dedans"), Glyph = "\uE72E" }); return q;
             default: page = "menu"; return [Head(L.T("Personnaliser")), Go("Disposition", "\uE8A1", "place", Name(LayoutNames, c.Layout)), new() { Text = L.T("Déplacer les éléments"), Glyph = "\uE7C2", Click = StartEdit }, Go("Éléments affichés", "\uE8FD", "elements"), Go("Pochette", "\uE91B", "pochette", Name(ShapeNames, c.Shape)), Go("Fond", "\uE7B3", "fond", Name(BackNames, c.Back)), Go("Textes", "\uE8D2", "textes", Name(FontNames, c.Font)),
-                Go("Paroles", "\uED1E", "paroles", all.Lyrics && c.Lyrics.On ? L.T("Oui") : L.T("Non")), Go("Commandes et écran", "\uE713", "effets"), new() { Text = L.T(sure > now ? "Sûr ? Clique encore" : "Tout remettre d'origine"), Glyph = "\uE7A7", Click = ResetAll }, new() { Text = L.T("Fermer le plein écran"), Detail = L.T("Échap"), Glyph = "\uE711", Click = () => stop = true }];
+                Go("Paroles", "\uED1E", "paroles", all.Lyrics && c.Lyrics.On ? L.T("Oui") : L.T("Non")), Go("Commandes et écran", "\uE713", "effets"), Go("Partager ce style", "\uE72D", "partage"), new() { Text = L.T(sure > now ? "Sûr ? Clique encore" : "Tout remettre d'origine"), Glyph = "\uE7A7", Click = ResetAll }, new() { Text = L.T("Fermer le plein écran"), Detail = L.T("Échap"), Glyph = "\uE711", Click = () => stop = true }];
         }
     }
     double sure;

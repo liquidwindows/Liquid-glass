@@ -403,6 +403,7 @@ sealed partial class BarUi : IDisposable {
             case 0x201: Down(p); return 0;
             case 0x202: Up(p); return 0;
             case 0x205: Right(p); return 0;
+            case 0x208: Middle(p); return 0;
             case 0x20A: Wheel((short)(w >> 16) / 120f); return 0;
             case 0x10: st.Quit(); return 0;
             case 0x215: dragRow = -1; gripping = swiping = false; seekTo = null; pressApp = dragApp = null; ToolsLost(); if (grabbing) EndGrab(Pointer); return 0; // souris reprise par Windows (verrouillage, UAC)
@@ -435,7 +436,7 @@ sealed partial class BarUi : IDisposable {
         var h = Hit(p); string? was = closing ? null : panel?.Id; ClosePanel();
         switch (h.Kind) {
             case HitKind.Start: Desktop.OpenStart(); break;
-            case HitKind.App: var e = apps.Entries[h.Index]; if (apps.Click(e) == ClickResult.ShowList && was != "w" + e.AppId) Open(new("w" + e.AppId, Center(h), 340, () => WindowRows(e.AppId))); break;
+            case HitKind.App: var e = apps.Entries[h.Index]; if (ModifiedClick(e)) break; if (apps.Click(e) == ClickResult.ShowList && was != "w" + e.AppId) Open(new("w" + e.AppId, Center(h), 340, () => WindowRows(e.AppId))); break;
             case HitKind.More when was != "more": Open(new("more", Center(h), 340, MoreRows)); break;
             case HitKind.Media: if (h.Index == 4) { if (track is { CanSeek: true } t && layout.Media is { } mr) media.Seek(Math.Clamp((p.X - mr[4].X) / mr[4].Width, 0, 1) * t.Duration); } else if (h.Index == 0 && layout.Right is { } pr && p.X < pr.X + pr.H) { if (was != "big") OpenBig(); } else MediaClick(h.Index); break;
             case HitKind.Widget when was is not ("weather" or "widget" or "city" or "note" or "timer" or "lessons"):
@@ -450,14 +451,15 @@ sealed partial class BarUi : IDisposable {
         if (NoteRight(p)) return;
         if (panel is not null && Rect(panelShape).Contains(p)) {
             if (ClickTile(p, true) || ToolsRight(p)) return;
-            if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) Open(new("m" + app, panel.Anchor, 260, () => AppMenu(app)));
+            if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) OpenAppMenu(app, panel.Anchor);
             return;
         }
         var h = Hit(p);
-        if (h.Kind == HitKind.App) { var id = apps.Entries[h.Index].AppId; Open(new("m" + id, Center(h), 260, () => AppMenu(id))); }
+        if (h.Kind == HitKind.App) { OpenAppMenu(apps.Entries[h.Index].AppId, Center(h)); }
         else if (h.Kind == HitKind.Widget) Open(new("widget", WidgetAnchor, 300, WidgetRows));
         else if (h.Kind == HitKind.Media && layout.Right is { } pl) Open(new("player", pl.X + pl.W / 2, 340, PlayerRows));
         else if (h.Kind == HitKind.Start) Open(new("menu", Center(h), 310, MainMenu));
+        else if (h.Kind == HitKind.Status || h.Kind == HitKind.None && layout.Bar.Contains(p.X, p.Y)) Open(new("quick", h.Kind == HitKind.Status ? Center(h) : p.X, 310, QuickRows));
     }
     void Wheel(float n) { if (panel is { Id: "calendar" }) { month += n > 0 ? -1 : 1; panel.Update(); } else if (panel is not null) { panel.Scroll -= n * 60; panel.Update(); } else if (hover.Kind == HitKind.Media) { if (settings.PlayerWheel && PlayerSound is { } ps) PlayerVolume(ps.Volume + n * 0.04f); } else if (hover.Kind == HitKind.Status) sys.SetVolume(sys.Now.Volume + n * 0.02f); }
     float Center(HitTarget h) => CellOf(h) is { } c ? c.X + (h.Kind == HitKind.App ? layout.Cell : c.Width) / 2 : layout.Bar.X;
@@ -474,24 +476,24 @@ sealed partial class BarUi : IDisposable {
         if (Find(id) is not { } e) return [];
         var rows = new List<Row> { new() { Text = e.Windows.Count > 0 ? L.T("Nouvelle fenêtre") : L.T("Ouvrir"), Glyph = "\uE8A7", Click = Then(() => apps.Launch(e)) },
             new() { Text = e.Pinned ? L.T("Désépingler") : L.T("Épingler"), Glyph = e.Pinned ? "\uE77A" : "\uE718", Click = Then(() => { apps.TogglePin(e); settings.Pinned = apps.Pinned; dirtySettings = true; }) } };
-        if (e.Windows.Count > 0) rows.Add(new() { Text = e.Windows.Count > 1 ? L.T("Fermer les {0} fenêtres", e.Windows.Count) : L.T("Fermer"), Glyph = "\uE8BB", Click = Then(() => Apps.Close(e)) }); rows.AddRange(MoreAppRows(e));
+        if (e.Windows.Count > 0) rows.Add(new() { Text = e.Windows.Count > 1 ? L.T("Fermer les {0} fenêtres", e.Windows.Count) : L.T("Fermer"), Glyph = "\uE8BB", Click = Then(() => Apps.Close(e)) }); rows.AddRange(MoreAppRows(e)); rows.AddRange(SystemAppRows(e));
         return rows;
     }
     List<Row> MainMenu() => [
         .. updates.Ready is { } up ? new Row[] { new() { Text = L.T("Installer la version {0}", up.Version), Glyph = "\uE896", Click = Then(InstallUpdate) } } : [],
-        new() { Text = L.T("Rechercher une appli"), Glyph = "\uE721", Click = OpenSearch }, new() { Text = L.T("Afficher la barre Windows"), Glyph = "\uE7C4", Click = Peek }, .. settings.Clipboard ? new Row[] { new() { Text = L.T("Presse-papiers"), Glyph = "\uE77F", Click = OpenClips } } : [], RecordRow(), new() { Text = L.T("Réglages"), Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
+        new() { Text = L.T("Rechercher une appli"), Glyph = "\uE721", Click = OpenSearch }, PowerRow(), Sub(L.T("Bureau et fenêtres"), "\uE7F4", null, "desktop", DesktopRows), Sub("Windows", "\uE782", null, "windows", WindowsRows), .. settings.Clipboard ? new Row[] { new() { Text = L.T("Presse-papiers"), Glyph = "\uE77F", Click = OpenClips } } : [],
         Sub(L.T("Outils"), "\uE90F", null, "tools", ToolRows), Sub(L.T("Jeux"), "\uE7FC", null, "play", PlayRows),
-        new() { Text = L.T("Personnalisation"), Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) },
-        new() { Text = L.T("Quitter"), Glyph = "\uE7E8", Click = AskQuit }];
+        new() { Text = L.T("Personnalisation"), Glyph = "\uE771", Click = () => Open(new("custom", panel!.Anchor, 360, CustomRows)) }, new() { Text = L.T("Réglages"), Glyph = "\uE713", Click = () => Open(new("settings", panel!.Anchor, 360, SettingsRows)) },
+        new() { Text = L.T("Quitter Liquid Windows"), Glyph = "\uE711", Click = AskQuit }];
     Action Peek => Then(() => { native.ShowFor(TimeSpan.FromSeconds(15)); edge.Enabled = false; });
     List<Row> ControlRows() {
         var s = sys.Now; var t = DateTime.Now; var rows = new List<Row> { new() { Header = true, Text = L.Day(t), Detail = t.ToShortTimeString() } };
         if (s.HasAudio) rows.Add(new() { Glyph = SpeakerGlyph(s), GlyphClick = sys.ToggleMute, Get = () => sys.Now.Muted ? 0 : sys.Now.Volume, Set = sys.SetVolume });
-        if (s.HasAudio) rows.Add(new() { Text = L.T("Volume par appli"), Glyph = "\uE9E9", Click = OpenMixer });
+        if (s.HasAudio) rows.Add(Sub(L.T("Son"), "\uE7F5", L.T("Sortie, applis"), "sound", SoundRows, 360));
         if (s.HasBrightness) rows.Add(new() { Glyph = "\uE706", Get = () => sys.Now.Brightness / 100f, Set = sys.SetBrightness });
-        rows.Add(new() { Text = s.Network ?? L.T("Non connecté"), Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : L.T("Réseau"), Glyph = NetGlyph(s), Click = Then(() => OpenUri("ms-availablenetworks:")) });
+        rows.Add(new() { Text = s.Network ?? L.T("Non connecté"), Detail = s.Network is null ? null : s.Wifi ? "Wi-Fi" : L.T("Réseau"), Glyph = NetGlyph(s), Click = () => Open(new("net", panel?.Anchor ?? layout.Bar.X, 340, NetRows)) });
         if (s.HasBattery) rows.Add(new() { Text = L.T("Batterie {0}", L.Percent(s.Battery)), Detail = s.Charging ? L.T("Sur secteur") : null, Glyph = BatteryGlyph(s) });
-        rows.Add(CalmRow()); rows.Add(new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }); return rows;
+        rows.Add(CalmRow()); rows.Add(PowerRow()); return rows;
     }
     static void OpenUri(string u) => Apps.Open(u);
     Row Toggle(string text, string glyph, Func<bool> get, Action<bool> set) => new() { Text = text, Glyph = glyph, Detail = get() ? L.T("Oui") : L.T("Non"), Click = () => { set(!get()); dirtySettings = true; Watch(st.Shown); panel?.Update(); } };
@@ -517,7 +519,7 @@ sealed partial class BarUi : IDisposable {
     }
     List<Row> CustomRows() {
         Row Slide(string glyph, float min, float max, Func<float> get, Action<float> set) => new() { Glyph = glyph, Get = () => (get() - min) / (max - min), Set = v => { set(min + v * (max - min)); settings.Clamp(); ApplyLook(); dirtySettings = true; }, Value = () => L.Percent(get() * 100) };
-        return [new() { Header = true, Text = L.T("Personnalisation") },
+        return [new() { Header = true, Text = L.T("Personnalisation") }, new() { Text = L.T("Partager mon style"), Glyph = "\uE72D", Click = OpenShare },
             Go(L.T("Thème"), "\uE771", L.T(Themes.All.First(t => t.Id == settings.Theme).Name), "theme", ThemeRows), .. CompanionRows(), Go(L.T("Applis"), "\uE71D", null, "apps", AppRows),
             new() { Text = L.T("Taille"), Glyph = "\uE740" }, Slide("", 0.8f, 1.3f, () => settings.Size, v => settings.Size = MathF.Round(v * 20) / 20),
             new() { Text = L.T("Déformation du verre"), Glyph = "\uE790" }, Slide("", 0, 2, () => settings.Strength, v => settings.Strength = MathF.Round(v * 20) / 20),
@@ -532,7 +534,7 @@ sealed partial class BarUi : IDisposable {
     List<Row> LangRows() => [new() { Header = true, Text = "Langue / Language" }, .. L.All.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Id == "auto" ? "\uE895" : "\uE774", Selected = settings.Language == k.Id, Detail = settings.Language == k.Id ? L.T("Choisi") : null, Click = () => { settings.Language = k.Id; L.Set(k.Id); dirtySettings = true; panel?.Update(); st.Refresh(0.5); } })];
     List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") },
         Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Go(L.T("Notifications"), "\uEA8F", settings.Notices ? L.T("Oui") : L.T("Non"), "notices", NoticeRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
-        Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), .. BatteryRows(), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
+        RecordRow(), Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), .. BatteryRows(), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
         Go("Langue / Language", "\uE774", L.T(L.All.First(k => k.Id == settings.Language).Name), "lang", LangRows),
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },
         new() { Text = L.T("Lancer au démarrage"), Detail = settings.Autostart ? L.T("Oui") : L.T("Non"), Glyph = "\uE7E8", Click = () => { try { Autostart.Set(!settings.Autostart); settings.Autostart = !settings.Autostart; } catch (Exception e) { Console.Error.WriteLine($"demarrage automatique : {e.Message}"); } dirtySettings = true; panel?.Update(); } }];

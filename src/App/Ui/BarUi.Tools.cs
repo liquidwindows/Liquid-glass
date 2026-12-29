@@ -87,7 +87,7 @@ sealed partial class BarUi {
     // --- Etagere et captures ----------------------------------------------------------------
     bool fileOver, droppedHere; string? pressFile; PointF pressFileAt; readonly Dictionary<string, (ID2D1Bitmap? Image, int W, int H)> thumbs = new(StringComparer.OrdinalIgnoreCase);
     void OverFiles(bool on) { fileOver = on; if (on && !suspended && !native.Peeking) { Appear(); if (panel is not { Id: "shelf" }) OpenShelf(); } }
-    internal void DropFiles(string[] paths) { droppedHere = true; int n = shelf.Add(paths); if (n > 0) Award("etagere", n); if (!st.Shown) Appear(); if (panel is { Id: "shelf" } p && !closing) p.Update(); else OpenShelf(); }
+    internal void DropFiles(string[] paths) { if (paths is [var one] && IsStyle(one)) { ReadStyle(one); return; } droppedHere = true; int n = shelf.Add(paths); if (n > 0) Award("etagere", n); if (!st.Shown) Appear(); if (panel is { Id: "shelf" } p && !closing) p.Update(); else OpenShelf(); }
     internal void OpenShelf() => Open(new("shelf", panel?.Anchor ?? layout.Bar.X + layout.Bar.W / 2, 360, ShelfRows));
     List<Row> ShelfRows() {
         List<Row> rows = [new() { Header = true, Text = L.T("Étagère"), Detail = shelf.Items.Count > 0 ? L.T("clic droit : retirer") : null }];
@@ -140,7 +140,7 @@ sealed partial class BarUi {
     static string Span(int m) => m < 60 ? $"{m} min" : $"{m / 60} h";
     List<Row> OffRows() {
         Cell M(int m) => new(Span(m), () => { off.In(TimeSpan.FromMinutes(m), DateTime.UtcNow); if (DateTime.Now.Hour < 5) Award("nuit"); panel?.Update(); }); var left = off.Left(DateTime.UtcNow);
-        List<Row> rows = [new() { Header = true, Text = L.T("Éteindre le PC"), Detail = left is { } l ? Countdown.Text(TimeSpan.FromSeconds(l)) : null }, new() { Cells = [M(15), M(30), M(60), M(120), M(180)] },
+        List<Row> rows = [new() { Header = true, Text = L.T("Extinction programmée"), Detail = left is { } l ? Countdown.Text(TimeSpan.FromSeconds(l)) : null }, new() { Cells = [M(15), M(30), M(60), M(120), M(180)] },
             new() { Text = L.T("Après le téléchargement"), Glyph = "\uE896", Selected = off.AfterDownload, Detail = off.AfterDownload ? folders.Now.Active > 0 ? Downloads.Weight(folders.Now.Bytes, L.English) : L.T("J'attends qu'il commence") : null, Click = () => { off.WhenDownloaded(); panel?.Update(); } }];
         if (off.Armed) rows.Add(new() { Text = L.T("Annuler l'extinction"), Glyph = "\uE711", Click = CancelOff }); return rows;
     }
@@ -155,7 +155,7 @@ sealed partial class BarUi {
     }
     Row Sub(string text, string glyph, string? detail, string id, Func<List<Row>> rows, float width = 340) => new() { Text = text, Glyph = glyph, Detail = detail, Click = () => Open(new(id, panel?.Anchor ?? layout.Bar.X, width, rows)) };
     List<Row> ToolRows() => [new() { Header = true, Text = L.T("Outils") }, new() { Text = L.T("Étagère"), Glyph = "\uE8B7", Detail = shelf.Items.Count > 0 ? $"{shelf.Items.Count}" : null, Click = OpenShelf }, Sub(L.T("Mini-fenêtre"), "\uE8A7", mini is { Alive: true } ? L.T("Oui") : null, "mini", MiniRows),
-        Sub(L.T("Éteindre le PC"), "\uE7E8", off.Left(DateTime.UtcNow) is { } l ? Countdown.Text(TimeSpan.FromSeconds(l)) : null, "off", OffRows), Sub(L.T("PC éveillé"), "\uE7B3", awake.On ? L.T("Oui") : null, "awake", AwakeRows), new() { Text = L.T("Dessiner dans la buée"), Glyph = "\uE76D", Click = OpenFog }];
+        Sub(L.T("Extinction programmée"), "\uE916", off.Left(DateTime.UtcNow) is { } l ? Countdown.Text(TimeSpan.FromSeconds(l)) : null, "off", OffRows), Sub(L.T("PC éveillé"), "\uE7B3", awake.On ? L.T("Oui") : null, "awake", AwakeRows), new() { Text = L.T("Dessiner dans la buée"), Glyph = "\uE76D", Click = OpenFog }];
     /// Lignes ajoutees au menu d'une appli.
     IEnumerable<Row> MoreAppRows(AppEntry e) {
         if (e.Windows.Count > 0) yield return new() { Text = L.T("Mini-fenêtre"), Glyph = "\uE8A7", Click = () => OpenMini((e.Windows.FirstOrDefault(w => w.Active) ?? e.Windows[0]).Handle) };

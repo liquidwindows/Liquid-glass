@@ -13,7 +13,7 @@ namespace LiquidWindows.Cine;
 sealed class CinemaLinks {
     public required Func<Track?> Track; public required MediaWatcher Media; public required Lyrics Lyrics; public required BassListener Sound;
     /// Un reglage a change ; molette : volume du lecteur, puis son texte.
-    public Action Changed = () => { }; public Action<float> Volume = _ => { }; public Action Closed = () => { }; public float? TestBass;
+    public Action Changed = () => { }; public Action<float> Volume = _ => { }; public Action Closed = () => { }; public Action<string> Share = _ => { }; public float? TestBass;
 }
 
 /// Lecteur en plein ecran : son propre thread et sa propre carte graphique logique, pour ne jamais gener la barre.

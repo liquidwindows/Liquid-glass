@@ -63,6 +63,8 @@ static unsafe partial class Native {
     [DllImport("user32")] public static extern bool ReleaseCapture();
     [DllImport("user32")] public static extern nint LoadCursorW(nint i, nint n);
     [DllImport("user32")] public static extern nint SetCursor(nint c);
+    [DllImport("user32")] public static extern bool LockWorkStation();
+    [DllImport("powrprof")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool IsPwrHibernateAllowed();
     [DllImport("user32")] public static extern void keybd_event(byte vk, byte scan, uint f, nint x);
     [DllImport("user32")] public static extern bool SystemParametersInfoW(uint a, uint b, out int v, uint f);
     [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int s);

@@ -1,0 +1,25 @@
+using LiquidWindows.Core;
+using Xunit;
+
+public class StyleTests {
+    static Settings Mine() { var s = new Settings { Theme = "neon", ThemeHue = 0.3f, Size = 1.2f, Matter = "bulle", Pet = "lapin", Note = "mon secret", Lessons = "https://ent.exemple.fr/moi.ics", NoticeRules = [new() { Id = "banque", Name = "Ma banque", Rule = "non" }], City = new("Mavilleamoi", "", 0, 0), Lyrics = true, StyleBefore = "avant" }; s.Cinema.Apply("centre"); s.Cinema.Shape = "ronde"; s.Cinema.Cover.X = 0.41f; s.Cinema.Saver = true; s.Cinema.SaverMinutes = 7; s.Cinema.KeepOn = false; return s; }
+    [Fact] public void Rien_de_personnel_ne_part() { var t = Style.Export(Mine(), true, true); foreach (var x in new[] { "secret", "exemple", "anque", "aville", "avant", "Lessons", "Saver", "KeepOn", "Pinned", "City", "Note", "\"Lyrics\": true" }) Assert.DoesNotContain(x, t); }
+    /// Un nouveau reglage de la barre ne doit jamais partir sans avoir ete ajoute a la liste expres.
+    [Fact] public void Seulement_des_valeurs_simples() { Assert.All(Style.Bar, p => Assert.True(p.PropertyType == typeof(float) || p.PropertyType == typeof(bool) || p.PropertyType == typeof(string))); foreach (var n in new[] { "Note", "Lessons", "City", "NoticeRules", "Pinned", "Order", "Lyrics", "Notices", "Clipboard", "Record", "AutoUpdate" }) Assert.DoesNotContain(Style.Bar, p => p.Name == n); }
+    [Fact] public void Aller_retour_par_fichier_et_par_code() {
+        var json = Style.Export(Mine(), true, true); foreach (var text in new[] { json, Style.Code(json), "Regarde mon style : " + Style.Code(json) + " il est trop bien" }) {
+            var s = new Settings { Note = "a moi" }; var block = s.Cinema.Cover; Style.Read(text)!.Apply(s, true, true); Assert.Equal(("neon", 0.3f, 1.2f, "bulle", "lapin", "a moi"), (s.Theme, s.ThemeHue, s.Size, s.Matter, s.Pet, s.Note)); Assert.Equal(("ronde", 0.41f, "centre"), (s.Cinema.Shape, s.Cinema.Cover.X, s.Cinema.Layout)); Assert.Same(block, s.Cinema.Cover); Assert.False(s.Cinema.Saver); Assert.True(s.Cinema.KeepOn); Assert.False(s.Lyrics);
+        }
+        Assert.True(Style.Code(json).Length < 1500, $"{Style.Code(json).Length}");
+    }
+    [Fact] public void Une_partie_seulement() {
+        var s = new Settings(); var both = Style.Read(Style.Export(Mine(), true, true))!; both.Apply(s, false, true); Assert.Equal("verre", s.Theme); Assert.Equal("ronde", s.Cinema.Shape); s = new(); both.Apply(s, true, false); Assert.Equal("neon", s.Theme); Assert.Equal("arrondie", s.Cinema.Shape);
+        var bar = Style.Read(Style.Export(Mine(), true, false))!; Assert.True(bar.HasBar); Assert.False(bar.HasPlayer); var pl = Style.Read(Style.Export(Mine(), false, true))!; Assert.False(pl.HasBar); Assert.True(pl.HasPlayer);
+    }
+    [Fact] public void Appliquer_deux_fois_ne_lie_pas_les_reglages() { var st = Style.Read(Style.Export(Mine(), true, true))!; var a = new Settings(); var b = new Settings(); st.Apply(a, true, true); st.Apply(b, true, true); a.Cinema.Cover.X = 0.9f; Assert.Equal(0.41f, b.Cinema.Cover.X); }
+    [Theory] [InlineData("")] [InlineData(null)] [InlineData("LW1-")] [InlineData("LW1-abc")] [InlineData("LW1-!!")] [InlineData("[]")] [InlineData("null")] [InlineData("{\"App\":5}")] [InlineData("{\"App\":\"Liquid Windows\",\"Kind\":\"style\"}")] [InlineData("{\"App\":\"Liquid Windows\",\"Kind\":\"style\",\"Bar\":{\"Size\":\"grand\"}}")] [InlineData("{\"App\":\"Liquid Windows\",\"Kind\":\"style\",\"Bar\":{\"Theme\":null}}")] [InlineData("{\"App\":\"Liquid Windows\",\"Kind\":\"style\",\"Player\":{\"Cover\":null}}")] [InlineData("{\"App\":\"Liquid Windows\",\"App\":\"x\",\"Kind\":\"style\",\"Bar\":{\"Size\":1}}")]
+    public void Refuse_ce_qui_n_est_pas_un_style(string? t) => Assert.Null(Style.Read(t));
+    [Fact] public void Valeurs_absurdes_ramenees_et_intrus_ignores() { var s = new Settings { Note = "a moi" }; Style.Read("{\"App\":\"Liquid Windows\",\"Kind\":\"style\",\"Bar\":{\"Size\":900,\"Theme\":\"x\",\"Pet\":\"dragon\",\"Note\":\"pirate\",\"Lessons\":\"http://x\"},\"Player\":{\"Cover\":{\"X\":-8,\"Size\":99},\"Font\":\"C:/x\",\"Saver\":true}}")!.Apply(s, true, true); Assert.Equal((1.3f, "verre", "chat", "a moi"), (s.Size, s.Theme, s.Pet, s.Note)); Assert.Null(s.Lessons); Assert.Equal((0f, Block.Max, "moderne", false), (s.Cinema.Cover.X, s.Cinema.Cover.Size, s.Cinema.Font, s.Cinema.Saver)); }
+    [Fact] public void Un_code_piege_ne_remplit_pas_la_memoire() { using var ms = new MemoryStream(); using (var z = new System.IO.Compression.DeflateStream(ms, System.IO.Compression.CompressionLevel.SmallestSize, true)) z.Write(new byte[8_000_000]); var code = Style.Prefix + Convert.ToBase64String(ms.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_'); Assert.True(code.Length < Style.MaxText); Assert.Null(Style.Read(code)); }
+    [Fact] public void Les_anciens_themes_marchent_encore() { var st = Style.Read(ThemeFile.Export(new Settings { Theme = "sombre", Blur = 2 }))!; Assert.True(st.HasBar); Assert.False(st.HasPlayer); var s = new Settings { Pet = "ours" }; st.Apply(s, true, true); Assert.Equal(("sombre", 2f, "ours"), (s.Theme, s.Blur, s.Pet)); }
+}

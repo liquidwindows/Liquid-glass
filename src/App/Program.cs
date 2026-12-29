@@ -38,6 +38,7 @@ static class Program {
             "--check-new" => UiCheck.Run(false, true),
             "--check-assist" => UiCheck.Run(false, false, false, true),
             "--check-plus" => UiCheck.Run(false, false, false, false, true),
+            "--check-windows" => UiCheck.Run(plus: true, windows: true),
             "--check-notices" => UiCheck.Run(plus: true, notices: true),
             "--check-notices-watch" => NoticeCheck.Watch(),
             "--check-notices-read" => NoticeCheck.Run(),

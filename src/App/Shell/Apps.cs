@@ -93,9 +93,9 @@ sealed unsafe class Apps : IDisposable {
         dirty = true; return r;
     }
     public void Launch(AppEntry e) => Open(LaunchOf(e));
-    public static void Open(string what, Action? done = null, Action? failed = null) {
+    public static void Open(string what, Action? done = null, Action? failed = null, string verb = "") {
         var t = new Thread(() => {
-            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
+            try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true, Verb = verb, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })?.Dispose(); done?.Invoke(); }
             catch (Exception x) when (x is System.ComponentModel.Win32Exception or IOException) { Console.Error.WriteLine($"lancement impossible : {x.Message}"); failed?.Invoke(); }
         }); t.SetApartmentState(ApartmentState.STA); t.Start();
     }

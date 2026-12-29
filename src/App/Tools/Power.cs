@@ -4,7 +4,11 @@ namespace LiquidWindows.Tools;
 
 static class Power {
     /// Extinction normale : Windows laisse les applis demander d'enregistrer. Jamais forcee.
-    public static void Off() { using var _ = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 0") { CreateNoWindow = true, UseShellExecute = false }); }
+    public static void Off() => Ask("/s /t 0"); public static void Restart() => Ask("/r /t 0"); public static void LogOff() => Ask("/l");
+    static void Ask(string what) { try { using var _ = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), what) { CreateNoWindow = true, UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception e) { Console.Error.WriteLine($"session : {e.Message}"); } }
+    /// Hors du thread d'affichage : l'appel ne revient qu'au reveil.
+    public static void Sleep(bool deep) => Task.Run(() => Application.SetSuspendState(deep ? PowerState.Hibernate : PowerState.Suspend, false, false));
+    public static readonly bool CanHibernate = Native.IsPwrHibernateAllowed();
     static bool awake;
     /// A appeler depuis le meme thread : Windows oublie la demande quand il se termine.
     public static void Awake(bool on) { if (on == awake) return; awake = on; Native.SetThreadExecutionState(on ? 0x80000003u : 0x80000000u); }
