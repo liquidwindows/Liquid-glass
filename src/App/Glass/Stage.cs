@@ -39,7 +39,7 @@ sealed unsafe class Stage : IDisposable {
     /// Barre toujours visible et rien n'y bouge : meme rythme economique que barre descendue. `RestDraw` : temps entre deux dessins si l'ecran ne change pas.
     public Func<bool>? Calm; public double RestDraw = 1; public void Nudge() => drawnAt = 0;
     bool Resting => live && Busy?.Invoke() != true && (!Wanted && reveal <= 0 || Wanted && reveal >= 1 && Calm?.Invoke() == true);
-    const uint RestMs = 60;
+    const uint RestMs = 60; const int UpMs = 30; // barre levee : le verre suit de plus pres ce qui bouge derriere
     public static volatile string Mark = "";
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -108,7 +108,7 @@ sealed unsafe class Stage : IDisposable {
             Jobs(); if (quit) break; Seconds();
             if (!Wanted && !live && !Stay) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
             Mark = "avant"; if (live) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
-            if (Resting) Native.MsgWaitForMultipleObjects(1, &h, false, RestMs, 0x4FF);
+            if (Resting) Native.MsgWaitForMultipleObjects(1, &h, false, Wanted ? UpMs : RestMs, 0x4FF);
         }
         Win.Hide(); Cap.Stop();
     }
@@ -123,7 +123,7 @@ sealed unsafe class Stage : IDisposable {
     void Frame() {
         if (live && Win.Visible && !token && !Win.WaitFrame()) return; token = live && Win.Visible;
         double now = Now;
-        bool rest = Resting; Cap.Slow = rest;
+        bool rest = Resting; Cap.SlowMs = Wanted ? UpMs : (int)RestMs; Cap.Slow = rest;
         if (!live) { live = true; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
         if (Wanted && !shown) { if (Cap.Held) Refresh(); shown = true; reveal = 0; }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);

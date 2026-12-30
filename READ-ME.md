@@ -43,7 +43,7 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.
 - **Try someone else's style**: "Paste a code", "Open a file", or drop the file on the bar. Nothing changes until you choose what to apply, and "Go back to my previous style" undoes it.
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
-- **Keep the bar visible**: off by default. Right-click ⊞, "Settings", or right-click the clock. The bar no longer slides away, except behind a full-screen game or movie. "Windows stop above the bar" keeps it from covering the bottom of maximized windows.
+- **Keep the bar visible**: off by default. Right-click ⊞, "Settings", or right-click the clock. The bar no longer slides away, except behind a full-screen game or movie. It floats over your apps. If you prefer maximized windows to stop above it, turn on "Windows stop above the bar".
 
 ## Updates
 

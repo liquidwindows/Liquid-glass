@@ -84,9 +84,9 @@ sealed partial class BarUi : IDisposable {
         if (st.Shown && settings.AlwaysShow && Stage.Now - keptAt > 60) { keptAt = Stage.Now; SaveTrophies(); games.Save(); SaveSongs(); }
         // Elle ne remonte plus : ce qui se relisait a ce moment-la se relit ici.
         if (st.Shown && Always && Stage.Now - lookAt > 3) { lookAt = Stage.Now; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.SetCapture(Desktop.Transparency && st.TestSource is null && !quiet); }
-        if (st.Shown && Always && settings.Record && TestPointer is null) { nint f = Native.GetForegroundWindow(); Native.GetWindowRect(f, out var r); var at = (f, r.L, r.T, r.R, r.B); if (at != behind || Stage.Now - backAt > 30) { behind = at; backAt = Stage.Now; st.Refresh(0.35); } }
+        if (st.Shown && Always && settings.Record && TestPointer is null) { nint f = Native.GetForegroundWindow(); Native.GetWindowRect(f, out var r); var at = (f, r.L, r.T, r.R, r.B); if (at != behind || Stage.Now - backAt > (Native.IdleSeconds() < 10 ? 10 : 30)) { behind = at; backAt = Stage.Now; st.Refresh(0.35); } }
         // Sans le tremblement des basses, qui deplace la barre a chaque image.
-        float under = st.Win.Bounds.Height - (layout.Bar.Y - shake.Y); int want = settings.AlwaysShow && settings.KeepRoom ? (int)MathF.Ceiling(2 * under - layout.Bar.H) : 0;
+        float under = st.Win.Bounds.Height - (layout.Bar.Y - shake.Y); int want = settings.AlwaysShow && settings.LeaveRoom ? (int)MathF.Ceiling(2 * under - layout.Bar.H) : 0;
         RoomNow = want; if (replace) room.Set(want, st.Screen);
     }
     static RectangleF Rect(GlassShape s) => new(s.X, s.Y, s.W, s.H);
@@ -567,7 +567,7 @@ sealed partial class BarUi : IDisposable {
     }
     List<Row> LangRows() => [new() { Header = true, Text = "Langue / Language" }, .. L.All.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Id == "auto" ? "\uE895" : "\uE774", Selected = settings.Language == k.Id, Detail = settings.Language == k.Id ? L.T("Choisi") : null, Click = () => { settings.Language = k.Id; L.Set(k.Id); dirtySettings = true; panel?.Update(); st.Refresh(0.5); } })];
     Row AlwaysRow() => Toggle(L.T("Barre toujours visible"), "\uE718", () => settings.AlwaysShow, v => settings.AlwaysShow = v);
-    List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") }, AlwaysRow(), .. settings.AlwaysShow ? new[] { Toggle(L.T("Fenêtres au-dessus de la barre"), "\uE737", () => settings.KeepRoom, v => settings.KeepRoom = v) } : [],
+    List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") }, AlwaysRow(), .. settings.AlwaysShow ? new[] { Toggle(L.T("Fenêtres au-dessus de la barre"), "\uE737", () => settings.LeaveRoom, v => settings.LeaveRoom = v) } : [],
         Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Go(L.T("Notifications"), "\uEA8F", settings.Notices ? L.T("Oui") : L.T("Non"), "notices", NoticeRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
         RecordRow(), Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), .. BatteryRows(), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
         Go("Langue / Language", "\uE774", L.T(L.All.First(k => k.Id == settings.Language).Name), "lang", LangRows),

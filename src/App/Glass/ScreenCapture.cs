@@ -52,8 +52,9 @@ sealed unsafe class ScreenCapture : IDisposable {
             if (slow) Pace(); session.StartCapture();
     }
     /// Moins d'images par seconde quand seul le lecteur est affiche. Sans effet sur les Windows qui ne le permettent pas.
+    public int SlowMs { get => slowMs; set { if (slowMs == value) return; slowMs = value; Pace(); } } int slowMs = 60;
     public bool Slow { set { if (slow == value) return; slow = value; Pace(); } } bool slow;
-    void Pace() { try { if (session is not null) session.MinUpdateInterval = TimeSpan.FromMilliseconds(slow ? 60 : 1); } catch (Exception) { } }
+    void Pace() { try { if (session is not null) session.MinUpdateInterval = TimeSpan.FromMilliseconds(slow ? SlowMs : 1); } catch (Exception) { } }
     public bool Running => session is not null || Held;
     /// Garde la derniere image et arrete de filmer. `Resume` reprend sans perdre l'image gardee ; `Waiting` : la nouvelle n'est pas encore la.
     public bool Held { get; private set; } public bool Waiting { get; private set; } public bool Whole;

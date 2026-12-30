@@ -9,8 +9,8 @@ public sealed class Settings {
     public float Size { get; set; } = 1; public float Strength { get; set; } = 1; public float Blur { get; set; } = 1;
     /// 0 : verre d'origine ; 1 : contraste garanti sur les fonds clairs et sombres.
     public float Contrast { get; set; } = 1;
-    /// Barre toujours visible, sauf en plein ecran. `KeepRoom` : les fenetres agrandies s'arretent au-dessus d'elle.
-    public bool AlwaysShow { get; set; } public bool KeepRoom { get; set; } = true;
+    /// Barre toujours visible, sauf en plein ecran. Elle passe par-dessus les applis ; `LeaveRoom` : les fenetres agrandies s'arretent au-dessus d'elle.
+    public bool AlwaysShow { get; set; } public bool LeaveRoom { get; set; }
     /// Largeur choisie en tirant un bord ; 0 : automatique.
     public float Width { get; set; }
     /// Barre etiree : titres (des fenetres), taille (tout grossit) ou classique (applis a gauche).

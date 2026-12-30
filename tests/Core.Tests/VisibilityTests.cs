@@ -19,5 +19,5 @@ public class VisibilityTests {
         Assert.False(v.Update(always with { Fullscreen = true }, S(501))); Assert.True(v.Update(always, S(502)));
         Assert.True(v.Update(Nothing, S(502.4))); Assert.False(v.Update(Nothing, S(502.6))); // option retiree : elle redescend
     }
-    [Fact] public void Toujours_visible_est_un_choix_personnel() { var s = new Settings(); Assert.False(s.AlwaysShow); Assert.True(s.KeepRoom); Assert.DoesNotContain("AlwaysShow", Style.Export(new() { AlwaysShow = true }, true, true)); }
+    [Fact] public void Toujours_visible_est_un_choix_personnel() { var s = new Settings(); Assert.False(s.AlwaysShow); Assert.False(s.LeaveRoom); Assert.DoesNotContain("AlwaysShow", Style.Export(new() { AlwaysShow = true }, true, true)); }
 }
