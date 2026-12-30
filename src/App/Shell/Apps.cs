@@ -59,6 +59,8 @@ sealed unsafe class Apps : IDisposable {
             if (id is null && Native.GetApplicationUserModelId(p, ref n, b) == 0) id = new(b);
             n = 1024; if (Native.QueryFullProcessImageNameW(p, 0, b, ref n)) path = new(b, 0, (int)n);
         } finally { Native.CloseHandle(p); }
+        // Les fenetres de l'Explorateur ne disent pas qui elles sont : sans cela, il apparait a cote de sa propre favorite.
+        if (id is null && path is not null && path.Equals(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase)) id = "Microsoft.Windows.Explorer";
         // Une fenetre dont l'identite est inconnue de Windows est rattachee a son programme.
         if (id is not null && !infos.ContainsKey(id)) {
             string shell = @"shell:AppsFolder\" + id;
@@ -77,7 +79,7 @@ sealed unsafe class Apps : IDisposable {
     public string LaunchOf(AppEntry e) => e.Launch ?? InfoOf(e.AppId).Launch;
     public byte[]? Icon(AppEntry e, int px) => Icon(e, LaunchOf(e), px);
     /// Utilisable depuis un autre thread : `launch` est resolu avant.
-    public static byte[]? Icon(AppEntry e, string launch, int px) => ShellItems.Icon(launch, px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? ShellItems.Icon(p, px) : null);
+    public static byte[]? Icon(AppEntry e, string launch, int px) => (launch.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(launch[Catalog.Folder.Length..], px) : AppIcons.Good(launch, px)) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? AppIcons.Good(p, px) : null) ?? (e.Windows.Count > 0 ? AppIcons.OfWindow(e.Windows[0].Handle, px) : null);
     static string? PathOf(nint h) {
         Native.GetWindowThreadProcessId(h, out var pid); nint p = Native.OpenProcess(0x1000, false, pid); if (p == 0) return null;
         var b = stackalloc char[1024]; uint n = 1024; bool ok = Native.QueryFullProcessImageNameW(p, 0, b, ref n); Native.CloseHandle(p); return ok ? new(b, 0, (int)n) : null;

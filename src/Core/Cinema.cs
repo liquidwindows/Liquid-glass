@@ -30,7 +30,7 @@ public sealed class Cinema {
     /// Ecran de veille : s'ouvre seul apres `SaverMinutes` sans toucher au PC. Eteint au depart.
     public bool Saver { get; set; } public int SaverMinutes { get; set; } = 3;
     /// S'ouvre aussi sans musique, avec l'heure ; montre le texte des messages, cache au depart car le PC n'est pas verrouille.
-    public bool SaverAlone { get; set; } = true; public bool SaverText { get; set; }
+    public bool SaverAlone { get; set; } = true; public bool SaverText { get; set; } public bool SaverFilmed { get; set; }
     /// Egaliseur autour de la pochette et sa force ; particules et leur nombre.
     public bool Ring { get; set; } = true; public float RingPower { get; set; } = 1; public bool Dust { get; set; } = true; public float DustAmount { get; set; } = 1;
 

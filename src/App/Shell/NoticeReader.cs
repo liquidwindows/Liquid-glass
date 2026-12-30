@@ -44,6 +44,7 @@ sealed class NoticeReader(Action<List<Notice>> arrived) : IDisposable {
         string app = "", name = ""; string[] text = [];
         try { app = n.AppInfo.AppUserModelId ?? ""; name = n.AppInfo.DisplayInfo.DisplayName ?? ""; } catch (Exception e) { Console.Error.WriteLine($"notification sans appli : 0x{e.HResult:X8}"); }
         try { text = n.Notification.Visual.GetBinding(KnownNotificationBindings.ToastGeneric)?.GetTextElements().Select(t => t.Text).ToArray() ?? []; } catch (Exception e) { Console.Error.WriteLine($"notification sans texte : 0x{e.HResult:X8}"); }
+        if (app.Length > 0) AppIcons.Learn(app, n);
         return new(n.Id, app, Notice.Clean(name, 60), Notice.Clean(text.ElementAtOrDefault(0), 80), Notice.Clean(string.Join(" ", text.Skip(1)), 200));
     }
     /// Comme un clic sur la bulle : la notification ouverte quitte la liste de Windows.

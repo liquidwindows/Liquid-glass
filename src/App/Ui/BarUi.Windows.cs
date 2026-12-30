@@ -32,7 +32,7 @@ sealed partial class BarUi {
         Run(L.T("Notifications de Windows"), "\uEA8F", "ms-actioncenter:"), Run("Terminal", "\uE756", "wt.exe", "powershell.exe"), Run(L.T("Terminal (administrateur)"), "\uE7EF", "wt.exe", verb: "runas"), Run(L.T("Applis installées"), "\uE71D", "ms-settings:appsfeatures"), Run(L.T("Alimentation"), "\uE83E", "ms-settings:powersleep"), Run(L.T("Date et heure"), "\uE823", "ms-settings:dateandtime"), Run(L.T("Retirer une clé USB"), "\uE88E", "ms-settings:connecteddevices"),
         Run(L.T("Gestionnaire de périphériques"), "\uE772", "devmgmt.msc"), Run(L.T("Gestion des disques"), "\uEDA2", "diskmgmt.msc"), Run(L.T("À propos du PC"), "\uE946", "ms-settings:about"), new() { Text = L.T("Afficher la barre Windows"), Detail = "15 s", Glyph = "\uE7C4", Click = Peek }];
     /// Clic droit sur l'heure, le son ou un endroit vide : l'essentiel sous la main.
-    List<Row> QuickRows() => [Run(L.T("Gestionnaire des tâches"), "\uE9D9", "taskmgr.exe"), Key(L.T("Afficher le Bureau"), "\uE7F4", 0x5B, 0x44), Key(L.T("Toutes les fenêtres"), "\uE7C4", 0x5B, 0x09), Run(L.T("Paramètres de Windows"), "\uE713", "ms-settings:"), Go(L.T("Réglages de la barre"), "\uE771", null, "settings", SettingsRows), PowerRow()];
+    List<Row> QuickRows() => [AlwaysRow(), Run(L.T("Gestionnaire des tâches"), "\uE9D9", "taskmgr.exe"), Key(L.T("Afficher le Bureau"), "\uE7F4", 0x5B, 0x44), Key(L.T("Toutes les fenêtres"), "\uE7C4", 0x5B, 0x09), Run(L.T("Paramètres de Windows"), "\uE713", "ms-settings:"), Go(L.T("Réglages de la barre"), "\uE771", null, "settings", SettingsRows), PowerRow()];
 
     // --- Son et reseau ----------------------------------------------------------------------------
     List<Row> SoundRows() {

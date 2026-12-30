@@ -26,7 +26,7 @@ sealed partial class CinemaScreen {
         bool rest = Saver && c.SaverAlone && !Playing && (restIn > 0.5f || now - silentAt > 2); restIn = Math.Clamp(restIn + (rest ? dt : -dt) / (Instant ? 0.001f : 0.7f), 0, 1);
         if (arrow && now - lastMove >= 3) { arrow = false; Native.SetCursor(0); } // Windows ne redemande rien quand la souris ne bouge plus
         uint hide = Saver && c.SaverText && !all.Record && Environment.GetEnvironmentVariable("GLASS_NO_EXCLUDE") is null ? 0x11u : 0; if (hide != shield) { shield = hide; Native.SetWindowDisplayAffinity(win.Handle, hide); } // messages lisibles : absents des captures, comme la barre
-        if (!Reach && !editing && !NotesShown) return; bool text = c.SaverText && !all.Record; var v = editing ? Sample : Reach ? link.Away() : AwayView.Empty;
+        if (!Reach && !editing && !NotesShown) return; bool text = all.ShowSaverText; var v = editing ? Sample : Reach ? link.Away() : AwayView.Empty;
         if (v.Count > 0 && (!ReferenceEquals(v, notes) || text != noteText || editing != wasEditing)) { notes = v; noteText = text; wasEditing = editing; noteLines = Lines(v, text); foreach (var g in v.Groups) NoteIcon(g.App); }
         bool show = v.Count > 0 && (editing && Movable(c.Notes) || Reach); if (!show || editing) noteOpen = false; float Go(float a, bool to, float s) => Math.Clamp(a + (to ? dt : -dt) / (Instant ? 0.001f : s), 0, 1);
         noteOut = Go(noteOut, show, 0.35f); noteIn = Go(noteIn, noteOpen, 0.42f); if (!noteOpen && noteIn <= 0) noteScroll = 0; noteWidth = paint.Measure(NoteTitle, 15 * NoteK, true) + 92 * NoteK; noteScroll = Math.Clamp(noteScroll, 0, MathF.Max(0, NoteAll - NoteRoom));
@@ -38,7 +38,7 @@ sealed partial class CinemaScreen {
     }
     void NoteIcon(string app) {
         if (app.Length == 0 || !noteIcons.TryAdd(app, null)) return; const int px = 96;
-        var t = new Thread(() => { try { if (ShellItems.Icon(@"shell:AppsFolder\" + app, px) is { } d) Post(() => { if (noteIcons.TryGetValue(app, out var old) && old is null) noteIcons[app] = paint.Bitmap(d, px); }); } catch (Exception e) { Console.Error.WriteLine($"icone : {e.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        var t = new Thread(() => { try { if (AppIcons.Of(app, px) is { } d) Post(() => { if (noteIcons.TryGetValue(app, out var old) && old is null) noteIcons[app] = paint.Bitmap(d, px); }); } catch (Exception e) { Console.Error.WriteLine($"icone : {e.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
 
     // --- Places -----------------------------------------------------------------------

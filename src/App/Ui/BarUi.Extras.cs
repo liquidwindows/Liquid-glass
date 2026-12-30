@@ -14,12 +14,12 @@ sealed partial class BarUi {
     readonly Previews previews = new(); readonly Clips clips; public bool? TestFull; public Clips Clipboard => clips; public Previews Previews => previews;
     void WatchWindow() { ApplyRecord(); RegisterShellHookWindow(st.Win.Handle); clips.Watch(settings.Clipboard); }
     /// Une fenetre demande l'attention ; elle ne l'a plus des qu'on y va.
-    void OnShell(nint what, nint h) { if ((what & 0x7FFF) is 4 or 2 or 1 or 5 && previews.Count == 0) st.Refresh(0.35); if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
+    void OnShell(nint what, nint h) { st.Nudge(); if ((what & 0x7FFF) is 4 or 2 or 1 or 5 && previews.Count == 0) st.Refresh(0.35); if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
     readonly HashSet<nint> flashing = new();
 
     /// Les miniatures sont des fenetres a part : elles suivent le meme choix.
     void ApplyRecord() { st.Record = settings.Record; if (previews.Recordable != settings.Record) { previews.Sync([]); previews.Recordable = settings.Record; } }
-    Row RecordRow() => new() { Text = L.T("Visible à l'enregistrement"), Glyph = "\uE7C8", Detail = settings.Record ? L.T("Oui") : L.T("Non"), Click = () => { settings.Record = !settings.Record; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
+    Row RecordRow() => new() { Text = L.T("Visible à l'enregistrement"), Glyph = "\uE7C8", Detail = settings.Record ? L.T("Oui") : L.T("Non"), Click = () => { settings.Record = !settings.Record; settings.NoticeFilmed = settings.Cinema.SaverFilmed = false; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
 
     // --- Plein ecran -------------------------------------------------------------
     bool quiet;
@@ -131,7 +131,7 @@ sealed partial class BarUi {
     /// Icone d'un programme qui n'est pas dans la barre.
     void LoadIcon(string path) {
         if (!icons.TryAdd(path, null)) return; int px = iconPx;
-        var t = new Thread(() => { try { if (ShellItems.Icon(path, px) is { } d) st.Post(() => { if (iconPx == px) icons[path] = paint.Bitmap(d, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        var t = new Thread(() => { try { if ((path.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(path[Catalog.Folder.Length..], px) : ShellItems.Icon(path, px)) is { } d) st.Post(() => { if (iconPx == px && icons.GetValueOrDefault(path) is null) icons[path] = paint.Bitmap(d, px); }); else st.Post(() => Lacks(path)); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     // --- Minuteur et agenda --------------------------------------------------------------------
     double ringUntil, ringWave; public bool Ringing => Stage.Now < ringUntil; int month;

@@ -30,7 +30,7 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Lyrics** are off by default. When on, the title, artist and length of each track are sent to LRCLIB, a free online service.
 - **Widget, on the left**: weather, clock, CPU and memory, note or timer. Right-click to change it. Weather uses Open-Meteo, only once you choose a city.
 - **Activity island**: while the bar is hidden, a glass pill shows what is going on: timer, planned shutdown or download.
-- **Notifications in the island**: off by default, turn them on in "Settings", "Notifications". The island shows the app and the start of the message. Click to open the app, right-click to keep that app out of the island, hover to hold the message. Your messages are neither saved nor sent; only the names of the apps you set a rule for are kept. The text is hidden while the bar is visible in screen shares.
+- **Notifications in the island**: off by default, turn them on in "Settings", "Notifications". The island shows the app and the start of the message. Click to open the app, right-click to keep that app out of the island, hover to hold the message. Your messages are neither saved nor sent; only the names of the apps you set a rule for are kept. The text is hidden while the bar is visible in screen shares. If "Visible in recordings" is on, the text is hidden so it cannot end up in a video: "Show the text" brings it back, screen shares included.
 - **No duplicates**: "Turn off Windows pop-ups" opens the Windows page where you turn on its own Do Not Disturb. The bar never changes it for you. If you quit the bar, turn it back off: you get a reminder.
 - **Do not disturb**: in the control center, for a few hours, until tomorrow, with no limit or at set times, and automatically during a game or a movie. You can let some apps through. Afterwards, the island tells you how many notifications are waiting. The timer, low battery and shutdown warning always come through.
 - **Shelf**: drag files onto the bar to keep them at hand, then drag them out anywhere. Your files never move. Your six latest screenshots are right below. "Send to phone" shows a QR code for a phone on the same Wi-Fi; Windows may ask to allow network access the first time.
@@ -43,6 +43,7 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.
 - **Try someone else's style**: "Paste a code", "Open a file", or drop the file on the bar. Nothing changes until you choose what to apply, and "Go back to my previous style" undoes it.
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
+- **Keep the bar visible**: off by default. Right-click ⊞, "Settings", or right-click the clock. The bar no longer slides away, except behind a full-screen game or movie. "Windows stop above the bar" keeps it from covering the bottom of maximized windows.
 
 ## Updates
 
