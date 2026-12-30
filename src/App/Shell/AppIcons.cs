@@ -15,7 +15,16 @@ static class AppIcons {
         string f = Path.Combine(Path.GetTempPath(), $"lw{Environment.ProcessId}.sans-icone-lw");
         try { File.WriteAllBytes(f, []); return ShellItems.Raw(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } finally { try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     });
-    public static bool IsBlank(byte[] raw) => blank.Value is { } b && IconPixels.Same(raw, b);
+    /// L'autre image passe-partout : la petite fenetre blanche des programmes sans icone. Prise sur deux outils de Windows qui n'en ont pas, et seulement s'ils sont d'accord.
+    static readonly Lazy<byte[]?> plain = new(() => { string d = Environment.SystemDirectory; return ShellItems.Raw(Path.Combine(d, "where.exe")) is { } a && ShellItems.Raw(Path.Combine(d, "whoami.exe")) is { } b && IconPixels.Same(a, b) ? a : null; });
+    public static bool IsBlank(byte[] raw) => blank.Value is { } b && IconPixels.Same(raw, b) || plain.Value is { } p && IconPixels.Same(raw, p);
+    [DllImport("user32")] static extern nint SendMessageTimeoutW(nint h, uint m, nint w, nint l, uint how, uint ms, out nint r);
+    [DllImport("user32")] static extern nint GetClassLongPtrW(nint h, int i);
+    /// Icone que la fenetre s'est donnee elle-meme : jeux et petits outils dont le programme n'en a pas.
+    public static byte[]? OfWindow(nint h, int px) {
+        nint i = 0; foreach (int kind in new[] { 1, 2, 0 }) if (i == 0) { SendMessageTimeoutW(h, 0x7F, kind, 0, 2, 200, out i); } if (i == 0) i = GetClassLongPtrW(h, -14); if (i == 0) return null;
+        try { using var icon = Icon.FromHandle(i); using var b = icon.ToBitmap(); using var m = new MemoryStream(); b.Save(m, ImageFormat.Png); return Picture(m.ToArray(), px); } catch (Exception e) when (e is ArgumentException or ExternalException) { return null; }
+    }
     public static byte[]? Good(string parsing, int px) => ShellItems.Raw(parsing) is { } d && !IsBlank(d) ? IconPixels.Prepare(d, ShellItems.Px, px) : null;
     public static byte[]? Of(string app, int px) {
         string shell = Catalog.Folder + app; if (Good(shell, px) is { } d) return d;

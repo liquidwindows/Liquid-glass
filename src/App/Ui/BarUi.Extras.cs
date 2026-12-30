@@ -131,7 +131,7 @@ sealed partial class BarUi {
     /// Icone d'un programme qui n'est pas dans la barre.
     void LoadIcon(string path) {
         if (!icons.TryAdd(path, null)) return; int px = iconPx;
-        var t = new Thread(() => { try { if ((path.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(path[Catalog.Folder.Length..], px) : ShellItems.Icon(path, px)) is { } d) st.Post(() => { if (iconPx == px && icons.GetValueOrDefault(path) is null) icons[path] = paint.Bitmap(d, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        var t = new Thread(() => { try { if ((path.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(path[Catalog.Folder.Length..], px) : ShellItems.Icon(path, px)) is { } d) st.Post(() => { if (iconPx == px && icons.GetValueOrDefault(path) is null) icons[path] = paint.Bitmap(d, px); }); else st.Post(() => Lacks(path)); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     // --- Minuteur et agenda --------------------------------------------------------------------
     double ringUntil, ringWave; public bool Ringing => Stage.Now < ringUntil; int month;

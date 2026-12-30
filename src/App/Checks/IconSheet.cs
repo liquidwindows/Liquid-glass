@@ -10,6 +10,12 @@ static class IconSheet {
     public static int Known() {
         using var ready = new ManualResetEventSlim(); Catalog.Refresh(ready.Set); if (!ready.Wait(20000)) return 1; int blank = 0, found = 0, none = 0, all = 0;
         var t = new Thread(() => { foreach (var a in Catalog.All ?? []) { all++; var raw = ShellItems.Raw(Catalog.Folder + a.Id); if (raw is not null && !AppIcons.IsBlank(raw)) continue; if (raw is null) none++; else blank++; bool ok = AppIcons.Of(a.Id, 64) is not null; if (ok) found++; Console.WriteLine($"{a.Name} : {(raw is null ? "rien" : "feuille blanche")}, {(ok ? "retrouvee" : "lettre a la place")}"); } }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        // Ce que Windows rend pour une appli qu'il ne connait pas, un fichier inconnu, et les fenetres ouvertes.
+        var u = new Thread(() => {
+            Directory.CreateDirectory("out"); void Save(string name, byte[]? d) { if (d is null) { Console.WriteLine($"{name} : rien"); return; } using var b = new Bitmap(256, 256, PixelFormat.Format32bppPArgb); var l = b.LockBits(new(0, 0, 256, 256), ImageLockMode.WriteOnly, b.PixelFormat); Marshal.Copy(d, 0, l.Scan0, d.Length); b.UnlockBits(l); b.Save($"out/{name}.png"); Console.WriteLine($"{name} : image, reconnue comme feuille blanche : {AppIcons.IsBlank(d)}"); }
+            Save("inconnue", ShellItems.Raw(Catalog.Folder + "LiquidWindows.Essai.Inconnue")); Save("inconnue-paquet", ShellItems.Raw(Catalog.Folder + "LiquidWindows.Essai_0123456789abc!App")); Save("programme", ShellItems.Raw(Path.Combine(Environment.SystemDirectory, "ipconfig.exe"))); var f = Path.Combine("out", "essai.sans-icone-lw2"); File.WriteAllText(f, "x"); Save("fichier", ShellItems.Raw(Path.GetFullPath(f))); File.Delete(f);
+            using var apps = new Apps([]); apps.Refresh(); foreach (var e in apps.Entries) if (ShellItems.Raw(apps.LaunchOf(e)) is not { } r || AppIcons.IsBlank(r)) Console.WriteLine($"fenetre {e.Name} : {(apps.Icon(e, 64) is null ? "lettre a la place" : "retrouvee")}");
+        }); u.SetApartmentState(ApartmentState.STA); u.Start(); u.Join();
         Console.WriteLine($"{all} applis, {blank} feuilles blanches, {none} sans icone, {found} retrouvees"); return 0;
     }
 
