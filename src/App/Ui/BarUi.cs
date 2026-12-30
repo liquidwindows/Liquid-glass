@@ -65,7 +65,7 @@ sealed partial class BarUi : IDisposable {
     }
     bool Full => TestFull ?? TestPointer is null && Desktop.IsFullscreen(st.Screen);
     // --- Toujours visible ----------------------------------------------------
-    readonly DeskRoom room; double keptAt, lookAt, backAt; bool labelsMoving; (nint, int, int, int, int) front; /// Place demandee a Windows, en pixels.
+    readonly DeskRoom room; double keptAt, lookAt, backAt; bool labelsMoving; (nint, int, int, int, int) behind; /// Place demandee a Windows, en pixels.
     public int RoomNow { get; private set; }
     /// Vaut aussi pour le grand lecteur, qui prend tout l'ecran : la barre lui laisse la place.
     bool Always => settings.AlwaysShow && !InCinema;
@@ -82,7 +82,7 @@ sealed partial class BarUi : IDisposable {
         if (st.Shown && settings.AlwaysShow && Stage.Now - keptAt > 60) { keptAt = Stage.Now; SaveTrophies(); games.Save(); SaveSongs(); }
         // Elle ne remonte plus : ce qui se relisait a ce moment-la se relit ici.
         if (st.Shown && Always && Stage.Now - lookAt > 3) { lookAt = Stage.Now; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.SetCapture(Desktop.Transparency && st.TestSource is null && !quiet); }
-        if (st.Shown && Always && settings.Record && TestPointer is null) { nint f = Native.GetForegroundWindow(); Native.GetWindowRect(f, out var r); var at = (f, r.L, r.T, r.R, r.B); if (at != front || Stage.Now - backAt > 30) { front = at; backAt = Stage.Now; st.Refresh(0.35); } }
+        if (st.Shown && Always && settings.Record && TestPointer is null) { nint f = Native.GetForegroundWindow(); Native.GetWindowRect(f, out var r); var at = (f, r.L, r.T, r.R, r.B); if (at != behind || Stage.Now - backAt > 30) { behind = at; backAt = Stage.Now; st.Refresh(0.35); } }
         // Sans le tremblement des basses, qui deplace la barre a chaque image.
         float under = st.Win.Bounds.Height - (layout.Bar.Y - shake.Y); int want = settings.AlwaysShow && settings.KeepRoom ? (int)MathF.Ceiling(2 * under - layout.Bar.H) : 0;
         RoomNow = want; if (replace) room.Set(want, st.Screen);
