@@ -57,7 +57,7 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Liquide au branchement, fenêtres aspirées** : dans « Personnalisation », « Île et effets ». Les fenêtres aspirées sont un essai, désactivé au départ.
 - **Trois nouveaux widgets** : horloge liquide, ping de ta connexion, et prochain cours. Pour les cours, copie le lien iCal de ton emploi du temps (Pronote, ADE, Google Agenda…), puis « Coller le lien ».
 - **Langue** : français si ton Windows est en français, anglais sinon. Clic droit sur ⊞, « Réglages », puis « Langue / Language » pour choisir.
-- **Barre toujours visible** : désactivée au départ. Clic droit sur ⊞, « Réglages », ou clic droit sur l'heure. La barre ne descend plus, sauf devant un jeu ou un film en plein écran. Elle passe par-dessus les applis. Si tu préfères que les fenêtres agrandies s'arrêtent au-dessus d'elle, active « Fenêtres au-dessus de la barre ».
+- **Barre toujours visible** : désactivée au départ. Clic droit sur ⊞, « Réglages », ou clic droit sur l'heure. La barre ne descend plus, sauf devant un jeu ou un film en plein écran. Elle passe par-dessus les applis : quand une fenêtre prend tout l'écran, elle peut gêner pour écrire tout en bas. Une meilleure solution viendra plus tard. Si tu préfères que les fenêtres agrandies s'arrêtent au-dessus d'elle, active « Fenêtres au-dessus de la barre ».
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 
 ## Mises à jour
