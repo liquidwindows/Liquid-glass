@@ -2,6 +2,9 @@ namespace LiquidWindows.Core;
 
 /// Prepare une icone BGRA carree : bords correctement melanges, marges inutiles retirees, reduction par moyenne.
 public static class IconPixels {
+    /// Deux images BGRA identiques, a un leger ecart de rendu pres. Sert a reconnaitre la feuille blanche que Windows donne quand il n'a pas d'icone.
+    public static bool Same(byte[] a, byte[] b) { if (a.Length != b.Length || a.Length == 0) return false; long gap = 0; for (int i = 0; i < a.Length; i++) gap += Math.Abs(a[i] - b[i]); return gap <= a.Length / 2; }
+
     public static byte[] Prepare(byte[] src, int n, int size) {
         var p = (byte[])src.Clone(); bool straight = false;
         for (int i = 0; i < p.Length && !straight; i += 4) straight = Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])) > p[i + 3];

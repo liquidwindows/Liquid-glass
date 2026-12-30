@@ -22,6 +22,7 @@ static class Program {
             "--check-contrast" => GlassChecks.Contrast(),
             "--touch" => Touch(args[1]),
             "--guardian-subject" => GuardianCheck.Subject(args.ElementAtOrDefault(1)),
+            "--check-icons" => IconSheet.Known(),
             "--check-room" => RoomCheck.Run(),
             "--room-subject" => RoomCheck.Subject(int.Parse(args[1])),
             "--check-guardian" => GuardianCheck.Run(),

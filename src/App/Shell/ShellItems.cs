@@ -34,15 +34,18 @@ static unsafe class ShellItems {
         finally { Marshal.ReleaseComObject(o); }
     }
     /// Icone carree en BGRA premultiplie, ou null.
-    public static byte[]? Icon(string parsing, int size) {
-        const int px = 256;
+    public static byte[]? Icon(string parsing, int size) => Raw(parsing) is { } d ? Core.IconPixels.Prepare(d, Px, size) : null;
+    public const int Px = 256;
+    /// L'image de Windows, telle quelle, en `Px` par `Px`.
+    public static byte[]? Raw(string parsing) {
+        const int px = Px;
         if (SHCreateItemFromParsingName(parsing, 0, typeof(IImageFactory).GUID, out var o) != 0 || o is null) return null;
         nint h = 0;
         try {
             if (((IImageFactory)o).GetImage(new(px, px), 0x4, out h) != 0) return null; // ICONONLY
             var bi = new BITMAPINFO { Size = 40, W = px, H = -px, Planes = 1, Bits = 32 }; var data = new byte[px * px * 4];
             nint dc = GetDC(0); int got; fixed (byte* d = data) got = GetDIBits(dc, h, 0, (uint)px, d, ref bi, 0); ReleaseDC(0, dc);
-            return got == px && data.Any(b => b != 0) ? Core.IconPixels.Prepare(data, px, size) : null;
+            return got == px && data.Any(b => b != 0) ? data : null;
         } finally { if (h != 0) Native.DeleteObject(h); Marshal.ReleaseComObject(o); }
     }
     [StructLayout(LayoutKind.Sequential)] struct BITMAPINFO { public uint Size; public int W, H; public ushort Planes, Bits; public uint Comp, Img; public int X, Y; public uint Used, Imp; public uint Color; }

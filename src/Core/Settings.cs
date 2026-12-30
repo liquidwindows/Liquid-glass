@@ -54,7 +54,12 @@ public sealed class Settings {
     /// Temps de jeu garde sur le PC ; dernier lundi resume. Emploi du temps : lien iCal, jamais envoye ailleurs qu'a son site.
     public bool PlayTime { get; set; } = true; public string WeekTold { get; set; } = ""; public bool Trophies { get; set; } = true; public string? Lessons { get; set; } public int MiniWidth { get; set; } = 420;
     /// Notifications de Windows dans l'ile : eteint au depart, car la barre lit alors les messages. `NoticeSound` : 0, aucun son. `NoticeAlone` : les bulles de Windows ont ete coupees par l'utilisateur.
-    public bool Notices { get; set; } public int NoticeSeconds { get; set; } = 5; public bool NoticeText { get; set; } = true; public float NoticeSound { get; set; } public bool NoticeAlone { get; set; } public List<NoticeRule> NoticeRules { get; set; } = [];
+    public bool Notices { get; set; } public int NoticeSeconds { get; set; } = 5; public bool NoticeText { get; set; } = true; /// Texte montre meme quand la barre se voit dans les partages d'ecran : demande a part.
+    public bool NoticeFilmed { get; set; }
+    /// Ce qui se passe vraiment, pour que le reglage ne dise jamais « Oui » alors que le texte est cache.
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowNoticeText { get => NoticeText && (!Record || NoticeFilmed); set { NoticeText = value; NoticeFilmed = value && Record; } }
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowSaverText { get => Cinema.SaverText && (!Record || Cinema.SaverFilmed); set { Cinema.SaverText = value; Cinema.SaverFilmed = value && Record; } }
+    public float NoticeSound { get; set; } public bool NoticeAlone { get; set; } public List<NoticeRule> NoticeRules { get; set; } = [];
     /// « Ne pas deranger » : sans limite, jusqu'a une heure, a horaires fixes ou en plein ecran. `QuietSkip` : horaires ignores jusque-la.
     public bool QuietOn { get; set; } public DateTime? QuietUntil { get; set; } public DateTime? QuietSkip { get; set; } public bool QuietHours { get; set; } public int QuietFrom { get; set; } = 23; public int QuietTo { get; set; } = 8; public bool QuietFull { get; set; } = true;
     /// Ce que chaque style recu a remplace, du plus ancien au plus recent.

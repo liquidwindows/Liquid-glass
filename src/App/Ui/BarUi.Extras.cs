@@ -19,7 +19,7 @@ sealed partial class BarUi {
 
     /// Les miniatures sont des fenetres a part : elles suivent le meme choix.
     void ApplyRecord() { st.Record = settings.Record; if (previews.Recordable != settings.Record) { previews.Sync([]); previews.Recordable = settings.Record; } }
-    Row RecordRow() => new() { Text = L.T("Visible à l'enregistrement"), Glyph = "\uE7C8", Detail = settings.Record ? L.T("Oui") : L.T("Non"), Click = () => { settings.Record = !settings.Record; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
+    Row RecordRow() => new() { Text = L.T("Visible à l'enregistrement"), Glyph = "\uE7C8", Detail = settings.Record ? L.T("Oui") : L.T("Non"), Click = () => { settings.Record = !settings.Record; settings.NoticeFilmed = settings.Cinema.SaverFilmed = false; ApplyRecord(); dirtySettings = true; panel?.Update(); } };
 
     // --- Plein ecran -------------------------------------------------------------
     bool quiet;
@@ -131,7 +131,7 @@ sealed partial class BarUi {
     /// Icone d'un programme qui n'est pas dans la barre.
     void LoadIcon(string path) {
         if (!icons.TryAdd(path, null)) return; int px = iconPx;
-        var t = new Thread(() => { try { if (ShellItems.Icon(path, px) is { } d) st.Post(() => { if (iconPx == px) icons[path] = paint.Bitmap(d, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        var t = new Thread(() => { try { if ((path.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(path[Catalog.Folder.Length..], px) : ShellItems.Icon(path, px)) is { } d) st.Post(() => { if (iconPx == px) icons[path] = paint.Bitmap(d, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone : {x.Message}"); } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
     // --- Minuteur et agenda --------------------------------------------------------------------
     double ringUntil, ringWave; public bool Ringing => Stage.Now < ringUntil; int month;

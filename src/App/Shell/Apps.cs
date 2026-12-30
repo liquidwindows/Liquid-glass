@@ -77,7 +77,7 @@ sealed unsafe class Apps : IDisposable {
     public string LaunchOf(AppEntry e) => e.Launch ?? InfoOf(e.AppId).Launch;
     public byte[]? Icon(AppEntry e, int px) => Icon(e, LaunchOf(e), px);
     /// Utilisable depuis un autre thread : `launch` est resolu avant.
-    public static byte[]? Icon(AppEntry e, string launch, int px) => ShellItems.Icon(launch, px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? ShellItems.Icon(p, px) : null);
+    public static byte[]? Icon(AppEntry e, string launch, int px) => AppIcons.Good(launch, px) ?? (e.Windows.Count > 0 && PathOf(e.Windows[0].Handle) is { } p ? AppIcons.Good(p, px) : null) ?? (launch.StartsWith(Catalog.Folder, StringComparison.OrdinalIgnoreCase) ? AppIcons.Of(launch[Catalog.Folder.Length..], px) : null);
     static string? PathOf(nint h) {
         Native.GetWindowThreadProcessId(h, out var pid); nint p = Native.OpenProcess(0x1000, false, pid); if (p == 0) return null;
         var b = stackalloc char[1024]; uint n = 1024; bool ok = Native.QueryFullProcessImageNameW(p, 0, b, ref n); Native.CloseHandle(p); return ok ? new(b, 0, (int)n) : null;

@@ -85,7 +85,7 @@ public static class L {
         // 2.0 : notifications et « Ne pas deranger »
         ["Ne pas déranger"] = "Do not disturb", ["Notifications"] = "Notifications", ["Notification"] = "Notification", ["Afficher dans l'île"] = "Show in the island",
         ["Windows refuse l'accès"] = "Windows denies access", ["Autoriser"] = "Allow", ["Windows ne répond pas, j'attends"] = "Windows isn't responding, waiting", ["Couper les bulles de Windows"] = "Turn off Windows pop-ups",
-        ["Me le rappeler avant de quitter"] = "Remind me before quitting", ["Montrer le texte"] = "Show the text", ["Durée"] = "Duration", ["Son de l'île"] = "Island sound",
+        ["Visible aussi dans les partages d'écran"] = "Also visible in screen shares", ["Me le rappeler avant de quitter"] = "Remind me before quitting", ["Montrer le texte"] = "Show the text", ["Durée"] = "Duration", ["Son de l'île"] = "Island sound",
         ["Coupé"] = "Off", ["Choisir les applis"] = "Choose apps", ["Jusqu'à {0}"] = "Until {0}", ["Jusqu'à demain"] = "Until tomorrow",
         ["Reprendre maintenant"] = "Resume now", ["Tous les jours, à heures fixes"] = "Every day, at set times", ["Début"] = "Start", ["Fin"] = "End",
         ["Pendant un jeu ou un film"] = "During a game or a movie", ["Applis autorisées"] = "Allowed apps", ["Jamais"] = "Never", ["Toujours"] = "Always",

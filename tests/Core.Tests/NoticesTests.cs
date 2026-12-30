@@ -48,4 +48,10 @@ public class ChimeTests {
         static int Peak(byte[] w) { int m = 0; for (int i = 44; i < w.Length; i += 2) m = Math.Max(m, Math.Abs((int)BitConverter.ToInt16(w, i))); return m; }
         var full = Chime.Wav(1); Assert.Equal(full.Length - 8, BitConverter.ToInt32(full, 4)); Assert.Equal(full.Length - 44, BitConverter.ToInt32(full, 40)); Assert.InRange(Peak(full), 5000, 30000); Assert.InRange(Peak(Chime.Wav(0.5f)), Peak(full) * 0.45, Peak(full) * 0.55); Assert.Equal(0, Peak(Chime.Wav(float.NaN)));
     }
+    [Fact] public void Le_reglage_du_texte_dit_ce_qui_se_passe() {
+        var s = new Settings(); Assert.True(s.ShowNoticeText); s.Record = true; Assert.False(s.ShowNoticeText); // filmee : cache, et le reglage dit « Non »
+        s.ShowNoticeText = true; Assert.True(s.ShowNoticeText); Assert.False(s.ShowSaverText); s.ShowNoticeText = false; Assert.False(s.ShowNoticeText); s.Record = false; Assert.False(s.ShowNoticeText);
+        s.ShowNoticeText = true; Assert.False(s.NoticeFilmed); s.Record = true; Assert.False(s.ShowNoticeText); // demande sans etre filmee : ne vaut pas pour un partage
+        Assert.DoesNotContain("Filmed", Style.Export(new() { NoticeFilmed = true }, true, true));
+    }
 }

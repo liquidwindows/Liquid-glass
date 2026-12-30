@@ -38,7 +38,7 @@ sealed partial class BarUi {
         rows.Add(new() { Text = L.T("S'ouvre sans toucher au PC"), Glyph = "\uE916" }); rows.Add(new() { Glyph = "", Get = () => (c.SaverMinutes - 1) / 29f, Set = v => { c.SaverMinutes = 1 + (int)MathF.Round(v * 29); dirtySettings = true; }, Value = () => $"{c.SaverMinutes} min" });
         Toggle(rows, L.T("Aussi sans musique"), "\uE823", () => c.SaverAlone, v => c.SaverAlone = v); Toggle(rows, L.T("Bulle des notifications"), "\uEA8F", () => c.Notes.On, v => c.Notes.On = v); if (!c.Notes.On) return rows;
         if (!settings.Notices) { Toggle(rows, L.T("Lire les notifications de Windows"), "\uE7BA", () => settings.Notices, v => { settings.Notices = v; StepNotices(TestPointer is null); }); return rows; }
-        Toggle(rows, L.T("Montrer les messages"), "\uE8BD", () => c.SaverText, v => c.SaverText = v); rows.Add(new() { Text = L.T("Taille de la bulle"), Glyph = "\uE740" }); rows.Add(new() { Glyph = "", Get = () => (c.Notes.Size - 0.6f) / 1.4f, Set = v => { c.Notes.Size = MathF.Round((0.6f + v * 1.4f) * 20) / 20; dirtySettings = true; }, Value = () => L.Percent(c.Notes.Size * 100) });
+        Toggle(rows, L.T("Montrer les messages"), "\uE8BD", () => settings.ShowSaverText, v => settings.ShowSaverText = v); if (settings.Record && settings.ShowSaverText) rows.Add(FilmedRow()); rows.Add(new() { Text = L.T("Taille de la bulle"), Glyph = "\uE740" }); rows.Add(new() { Glyph = "", Get = () => (c.Notes.Size - 0.6f) / 1.4f, Set = v => { c.Notes.Size = MathF.Round((0.6f + v * 1.4f) * 20) / 20; dirtySettings = true; }, Value = () => L.Percent(c.Notes.Size * 100) });
         rows.Add(new() { Text = L.T("Placer la bulle"), Glyph = "\uE7C2", Click = () => { OpenCinema(); cinema!.Arrange(); } }); return rows;
     }
 }

@@ -15,12 +15,14 @@ sealed partial class BarUi {
     public Action<string>? TestNotice;
     /// Le lecteur en plein ecran est devant : il montre les messages lui-meme.
     bool CinemaFront => InCinema && cinema!.InFront;
-    bool Secret => !settings.NoticeText || settings.Record;
+    bool Secret => !settings.ShowNoticeText;
+    Row FilmedRow() => new() { Text = L.T("Visible aussi dans les partages d'écran"), Glyph = "\uE7BA" };
     NoticeGroup? NoteNow() => inbox.Now is { } g && !suspended && !native.Peeking && !CinemaFront && panel is null && !off.Warns(DateTime.UtcNow) && (notices.Count == 0 || calm != Calm.None || Full) ? g : null;
 
     public void Arrive(IReadOnlyList<Notice> list) {
         if (!settings.Notices) return; bool ring = false; StepCalm();
         foreach (var n in list) {
+            if (n.App.Length > 0 && !noticeApps.ContainsKey(n.App) && icons.TryGetValue(@"shell:AppsFolder\" + n.App, out var had) && had is null) icons.Remove(@"shell:AppsFolder\" + n.App); // son logo vient peut-etre d'arriver
             if (n.App.Length > 0) noticeApps[n.App] = n.Name.Length > 0 ? n.Name : n.App; var rule = DoNotDisturb.Rule(settings, n.App); if (rule == "non") continue;
             bool held = calm != Calm.None && rule != "toujours" && !suspended && !SaverNotes; if (Absent && !held) away.Add(n, DateTime.Now); if (suspended || SaverNotes) { ring |= calm == Calm.None || SaverNotes && calm == Calm.Full || rule == "toujours"; continue; } // la bulle les compte deja
             if (calm != Calm.None && rule != "toujours") { inbox.Miss(n); continue; }
@@ -100,7 +102,7 @@ sealed partial class BarUi {
             if (reader?.State == ReaderState.Denied) rows.Add(new() { Text = L.T("Windows refuse l'accès"), Glyph = "\uE7BA", Detail = L.T("Autoriser"), Click = () => OpenUri("ms-settings:privacy-notifications") });
             if (reader?.State == ReaderState.Down) rows.Add(new() { Text = L.T("Windows ne répond pas, j'attends"), Glyph = "\uE7BA" });
             rows.Add(new() { Text = L.T("Couper les bulles de Windows"), Glyph = "\uE8A7", Detail = L.T("Ouvrir"), Click = () => { settings.NoticeAlone = true; dirtySettings = true; panel?.Update(); OpenUri("ms-settings:notifications"); } });
-            Toggle(rows, L.T("Montrer le texte"), "\uE8BD", () => settings.NoticeText, v => settings.NoticeText = v);
+            Toggle(rows, L.T("Montrer le texte"), "\uE8BD", () => settings.ShowNoticeText, v => settings.ShowNoticeText = v); if (settings.Record && settings.ShowNoticeText) rows.Add(FilmedRow());
             rows.Add(new() { Text = L.T("Durée"), Glyph = "\uE916" }); rows.Add(new() { Glyph = "", Get = () => (settings.NoticeSeconds - 2) / 13f, Set = v => { settings.NoticeSeconds = 2 + (int)MathF.Round(v * 13); dirtySettings = true; }, Value = () => $"{settings.NoticeSeconds} s" });
             rows.Add(new() { Text = L.T("Son de l'île"), Glyph = "\uE767" }); rows.Add(new() { Glyph = "", Get = () => settings.NoticeSound, Set = v => { settings.NoticeSound = MathF.Round(v * 20) / 20; dirtySettings = true; }, Value = () => settings.NoticeSound <= 0 ? L.T("Coupé") : L.Percent(settings.NoticeSound * 100), Done = Ring });
             rows.Add(Sub(L.T("Choisir les applis"), "\uE71D", null, "noticeapps", NoticeAppRows)); rows.Add(SaverRow());

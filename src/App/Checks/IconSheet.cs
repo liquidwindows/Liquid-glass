@@ -6,6 +6,13 @@ namespace LiquidWindows.Checks;
 
 /// Planche des icones telles que Windows les fournit, a plusieurs tailles, sur fond clair et fonce.
 static class IconSheet {
+    /// Toutes les applis du menu Demarrer : combien Windows rend de feuilles blanches, et combien sont retrouvees ailleurs. Ne montre que les noms concernes.
+    public static int Known() {
+        using var ready = new ManualResetEventSlim(); Catalog.Refresh(ready.Set); if (!ready.Wait(20000)) return 1; int blank = 0, found = 0, none = 0, all = 0;
+        var t = new Thread(() => { foreach (var a in Catalog.All ?? []) { all++; var raw = ShellItems.Raw(Catalog.Folder + a.Id); if (raw is not null && !AppIcons.IsBlank(raw)) continue; if (raw is null) none++; else blank++; bool ok = AppIcons.Of(a.Id, 64) is not null; if (ok) found++; Console.WriteLine($"{a.Name} : {(raw is null ? "rien" : "feuille blanche")}, {(ok ? "retrouvee" : "lettre a la place")}"); } }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+        Console.WriteLine($"{all} applis, {blank} feuilles blanches, {none} sans icone, {found} retrouvees"); return 0;
+    }
+
     public static int Run() {
         using var apps = new Apps(Apps.ImportPins()); apps.Refresh(); var list = apps.Entries.ToList(); int[] sizes = [58, 128]; int bad = 0; Directory.CreateDirectory("out");
         using var sheet = new Bitmap(520, 130 * list.Count); using var g = Graphics.FromImage(sheet); g.Clear(Color.FromArgb(40, 42, 54)); g.FillRectangle(Brushes.White, 260, 0, 260, sheet.Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
