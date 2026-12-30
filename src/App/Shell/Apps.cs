@@ -59,6 +59,8 @@ sealed unsafe class Apps : IDisposable {
             if (id is null && Native.GetApplicationUserModelId(p, ref n, b) == 0) id = new(b);
             n = 1024; if (Native.QueryFullProcessImageNameW(p, 0, b, ref n)) path = new(b, 0, (int)n);
         } finally { Native.CloseHandle(p); }
+        // Les fenetres de l'Explorateur ne disent pas qui elles sont : sans cela, il apparait a cote de sa propre favorite.
+        if (id is null && path is not null && path.Equals(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase)) id = "Microsoft.Windows.Explorer";
         // Une fenetre dont l'identite est inconnue de Windows est rattachee a son programme.
         if (id is not null && !infos.ContainsKey(id)) {
             string shell = @"shell:AppsFolder\" + id;
