@@ -117,7 +117,7 @@ sealed partial class BarUi {
     List<Row> PetRows() {
         Row Pick(string id, string name, Func<string> now, Action<string> set, bool open = true) => new() { Text = L.T(name), Glyph = open ? "\uE76E" : "\uE72E", Selected = now() == id, Detail = now() == id ? L.T("Choisi") : open ? null : L.T("À débloquer"), Click = () => { if (!open) { Open(new("trophies", panel!.Anchor, 360, TrophyRows)); return; } set(id); dirtySettings = true; panel?.Update(); } };
         List<Row> rows = [new() { Header = true, Text = L.T("Mascotte") }, .. Pets.Select(k => Pick(k.Id, k.Name, () => settings.Pet, v => settings.Pet = v))]; if (settings.Pet == "aucun") return rows;
-        rows.Add(new() { Header = true, Text = L.T("Prends-la à la souris pour la déplacer") });
+        rows.Add(new() { Header = true, Text = L.T("Glisse-la pour la déplacer") });
         rows.Add(new() { Text = L.T("Place"), Glyph = "\uE7C2", Detail = settings.PetPlaced ? L.T("Remettre") : L.T("D'origine"), Click = () => { settings.PetPlaced = settings.PetFree = false; petEase = true; dirtySettings = true; panel?.Update(); } });
         if (PetAway) rows.Add(Toggle(L.T("Reste sans la barre"), "\uE718", () => settings.PetStay, v => settings.PetStay = v));
         rows.Add(new() { Header = true, Text = L.T("Accessoire") }); rows.AddRange(Wears.Select(k => Pick(k.Id, k.Name, () => settings.PetWear, v => settings.PetWear = v, k.Id.Length == 0 || !settings.Trophies || trophies.Unlocked(k.Id)))); return rows;
