@@ -37,7 +37,7 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Tools** (right-click ⊞): always-on-top mini window, planned shutdown, keep awake, and fog to draw in.
 - **Frozen app**: right-click its icon, then "Force quit". Unsaved work is lost.
 - **Games** (right-click ⊞): a roulette that picks one of your games, weekly play time kept on your PC, and achievements.
-- **Pet, drop and materials**: a glass cat, rabbit or bear, a drop to throw, liquid metal or soap bubble. All in "Customize".
+- **Pet, drop and materials**: a glass cat, rabbit or bear you can drag anywhere on the screen (right-click it to put it back), a drop to throw, liquid metal or soap bubble. All in "Customize".
 - **More widgets**: liquid clock, ping (to 1.1.1.1, only while shown) and next class from an iCal link.
 - **Themes and effects**: right-click ⊞, then "Customize".
 - **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.

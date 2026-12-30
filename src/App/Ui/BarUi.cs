@@ -57,7 +57,7 @@ sealed partial class BarUi : IDisposable {
         StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
         var p = Pointer; float x0 = MathF.Min(layout.Left?.X ?? layout.Bar.X, MathF.Min(side?.X ?? layout.Bar.X, layout.Bar.X)), x1 = MathF.Max(layout.Left?.Right ?? 0, MathF.Max(side?.Right ?? 0, layout.Bar.Right));
         bool inside = new RectangleF(x0, layout.Bar.Y, x1 - x0, st.Win.Bounds.Height - layout.Bar.Y).Contains(p) || panel is not null && RectangleF.Inflate(Rect(panelShape), 0, PanelGap * S).Contains(p);
-        bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null; edgeTouched = false;
+        bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null || holdingPet; edgeTouched = false; // la mascotte en main, la barre monte pour qu'on puisse l'y poser
         bool pressed = (Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) < 0 && TestPointer is null;
         if (pressed && panel is not null && !inside && dragRow < 0 && !wiping) ClosePanel();
         if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping || dragApp is not null || Ringing || BatteryRinging || ToolsHold, Full, Always), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
@@ -71,7 +71,7 @@ sealed partial class BarUi : IDisposable {
     bool Always => settings.AlwaysShow && !InCinema;
     /// Rien ne bouge et la souris est loin : inutile de redessiner sans arret.
     bool AtRest() {
-        if (!Always || panel is not null || gripping || grabbed || hover.Kind != HitKind.None || battery.Low || labelsMoving || tipShape.W > 0 || dropShape.W > 0 && DropAway) return false; var p = Pointer;
+        if (!Always || panel is not null || gripping || grabbed || hover.Kind != HitKind.None || battery.Low || labelsMoving || tipShape.W > 0 || dropShape.W > 0 && DropAway || PetMoves) return false; var p = Pointer;
         if (p.Y > layout.Bar.Y - 90 * S || leftOut is > 0 and < 1 || petOut is > 0 and < 1 || player.Moving) return false; foreach (var g in grow) if (g > 0.01f) return false; foreach (var g in growGlyph) if (g > 0.01f) return false;
         double t = Stage.Now; if (settings.Charge && t - chargeAt < ChargeFill.Rise + ChargeFill.Hold + ChargeFill.Fade || t - digitAt.Max() < LiquidDigits.Melt) return false;
         st.RestDraw = (petHead.Width > 0 || settings.Matter != "verre") && st.AnimSeconds > 0 ? 0.05 : 1; return true;
@@ -488,7 +488,7 @@ sealed partial class BarUi : IDisposable {
             if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) OpenAppMenu(app, panel.Anchor);
             return;
         }
-        var h = Hit(p);
+        if (PetRight(p)) return; var h = Hit(p);
         if (h.Kind == HitKind.App) { OpenAppMenu(apps.Entries[h.Index].AppId, Center(h)); }
         else if (h.Kind == HitKind.Widget) Open(new("widget", WidgetAnchor, 300, WidgetRows));
         else if (h.Kind == HitKind.Media && layout.Right is { } pl) Open(new("player", pl.X + pl.W / 2, 340, PlayerRows));

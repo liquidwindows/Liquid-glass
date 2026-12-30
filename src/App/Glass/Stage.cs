@@ -37,7 +37,7 @@ sealed unsafe class Stage : IDisposable {
     /// Garde la fenetre affichee quand la barre est descendue. `Busy` : quelque chose y bouge.
     public bool Stay; public Func<bool>? Busy;
     /// Barre toujours visible et rien n'y bouge : meme rythme economique que barre descendue. `RestDraw` : temps entre deux dessins si l'ecran ne change pas.
-    public Func<bool>? Calm; public double RestDraw = 1; public void Nudge() => drawnAt = 0;
+    public Func<bool>? Calm; public double RestDraw = 1, StayDraw = 1; /* `StayDraw` : la meme chose, barre descendue. */ public void Nudge() => drawnAt = 0;
     bool Resting => live && Busy?.Invoke() != true && (!Wanted && reveal <= 0 || Wanted && reveal >= 1 && Calm?.Invoke() == true);
     const uint RestMs = 60; const int UpMs = 30; // barre levee : le verre suit de plus pres ce qui bouge derriere
     public static volatile string Mark = "";
@@ -135,7 +135,7 @@ sealed unsafe class Stage : IDisposable {
             else Fallback = true;
         }
         // Au repos, on ne redessine que si l'ecran a change derriere, et une fois par seconde.
-        if (rest && Cap.Frames == drawn && now - drawnAt < (Wanted ? RestDraw : 1)) { Win.SetClickThrough(TestPointer is not null || !PointerOnGlass()); return; }
+        if (rest && Cap.Frames == drawn && now - drawnAt < (Wanted ? RestDraw : StayDraw)) { Win.SetClickThrough(TestPointer is not null || !PointerOnGlass()); return; }
         double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
         reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
         if (!Wanted && reveal <= 0) { bool was = shown; shown = false; if (!Stay) Sleep(); if (was) Hidden?.Invoke(); if (!live) return; }
