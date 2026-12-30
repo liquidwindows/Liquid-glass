@@ -14,7 +14,7 @@ sealed partial class BarUi {
     readonly Previews previews = new(); readonly Clips clips; public bool? TestFull; public Clips Clipboard => clips; public Previews Previews => previews;
     void WatchWindow() { ApplyRecord(); RegisterShellHookWindow(st.Win.Handle); clips.Watch(settings.Clipboard); }
     /// Une fenetre demande l'attention ; elle ne l'a plus des qu'on y va.
-    void OnShell(nint what, nint h) { if ((what & 0x7FFF) is 4 or 2 or 1 or 5 && previews.Count == 0) st.Refresh(0.35); if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
+    void OnShell(nint what, nint h) { st.Nudge(); if ((what & 0x7FFF) is 4 or 2 or 1 or 5 && previews.Count == 0) st.Refresh(0.35); if (what == 0x8006) { if (h != Native.GetForegroundWindow() && flashing.Add(h)) apps.Invalidate(); } else if ((what & 0x7FFF) is 4 or 2) flashing.Remove(h); }
     readonly HashSet<nint> flashing = new();
 
     /// Les miniatures sont des fenetres a part : elles suivent le meme choix.

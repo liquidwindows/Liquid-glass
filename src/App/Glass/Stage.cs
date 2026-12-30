@@ -35,7 +35,11 @@ sealed unsafe class Stage : IDisposable {
     public bool DarkText => dark; /// `Shown` : la barre est la, ou en mouvement. `Live` : quelque chose est affiche.
     public bool Shown => shown; public bool Live => live;
     /// Garde la fenetre affichee quand la barre est descendue. `Busy` : quelque chose y bouge.
-    public bool Stay; public Func<bool>? Busy; const uint RestMs = 60;
+    public bool Stay; public Func<bool>? Busy;
+    /// Barre toujours visible et rien n'y bouge : meme rythme economique que barre descendue. `RestDraw` : temps entre deux dessins si l'ecran ne change pas.
+    public Func<bool>? Calm; public double RestDraw = 1; public void Nudge() => drawnAt = 0;
+    bool Resting => live && Busy?.Invoke() != true && (!Wanted && reveal <= 0 || Wanted && reveal >= 1 && Calm?.Invoke() == true);
+    const uint RestMs = 60;
     public static volatile string Mark = "";
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -104,7 +108,7 @@ sealed unsafe class Stage : IDisposable {
             Jobs(); if (quit) break; Seconds();
             if (!Wanted && !live && !Stay) { Native.MsgWaitForMultipleObjects(1, &h, false, Second is null ? 0xFFFFFFFF : 1000, 0x4FF); continue; }
             Mark = "avant"; if (live) BeforeFrame?.Invoke(); Mark = "image"; Frame(); Mark = "messages";
-            if (live && !Wanted && reveal <= 0 && Busy?.Invoke() != true) Native.MsgWaitForMultipleObjects(1, &h, false, RestMs, 0x4FF);
+            if (Resting) Native.MsgWaitForMultipleObjects(1, &h, false, RestMs, 0x4FF);
         }
         Win.Hide(); Cap.Stop();
     }
@@ -119,7 +123,7 @@ sealed unsafe class Stage : IDisposable {
     void Frame() {
         if (live && Win.Visible && !token && !Win.WaitFrame()) return; token = live && Win.Visible;
         double now = Now;
-        bool rest = live && !Wanted && reveal <= 0 && Busy?.Invoke() != true; Cap.Slow = rest;
+        bool rest = Resting; Cap.Slow = rest;
         if (!live) { live = true; showAt = now; Fallback = !UseCapture; if (UseCapture) Cap.Start(strip); }
         if (Wanted && !shown) { if (Cap.Held) Refresh(); shown = true; reveal = 0; }
         if (UseCapture && Fallback && !Cap.Running && now >= retryAt) Cap.Start(strip);
@@ -131,7 +135,7 @@ sealed unsafe class Stage : IDisposable {
             else Fallback = true;
         }
         // Au repos, on ne redessine que si l'ecran a change derriere, et une fois par seconde.
-        if (rest && Cap.Frames == drawn && now - drawnAt < 1) { Win.SetClickThrough(TestPointer is not null || !PointerOnGlass()); return; }
+        if (rest && Cap.Frames == drawn && now - drawnAt < (Wanted ? RestDraw : 1)) { Win.SetClickThrough(TestPointer is not null || !PointerOnGlass()); return; }
         double dt = tick == 0 ? 1 / 60.0 : Math.Min(now - tick, 0.05); tick = now;
         reveal = AnimSeconds <= 0 ? (Wanted ? 1 : 0) : Math.Clamp(reveal + (Wanted ? dt : -dt) / AnimSeconds, 0, 1);
         if (!Wanted && reveal <= 0) { bool was = shown; shown = false; if (!Stay) Sleep(); if (was) Hidden?.Invoke(); if (!live) return; }
