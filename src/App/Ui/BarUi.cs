@@ -32,7 +32,7 @@ sealed partial class BarUi : IDisposable {
     bool suspended, locked, dark;
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend() { bool on = locked || dark, was = suspended; suspended = on; if (was && !on) Back(); if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
-    void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); if (locked && !Native.SessionLocked()) { locked = false; Suspend(); } Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
+    void OnWindow() { ToolsLost(); dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); if (locked && !Native.SessionLocked()) { locked = false; Suspend(); } Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
         paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
@@ -47,7 +47,7 @@ sealed partial class BarUi : IDisposable {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
-        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); media.Slow = !st.Live && !InCinema; if (!st.Live && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
+        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); bool calm = !st.Live || PetAlone; media.Slow = calm && !InCinema; if (calm && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         StepAlways(); StepIcons();
         // Une mise a jour prete s'installe quand la barre est cachee (ou, si elle reste visible, quand personne ne touche au PC) et qu'aucune appli n'est en plein ecran.
         if (updates.Ready is not null && settings.AutoUpdate && !InCinema && !full && !native.Peeking && (st.Shown ? settings.AlwaysShow && panel is null && !Full && Native.IdleSeconds() > 60 : Stage.Now - hiddenAt > 5) && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
@@ -133,7 +133,7 @@ sealed partial class BarUi : IDisposable {
         // Bouton Demarrer, puis precedent, lecture, suivant et progression.
         for (int i = 0; i < 5; i++) { float t = hover == (i == 0 ? new HitTarget(HitKind.Start) : new HitTarget(HitKind.Media, i)) ? 1 : 0; growGlyph[i] += (t - growGlyph[i]) * MathF.Min(1, dt * 14); }
         BuildPanel(scene, dt, now, p); StepFog(dt, p); StepFile(p); StepFluid(now);
-        if (lineShape.W > 0) scene.Shapes.Add(lineShape); SyncPreviews(); if (panel is null && !grabbed && dragApp is null && Tip(now) is { } tip) {
+        if (lineShape.W > 0) scene.Shapes.Add(lineShape); SyncPreviews(); if (panel is null && !grabbed && !pressPet && dragApp is null && Tip(now) is { } tip) {
             float size = 13 * S, w = paint.Measure(tip.Text, size) + 26 * S, h = 32 * S, x = Math.Clamp(tip.X - w / 2, 4, st.Win.Bounds.Width - w - 4);
             tipShape = new(x, layout.Bar.Y - h - PanelGap * S, w, h, h / 2); scene.Shapes.Add(tipShape);
         } else tipShape = default;
@@ -259,7 +259,7 @@ sealed partial class BarUi : IDisposable {
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
     bool CanStay => settings.Player && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
-    bool Busy() => MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn && player.Shape is not null || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (!st.Wanted && (CanStay || player.Shape is not null) || player.Out is > 0 and < 1) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
+    bool Busy() => PetAlone ? ToolsBusy || panel is not null || st.Glass.Theme is > 0 and < 1 : MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn && player.Shape is not null || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (!st.Wanted && (CanStay || player.Shape is not null) || player.Out is > 0 and < 1) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
         if (lastE > 0.95f) return BarLayout.HitTest(layout, p); if (!player.Usable || layout.Media is not { } m) return default;
         for (int i = m.Count - 1; i >= 0; i--) if (m[i].Contains(p)) return new(HitKind.Media, i); return default;
@@ -270,7 +270,7 @@ sealed partial class BarUi : IDisposable {
     float VoiceNow => !settings.Voice ? 0 : TestVoice ?? bass.Voice; float voice; double ripplePhase;
     /// Choc du lecteur contre la barre, et tremblement sur les basses.
     void ShakeBar(float dt) {
-        bool animate = st.AnimSeconds > 0 && !quiet; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
+        bool animate = st.AnimSeconds > 0 && !quiet && !PetAlone; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
         if (!animate || MathF.Abs(pushX) < 0.05f && MathF.Abs(pushV) < 1) pushX = pushV = 0;
         bass.Active = InCinema || (Reacts || settings.Voice || BarsOn && Song || settings.Rim && settings.RimBeat && Song) && animate && !suspended; float level = animate ? BassNow : 0;
         tremble = level > tremble ? level : MathF.Max(0, tremble - dt * 5); shakeClock += dt; double c = shakeClock * 2 * Math.PI; float k = tremble * MathF.Sqrt(tremble) * Power * S;

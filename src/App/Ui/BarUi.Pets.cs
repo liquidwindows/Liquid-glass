@@ -28,13 +28,15 @@ sealed partial class BarUi {
     bool pressPet, holdingPet, petEase; PointF petPressAt, petOff, petFeet; RectangleF petFace; public bool HoldingPet => holdingPet;
     /// Posee loin de la barre ; `PetKeeps` : et elle y reste, barre descendue.
     bool PetAway => settings.PetFree && settings.PetPlaced && settings.Pet != "aucun"; bool PetKeeps => PetAway && settings.PetStay && !InCinema && !suspended && !native.Peeking && !Full;
-    bool PetMoves => pressPet || petEase || petHop > 0 || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0;
+    bool petThere; bool PetMoves => pressPet || petEase || petHop > 0 || (petThere ? petOut < 1 : petOut > 0) || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0;
+    /// Seule a l'ecran, barre descendue : la musique et les basses n'ont rien a animer, on garde un rythme economique.
+    bool PetAlone => PetAway && !st.Wanted && !st.Shown && player.Shape is null && !CanStay && islandOut <= 0 && !DropAway && !Sucking;
     PointF PetGoal(PointF p) {
         var screen = (SizeF)st.Win.Bounds.Size; if (holdingPet) { var (fx, fy) = PetSpot.From(new(p.X - petOff.X, p.Y - petOff.Y), screen, S); return PetSpot.At(fx, fy, screen, S); }
         if (PetAway) return PetSpot.At(settings.PetX, settings.PetY, screen, S); float x = settings.PetPlaced ? PetSpot.BarX(settings.PetX, Rect(layout.Bar), S, DropRoom) : layout.Status.X + 26 * S; return new(x, layout.Bar.Y - Lift(x));
     }
     void LeavePet(PointF p) {
-        var feet = PetGoal(p); holdingPet = false; settings.PetPlaced = true; settings.PetFree = !PetSpot.OnBar(feet, Rect(layout.Bar), S); petHopV = st.AnimSeconds > 0 ? 110 : 0; dirtySettings = true;
+        var feet = PetGoal(p); holdingPet = false; settings.PetPlaced = true; settings.PetFree = !PetSpot.OnBar(feet, Rect(layout.Bar), S); petHopV = st.AnimSeconds > 0 ? 110 : 0; dirtySettings = peekMute = true;
         if (settings.PetFree) (settings.PetX, settings.PetY) = PetSpot.From(feet, st.Win.Bounds.Size, S); else settings.PetX = PetSpot.Along(feet.X, Rect(layout.Bar), S, DropRoom);
     }
     bool PetRight(PointF p) { if (petHead.Width <= 0 || !petHead.Contains(p) || pressPet) return false; Appear(); Open(new("pet", petFeet.X, 340, PetRows)); return true; }
@@ -42,8 +44,8 @@ sealed partial class BarUi {
         bool still = st.AnimSeconds <= 0; if (pressPet && !holdingPet && MathF.Abs(p.X - petPressAt.X) + MathF.Abs(p.Y - petPressAt.Y) > 7 * S) { holdingPet = petEase = true; ClosePanel(); }
         var goal = PetGoal(p); if (petEase && !still) { float k = 1 - MathF.Exp(-(holdingPet ? 26 : 13) * dt); petFeet = new(petFeet.X + (goal.X - petFeet.X) * k, petFeet.Y + (goal.Y - petFeet.Y) * k); if (!holdingPet && MathF.Abs(goal.X - petFeet.X) + MathF.Abs(goal.Y - petFeet.Y) < 0.6f * S) petEase = false; } else { petFeet = goal; petEase = holdingPet; }
         bool loose = holdingPet || PetAway, there = holdingPet || !Near(tipShape) && !Near(islandShape) && (loose ? (ready || PetKeeps) && (panel is null || !Near(panelShape)) : ready && panel is null); st.StayDraw = 1;
-        petOut = Slide(petOut, there && settings.Pet != "aucun" && !quiet, still ? 1 : dt); float e = Fade(petOut); if (e <= 0) { petHead = petFace = default; petEase = holdingPet; return; } if (PetKeeps && !still) st.StayDraw = petNap > 0.9f ? 0.2 : 0.05;
-        var was = mood; mood = PetMind.Of(now - petHappy < 1.6, battery.Low, Song ? BassNow : 0, TestIdle ?? Native.IdleSeconds(), DateTime.Now.Hour); petNap += ((mood == Mood.Asleep ? 1 : 0) - petNap) * MathF.Min(1, dt * 3); if (still) petNap = mood == Mood.Asleep ? 1 : 0; if (was == Mood.Asleep && mood == Mood.Happy && DateTime.Now.Hour is >= 23 or < 6 && was == Mood.Asleep) Award("reveil");
+        petThere = there && settings.Pet != "aucun" && !quiet; petOut = Slide(petOut, petThere, still ? 1 : dt); float e = Fade(petOut); if (e <= 0) { petHead = petFace = default; petEase = holdingPet; petHop = petHopV = 0; return; } if (PetKeeps && !still) st.StayDraw = petNap > 0.9f ? 0.2 : 0.05;
+        var was = mood; mood = PetMind.Of(now - petHappy < 1.6, battery.Low, Song && !PetAlone ? BassNow : 0, TestIdle ?? Native.IdleSeconds(), DateTime.Now.Hour); petNap += ((mood == Mood.Asleep ? 1 : 0) - petNap) * MathF.Min(1, dt * 3); if (still) petNap = mood == Mood.Asleep ? 1 : 0; if (was == Mood.Asleep && mood == Mood.Happy && DateTime.Now.Hour is >= 23 or < 6 && was == Mood.Asleep) Award("reveil");
         petHopV -= 900 * dt; petHop += petHopV * dt; if (petHop <= 0) { petHop = 0; petHopV = 0; } if (mood == Mood.Dance && !still && petHop <= 0 && now - petBeat > 0.3 && BassNow > 0.35f) { petBeat = now; petHopV = 95; } if (still) petHop = 0;
         float breath = still ? 0 : (float)Math.Sin(now * (petNap > 0.5f ? 1.5 : 2.4) % (2 * Math.PI)) * 0.7f, x = petFeet.X, y = petFeet.Y + (loose ? 0 : (1 - e) * 44 * S) - petHop * S; float nap = petNap, z = loose ? e : 1; // loin de la barre, elle grandit sur place
         GlassShape Part(float cx, float top, float w, float h, float r, float melt) => new(x + (cx - w / 2) * S * z, y + top * S * z, w * S * z, h * S * z, r * S * z) { Melt = melt * S * z }; float head = -34 + 11 * nap - breath * 0.6f, lean = -4 * nap;
@@ -71,7 +73,7 @@ sealed partial class BarUi {
         if (petHead.Width > 0 && petHead.Contains(p)) { pressPet = true; petPressAt = p; petOff = new(p.X - petFeet.X, p.Y - petFeet.Y); Native.SetCapture(st.Win.Handle); return true; } return false;
     }
     bool PetUp(bool click = true) {
-        if (pressPet) { pressPet = false; if (holdingPet) LeavePet(Pointer); else if (click) { petHappy = Stage.Now; petHopV = 150; } if (click) Native.ReleaseCapture(); return true; }
+        if (pressPet) { pressPet = false; if (holdingPet && click) LeavePet(Pointer); else if (holdingPet) { holdingPet = false; petEase = true; /* souris reprise par Windows : elle retourne d'ou elle vient */ } else if (click) { petHappy = Stage.Now; petHopV = 150; } if (click) Native.ReleaseCapture(); return true; }
         if (wiping) { wiping = false; if (click) Native.ReleaseCapture(); return true; } if (!holdingDrop) return false; holdingDrop = false; bool thrown = drop.Speed > 400 * S; drop.Release(); if (click) Native.ReleaseCapture(); if (thrown) Award("lancer"); return true;
     }
 

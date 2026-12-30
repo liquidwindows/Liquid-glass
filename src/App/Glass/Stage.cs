@@ -160,7 +160,8 @@ sealed unsafe class Stage : IDisposable {
     }
     /// Souris fictive : la fenetre laisse alors passer tous les vrais clics.
     public PointF? TestPointer;
-    public PointF Pointer() { if (TestPointer is { } t) return t; Native.GetCursorPos(out var p); return new(p.X - Win.Bounds.X, p.Y - Win.Bounds.Y); }
+    public PointF Pointer() { if (TestPointer is { } t) return t; if (Native.GetCursorPos(out var p)) cursor = p; return new(cursor.X - Win.Bounds.X, cursor.Y - Win.Bounds.Y); }
+    Point cursor; // refusee sur l'ecran de verrouillage : on garde la derniere
     public bool PointerOnGlass() { var p = Pointer(); foreach (var s in scene.Shapes) if (!s.Through && s.Contains(p.X, p.Y)) return true; return false; }
     public void Dispose() { Cap.Dispose(); Glass.Dispose(); Win.Dispose(); Dev.Dispose(); }
 }
