@@ -55,7 +55,7 @@ sealed class DeskRoom(nint window) : IDisposable {
     /// Windows a deplace quelque chose, ou l'Explorateur a redemarre (`lost`) : la demande est a refaire.
     public void Again(bool lost = false) { int h = height; var on = screen; lock (turn) last = last.ContinueWith(_ => Ask(h, on, lost), TaskScheduler.Default); }
     void Ask(int h, Rectangle on, bool lost) {
-        var d = new Data { Size = Marshal.SizeOf<Data>(), Window = window, Callback = Told, Edge = 3 }; if (lost) { listed = false; given = (-1, -1); }
+        var d = new Data { Size = Marshal.SizeOf<Data>(), Window = window, Callback = Told, Edge = 3 }; if (lost) { SHAppBarMessage(1, ref d); /* le meme signal arrive quand seule l'echelle change : la demande tient encore */ listed = false; given = (-1, -1); }
         if (h <= 0) { if (listed) SHAppBarMessage(1, ref d); listed = false; given = (-1, -1); return; }
         if (!listed) { listed = SHAppBarMessage(0, ref d) != 0; if (!listed) return; }
         d.Rect = new() { L = on.Left, T = on.Bottom - h, R = on.Right, B = on.Bottom }; SHAppBarMessage(2, ref d);

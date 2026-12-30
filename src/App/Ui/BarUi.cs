@@ -33,7 +33,7 @@ sealed partial class BarUi : IDisposable {
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend() { bool on = locked || dark, was = suspended; suspended = on; if (was && !on) Back(); if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
     void OnWindow() { dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); if (locked && !Native.SessionLocked()) { locked = false; Suspend(); } Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
-        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); roomAt = 0; fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
+        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
         if (!st.Shown) Prepare(); visibility.Update(new(true, false, false, false), Time);
@@ -65,21 +65,26 @@ sealed partial class BarUi : IDisposable {
     }
     bool Full => TestFull ?? TestPointer is null && Desktop.IsFullscreen(st.Screen);
     // --- Toujours visible ----------------------------------------------------
-    readonly DeskRoom room; double roomAt, keptAt; /// Place demandee a Windows, en pixels.
+    readonly DeskRoom room; double keptAt, lookAt, backAt; bool labelsMoving; (nint, int, int, int, int) front; /// Place demandee a Windows, en pixels.
     public int RoomNow { get; private set; }
     /// Vaut aussi pour le grand lecteur, qui prend tout l'ecran : la barre lui laisse la place.
     bool Always => settings.AlwaysShow && !InCinema;
     /// Rien ne bouge et la souris est loin : inutile de redessiner sans arret.
     bool AtRest() {
-        if (!Always || panel is not null || gripping || grabbed || hover.Kind != HitKind.None || battery.Low || tipShape.W > 0 || dropShape.W > 0 && DropAway) return false; var p = Pointer;
+        if (!Always || panel is not null || gripping || grabbed || hover.Kind != HitKind.None || battery.Low || labelsMoving || tipShape.W > 0 || dropShape.W > 0 && DropAway) return false; var p = Pointer;
         if (p.Y > layout.Bar.Y - 90 * S || leftOut is > 0 and < 1 || petOut is > 0 and < 1 || player.Moving) return false; foreach (var g in grow) if (g > 0.01f) return false; foreach (var g in growGlyph) if (g > 0.01f) return false;
-        st.RestDraw = petHead.Width > 0 && st.AnimSeconds > 0 ? 0.05 : 1; return true;
+        double t = Stage.Now; if (settings.Charge && t - chargeAt < ChargeFill.Rise + ChargeFill.Hold + ChargeFill.Fade || t - digitAt.Max() < LiquidDigits.Melt) return false;
+        st.RestDraw = (petHead.Width > 0 || settings.Matter != "verre") && st.AnimSeconds > 0 ? 0.05 : 1; return true;
     }
     void StepAlways() {
         if (Always && !st.Shown && !Full && !native.Peeking && !suspended) Appear();
         // Rien ne la fait plus descendre : ce qui s'enregistrait a ce moment-la s'enregistre ici.
         if (st.Shown && settings.AlwaysShow && Stage.Now - keptAt > 60) { keptAt = Stage.Now; SaveTrophies(); games.Save(); SaveSongs(); }
-        if (Stage.Now < roomAt) return; int want = settings.AlwaysShow && settings.KeepRoom ? (int)MathF.Ceiling(st.Win.Bounds.Height - layout.Bar.Y + (st.Win.Bounds.Height - layout.Bar.Y - layout.Bar.H)) : 0;
+        // Elle ne remonte plus : ce qui se relisait a ce moment-la se relit ici.
+        if (st.Shown && Always && Stage.Now - lookAt > 3) { lookAt = Stage.Now; st.AnimSeconds = Desktop.Animations ? 0.35 : 0; st.SetCapture(Desktop.Transparency && st.TestSource is null && !quiet); }
+        if (st.Shown && Always && settings.Record && TestPointer is null) { nint f = Native.GetForegroundWindow(); Native.GetWindowRect(f, out var r); var at = (f, r.L, r.T, r.R, r.B); if (at != front || Stage.Now - backAt > 30) { front = at; backAt = Stage.Now; st.Refresh(0.35); } }
+        // Sans le tremblement des basses, qui deplace la barre a chaque image.
+        float under = st.Win.Bounds.Height - (layout.Bar.Y - shake.Y); int want = settings.AlwaysShow && settings.KeepRoom ? (int)MathF.Ceiling(2 * under - layout.Bar.H) : 0;
         RoomNow = want; if (replace) room.Set(want, st.Screen);
     }
     static RectangleF Rect(GlassShape s) => new(s.X, s.Y, s.W, s.H);
@@ -95,11 +100,11 @@ sealed partial class BarUi : IDisposable {
     readonly Dictionary<string, float> labelWidth = new(StringComparer.OrdinalIgnoreCase), titleWidth = new(); float[] labels = [];
     static string TitleOf(AppEntry e) => (e.Windows.FirstOrDefault(w => w.Active) ?? e.Windows[0]).Title;
     void StepLabels(float dt) {
-        if (settings.Width <= 0 || settings.Stretch != "titres") { labels = []; labelWidth.Clear(); return; }
+        labelsMoving = false; if (settings.Width <= 0 || settings.Stretch != "titres") { labels = []; labelWidth.Clear(); return; }
         if (titleWidth.Count > 300) titleWidth.Clear(); labels = new float[apps.Entries.Count];
         for (int i = 0; i < labels.Length; i++) {
             var e = apps.Entries[i]; float want = 0; if (e.Windows.Count > 0) { var t = TitleOf(e); if (!titleWidth.TryGetValue(t, out want)) titleWidth[t] = want = MathF.Min(BarLayout.MaxLabel, paint.Measure(t, 13, true) + 16); }
-            float v = labelWidth.TryGetValue(e.AppId, out var old) && st.Reveal >= 1 && st.AnimSeconds > 0 ? old + (want - old) * MathF.Min(1, dt * 12) : want; labels[i] = labelWidth[e.AppId] = MathF.Abs(v - want) < 0.5f ? want : v;
+            float v = labelWidth.TryGetValue(e.AppId, out var old) && st.Reveal >= 1 && st.AnimSeconds > 0 ? old + (want - old) * MathF.Min(1, dt * 12) : want; labels[i] = labelWidth[e.AppId] = MathF.Abs(v - want) < 0.5f ? want : v; labelsMoving |= labels[i] != want;
         }
     }
     void Relayout() {
@@ -252,7 +257,7 @@ sealed partial class BarUi : IDisposable {
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
     bool CanStay => settings.Player && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
-    bool Busy() => MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (CanStay || player.Shape is not null) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
+    bool Busy() => MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (!st.Wanted && (CanStay || player.Shape is not null) || player.Out is > 0 and < 1) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
         if (lastE > 0.95f) return BarLayout.HitTest(layout, p); if (!player.Usable || layout.Media is not { } m) return default;
         for (int i = m.Count - 1; i >= 0; i--) if (m[i].Contains(p)) return new(HitKind.Media, i); return default;
@@ -402,7 +407,7 @@ sealed partial class BarUi : IDisposable {
         int px = BarLayout.MaxIcon * S * 1.15f <= 128 ? 128 : 256; if (px != iconPx) { foreach (var b in icons.Values) b?.Dispose(); icons.Clear(); iconPx = px; }
         var todo = apps.Entries.Where(e => icons.TryAdd(e.AppId, null)).ToList(); if (todo.Count == 0) return; var what = todo.Select(e => (e, apps.LaunchOf(e))).ToList();
         // L'Explorateur peut etre lent : la barre s'affiche sans attendre les icones.
-        var t = new Thread(() => { foreach (var (e, launch) in what) try { if (Apps.Icon(e, launch, px) is { } data) st.Post(() => { if (iconPx == px) icons[e.AppId] = paint.Bitmap(data, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone {e.Name} : {x.Message}"); } }) { IsBackground = true };
+        var t = new Thread(() => { foreach (var (e, launch) in what) try { if (Apps.Icon(e, launch, px) is { } data) st.Post(() => { if (iconPx == px && icons.GetValueOrDefault(e.AppId) is null) icons[e.AppId] = paint.Bitmap(data, px); }); } catch (Exception x) { Console.Error.WriteLine($"icone {e.Name} : {x.Message}"); } }) { IsBackground = true };
         t.SetApartmentState(ApartmentState.STA); t.Start();
     }
 

@@ -22,7 +22,7 @@ sealed partial class BarUi {
     public void Arrive(IReadOnlyList<Notice> list) {
         if (!settings.Notices) return; bool ring = false; StepCalm();
         foreach (var n in list) {
-            if (n.App.Length > 0 && !noticeApps.ContainsKey(n.App) && icons.TryGetValue(@"shell:AppsFolder\" + n.App, out var had) && had is null) icons.Remove(@"shell:AppsFolder\" + n.App); // son logo vient peut-etre d'arriver
+            if (n.App.Length > 0 && icons.TryGetValue(@"shell:AppsFolder\" + n.App, out var had) && had is null) icons.Remove(@"shell:AppsFolder\" + n.App); // son logo vient peut-etre d'arriver
             if (n.App.Length > 0) noticeApps[n.App] = n.Name.Length > 0 ? n.Name : n.App; var rule = DoNotDisturb.Rule(settings, n.App); if (rule == "non") continue;
             bool held = calm != Calm.None && rule != "toujours" && !suspended && !SaverNotes; if (Absent && !held) away.Add(n, DateTime.Now); if (suspended || SaverNotes) { ring |= calm == Calm.None || SaverNotes && calm == Calm.Full || rule == "toujours"; continue; } // la bulle les compte deja
             if (calm != Calm.None && rule != "toujours") { inbox.Miss(n); continue; }
