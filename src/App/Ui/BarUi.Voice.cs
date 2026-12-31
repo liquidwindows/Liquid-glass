@@ -23,10 +23,10 @@ sealed partial class BarUi {
         if (want && voiceBox is null && Stage.Now > voiceTry) { voiceTry = Stage.Now + 60; voiceBox = new(Pack, h => st.Post(() => OnHeard(h)), () => st.Post(OnVoiceState)); ApplyVoice(); Catalog.Refresh(() => { }); }
         else if (!want && voiceBox is not null && real) StopVoice();
         if (voiceBox is { } b) { b.Deaf = settings.VoiceMute || locked; } bool clip = settings.Clips && real && !suspended;
-        if (clip && replay is null && replayWhy.Length == 0) replay = new(Math.Max(30, settings.ClipSeconds), settings.ClipFps, settings.ClipMic, why => st.Post(() => { replay?.Dispose(); replay = null; replayWhy = why; replayAt = Stage.Now + 20; })); else if (!clip && replay is not null) StopReplay(); else if (replayWhy.Length > 0 && Stage.Now > replayAt) replayWhy = ""; if (replay is { } rp) rp.Mute = settings.VoiceMute; if (real && !swept) { swept = true; Task.Run(Replay.Sweep); }
+        if (clip && replay is null && replayWhy.Length == 0) replay = new(Math.Max(30, settings.ClipSeconds), settings.ClipFps, settings.ClipMic, why => st.Post(() => { replay?.Dispose(); replay = null; replayWhy = why; replayAt = Stage.Now + 20; })); else if (!clip && replay is not null) StopReplay(); else if (replayWhy.Length > 0 && Stage.Now > replayAt) replayWhy = ""; if (replay is { } rp) rp.Mute = settings.VoiceMute;
         if (panel is { Id: "voice" or "voice-train" or "clips-set" } p && !closing && (Pack.Busy || p.Id == "voice-train")) p.Update(); StepDuck();
     }
-    double replayAt; bool swept; void StopReplay() { var r = replay; replay = null; if (r is not null) Task.Run(r.Dispose); } void RestartReplay() { StopReplay(); replayWhy = ""; }
+    double replayAt; void StopReplay() { var r = replay; replay = null; if (r is not null) Task.Run(r.Dispose); } void RestartReplay() { StopReplay(); replayWhy = ""; }
     void StopVoice() { training = null; var b = voiceBox; if (b is { State: not VoiceState.Broken }) voiceTry = 0; voiceBox = null; Unduck(); if (b is not null) Task.Run(b.Dispose); }
     void CloseVoice() { training = null; Pack.Cancel(); voiceBox?.Dispose(); voiceBox = null; replay?.Dispose(); replay = null; Unduck(true); }
     void ApplyVoice() { if (voiceBox is not { } b) return; b.Wake = new(settings.VoiceName, settings.VoiceHeard, settings.VoiceEase); b.Voice = settings.VoiceId; b.Pace = settings.VoicePace; b.Loud = settings.VoiceLoud; b.Print = settings.VoicePrint is { Length: > 0 } p ? p : null; b.OnlyMine = settings.VoiceMine; }

@@ -14,12 +14,15 @@ namespace LiquidWindows.Checks;
 static class VoiceCheck {
     static int bad; static void Ok(bool good, string what) { if (!good) bad++; Console.WriteLine((good ? "ok    " : "ECHEC ") + what); }
     /// Garde douze secondes d'ecran, enregistre les huit dernieres dans `dir`, et mesure ce que ca coute.
-    public static int Clip(string dir) {
-        string why = ""; using var r = new Replay(20, 30, false, e => why = e); var p = Process.GetCurrentProcess(); Thread.Sleep(3000); p.Refresh(); var cpu = p.TotalProcessorTime; var w = Stopwatch.StartNew(); Thread.Sleep(10500); p.Refresh(); double load = (p.TotalProcessorTime - cpu).TotalSeconds / w.Elapsed.TotalSeconds / Environment.ProcessorCount * 100;
+    public static int Clip(string dir, string how = "") {
+        Replay.TestSoft = how == "logiciel";
+        string why = ""; using var r = new Replay(20, how == "60" ? 60 : 30, how == "micro", e => why = e); var p = Process.GetCurrentProcess(); Thread.Sleep(3000); p.Refresh(); var cpu = p.TotalProcessorTime; var w = Stopwatch.StartNew(); Thread.Sleep(10500); p.Refresh(); double load = (p.TotalProcessorTime - cpu).TotalSeconds / w.Elapsed.TotalSeconds / Environment.ProcessorCount * 100;
         Ok(why == "", $"l'ecran est garde ({r.Held:0.0} s) {why}"); Console.WriteLine($"      processeur {load:0.0} %, memoire {p.WorkingSet64 / 1048576} Mo, images perdues {r.Dropped}"); w.Restart();
         try { string f = r.Save(12, dir).GetAwaiter().GetResult(); Ok(new FileInfo(f).Length > 20000, $"clip en {w.Elapsed.TotalSeconds:0.0} s : {f} ({new FileInfo(f).Length / 1024} Ko)"); } catch (Exception e) { Ok(false, "clip : " + e); }
         Console.WriteLine(bad == 0 ? "CLIP OK" : $"{bad} ECHEC(S)"); return bad;
     }
+    /// Garde l'ecran 80 secondes : la memoire doit se stabiliser.
+    public static int Leak() { using var r = new Replay(20, 30, false, e => Ok(false, e)); var p = Process.GetCurrentProcess(); var l = new List<long>(); for (int i = 0; i < 8; i++) { Thread.Sleep(6000); p.Refresh(); l.Add(p.PrivateMemorySize64 / 1048576); } Console.WriteLine("      " + string.Join(" ", l) + " Mo"); Ok(l[7] - l[4] < 40, "la memoire se stabilise"); return bad; }
     /// Ecoute et parole, sans micro ni haut-parleur : une voix de synthese dit les ordres, le moteur doit les comprendre. `folder` : le pack vocal.
     public static int Engine(string folder, bool quick = false) {
         var pack = new VoicePack(folder); Ok(pack.Ready, "pack complet"); if (!pack.Ready) return 1; var got = new System.Collections.Concurrent.ConcurrentQueue<Heard>(); float[]? made = null; int rate = 0; var me = Process.GetCurrentProcess(); var w = Stopwatch.StartNew();
@@ -33,6 +36,11 @@ static class VoiceCheck {
         e.Training = true; var p = new List<float[]>(); foreach (var t in new[] { "Jarvis, monte le son.", "Jarvis, ouvre Discord.", "Jarvis, fais une capture d'écran." }) { Hear(Spoken(t, "fr", 2)); if (e.lastPrint is { } x) p.Add(x); } e.Training = false; Ok(p.Count == 3, "trois empreintes prises"); var mean = new float[p[0].Length]; foreach (var x in p) for (int i = 0; i < mean.Length; i++) mean[i] += x[i]; e.Print = VoiceEngine.Unit(mean); e.OnlyMine = true;
         e.Close(); var mine = Hear(Spoken("Jarvis, mets la musique suivante.", "fr", 2)); Ok(mine.Count > 0, $"ma voix passe ({(mine.Count > 0 ? mine[^1].Mine : -1):0.00})"); e.Close(); Ok(Hear(Spoken("Jarvis, mets la musique suivante.", "fr", 9)).Count == 0, "une autre voix est refusee");
         me.Refresh(); var cpu = me.TotalProcessorTime; w.Restart(); for (int i = 0; i < 50; i++) { e.Feed(new float[1600]); Thread.Sleep(100); } me.Refresh(); Console.WriteLine($"      au repos : processeur {(me.TotalProcessorTime - cpu).TotalSeconds / w.Elapsed.TotalSeconds / Environment.ProcessorCount * 100:0.0} %, memoire {me.WorkingSet64 / 1048576} Mo"); Console.WriteLine(bad == 0 ? "VOIX OK" : $"{bad} ECHEC(S)"); return bad;
+    }
+    /// Ce que l'assistant comprend d'un fichier son (16 kHz, une voie).
+    public static int Listen(string folder, string wav) {
+        using var e = new VoiceEngine(new VoicePack(folder), h => { if (!h.Partial) Console.WriteLine($"      entendu : {h.Text}"); }, () => { }, true) { Training = true }; while (e.State is VoiceState.Off or VoiceState.Loading) Thread.Sleep(20); var b = File.ReadAllBytes(wav)[44..]; var x = new float[b.Length / 2 + 16000]; for (int i = 0; i < b.Length / 2; i++) x[i] = BitConverter.ToInt16(b, 2 * i) / 32768f;
+        for (int i = 0; i < x.Length; i += 1600) { e.Feed(x[i..Math.Min(x.Length, i + 1600)]); Thread.Sleep(15); } while (e.Late > 0) Thread.Sleep(20); Thread.Sleep(1500); return 0;
     }
     /// Actions, reponses et dessin de l'assistant, sur une barre d'essai : aucune vraie action, ni micro.
     public static int Orb() {
