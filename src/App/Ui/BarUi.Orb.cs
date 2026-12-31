@@ -8,7 +8,7 @@ namespace LiquidWindows.Ui;
 /// L'assistant a l'ecran : des cercles gradues dans une seule plaque de verre, et le tableau de bord en grand.
 sealed partial class BarUi {
     internal static readonly (string Id, string Name)[] OrbPlaces = [("bas", "En bas"), ("haut", "En haut"), ("centre", "Au centre")];
-    double orbUntil, orbBig, orbHide; string orbHeard = "", orbSaid = ""; float orbOut, orbW, orbH, orbTurn, orbLevel, orbWide; GlassShape orbShape; bool orbPress, orbSmall; (string Text, float Size, List<string> Lines) orbText = ("", 0, []);
+    double orbUntil, orbBig, orbHide; string orbHeard = "", orbSaid = ""; float orbLift, orbOut, orbW, orbH, orbTurn, orbLevel, orbWide; GlassShape orbShape; bool orbPress, orbSmall, boardOn; (string Text, float Size, List<string> Lines) orbText = ("", 0, []);
     /// Pour les essais : etat et force du son.
     public (VoiceState State, float Level)? TestOrb; public GlassShape Orb => orbShape; public string OrbSays => orbSaid;
     VoiceState OrbState => TestOrb?.State ?? voiceBox?.State ?? VoiceState.Off;
@@ -20,12 +20,14 @@ sealed partial class BarUi {
 
     void StepOrb(Scene scene, float dt) {
         bool lit = OrbLit, rest = !lit && OrbRest, big = lit && Stage.Now < orbBig; float k = st.AnimSeconds <= 0 ? 1 : dt / 0.3f; if (lit) orbSmall = false; else if (rest && orbOut <= 0.4f) orbSmall = true;
-        orbOut = Math.Clamp(orbOut + (lit || rest && orbSmall ? k : -k * 1.5f), 0, 1); if (!OrbAllowed) orbOut = 0; if (orbOut <= 0) { orbShape = default; orbSmall = false; (orbW, orbH) = (0, 0); if (!lit) orbHeard = orbSaid = ""; return; }
+        orbOut = Math.Clamp(orbOut + (lit || rest && orbSmall ? k : -k * 1.5f), 0, 1); if (!OrbAllowed) orbOut = 0; if (orbOut <= 0) { orbShape = default; orbSmall = false; (orbW, orbH) = (0, 0); if (!lit) orbHeard = orbSaid = ""; if (boardOn) { boardOn = false; Watch(st.Shown); } return; }
         float level = TestOrb?.Level ?? (voiceBox is { } b ? b.Speaking ? b.VoiceLevel : b.MicLevel : 0); orbLevel += (level - orbLevel) * MathF.Min(1, dt * (level > orbLevel ? 22 : 7)); orbTurn = (orbTurn + dt * (OrbState == VoiceState.Thinking ? 1.6f : 0.35f)) % MathF.Tau;
         float z = settings.OrbSize * S, w, h; if (orbSmall) w = h = 46 * S; else if (big) (w, h) = (MathF.Min(620 * z, st.Win.Bounds.Width * 0.9f), MathF.Min(340 * z, st.Win.Bounds.Height * 0.7f));
         else { Wrap(OrbLine, 15 * z, 330 * z); h = MathF.Max(104 * z, (orbText.Lines.Count * 21 + 40) * z); float text = orbText.Lines.Count == 0 ? 0 : orbText.Lines.Max(l => paint.Measure(l, orbText.Size, true)); w = 104 * z + text + 34 * z; }
         float m = st.AnimSeconds <= 0 || orbW <= 0 ? 1 : MathF.Min(1, dt * 12); orbW += (w - orbW) * m; orbH += (h - orbH) * m; orbWide += ((big ? 1 : 0) - orbWide) * m;
         float e = 1 - MathF.Pow(1 - orbOut, 3), W = st.Win.Bounds.Width, H = st.Win.Bounds.Height, sw = orbW * Mix(0.55f, 1, e), sh = orbH * Mix(0.55f, 1, e), floor = (BarUp ? layout.Bar.Y : H) - 14 * S; bool isle = islandShape.W > 0;
+        // La mascotte garde sa place : il se pose au-dessus d'elle.
+        bool pet = !orbSmall && petHead.Width > 0 && petHead.Y > H * 0.6f && petHead.Right > (W - w) / 2 - 20 * S && petHead.X < (W + w) / 2 + 20 * S; orbLift += ((pet ? 62 * S : 0) - orbLift) * (orbOut < 0.2f ? 1 : MathF.Min(1, dt * 6)); if (panel is null) floor -= orbLift;
         float y = big || settings.OrbPlace == "centre" && !orbSmall ? (H - sh) / 2 : settings.OrbPlace == "haut" && !orbSmall ? 14 * S + (isle && islandShape.Y < H / 2 ? islandShape.Bottom : 0) - (1 - e) * (sh + 20 * S) : (isle && islandShape.Y > H / 2 ? islandShape.Y - 12 * S : panel is not null && !closing ? panelShape.Y - 12 * S : floor) - sh + (1 - e) * 40 * S;
         float x = orbSmall ? layout.Bar.X + 10 * S : (W - sw) / 2; orbShape = new(x, MathF.Max(8 * S, y), sw, sh, MathF.Min(sh / 2, 52 * z)); if (scene.Shapes.Count < 12) scene.Shapes.Add(orbShape); else orbShape = default;
     }

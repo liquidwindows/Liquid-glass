@@ -58,6 +58,9 @@ Double-clique sur `LiquidWindows.exe`. La barre de Windows disparaît. Touche le
 - **Trois nouveaux widgets** : horloge liquide, ping de ta connexion, et prochain cours. Pour les cours, copie le lien iCal de ton emploi du temps (Pronote, ADE, Google Agenda…), puis « Coller le lien ».
 - **Langue** : français si ton Windows est en français, anglais sinon. Clic droit sur ⊞, « Réglages », puis « Langue / Language » pour choisir.
 - **Barre toujours visible** : désactivée au départ. Clic droit sur ⊞, « Réglages », ou clic droit sur l'heure. La barre ne descend plus, sauf devant un jeu ou un film en plein écran. Elle passe par-dessus les applis : quand une fenêtre prend tout l'écran, elle peut gêner pour écrire tout en bas. Une meilleure solution viendra plus tard. Si tu préfères que les fenêtres agrandies s'arrêtent au-dessus d'elle, active « Fenêtres au-dessus de la barre ».
+- **Assistant vocal** : désactivé au départ. Clic droit sur ⊞, « Réglages », « Assistant vocal », puis « Installer le pack vocal » (647 Mo, une seule fois). Dis « Jarvis », puis ton ordre : « ouvre Discord », « monte le son », « minuteur de dix minutes », « éteins le PC dans une heure »… « Tout ce que je peux dire » donne la liste. Ctrl + Alt + J le fait écouter sans dire son nom.
+- **S'entraîner à ta voix** : dix phrases à lire, pour qu'il comprenne mieux ta façon de parler. « Seulement ma voix » limite les réponses à ta voix ; ce n'est pas une sécurité. Son nom, sa voix, sa vitesse, sa place et sa couleur se règlent. « Mes phrases » crée tes propres ordres.
+- **Clips de l'écran** : désactivés au départ. Dis « clip », ou Ctrl + Alt + K, pour enregistrer les 15 à 120 dernières secondes de l'écran et du son dans « Vidéos », « Liquid Windows ».
 - **Réglages** : clic droit sur ⊞. Fais défiler avec la molette pour tout voir.
 
 ## Mises à jour
@@ -83,6 +86,10 @@ Clic droit sur ⊞, puis **Quitter Liquid Windows**. La barre de Windows revient
 - Le lien de ton emploi du temps est gardé dans tes réglages et ne sert qu'à contacter le site qui le fournit. Ne le partage pas : il donne accès à ton agenda.
 - Les paroles viennent de LRCLIB : si tu les actives, le titre, l'artiste et la durée de chaque morceau lui sont envoyés. Rien ne part tant que l'option est éteinte.
 - Les 40 derniers morceaux sont gardés dans un fichier de ton PC, jamais envoyés. « Tout effacer » les supprime, et une option coupe l'historique.
-- Aucune image de l'écran n'est enregistrée ni envoyée.
+- Assistant vocal : quand il est activé, l'appli écoute le micro en continu pour reconnaître son nom. Tout est compris sur ton PC, le son n'est ni gardé ni envoyé, et il n'écoute plus quand la session est verrouillée. L'empreinte de ta voix reste dans tes réglages ; « Oublier ma voix » l'efface.
+- La voix de l'assistant est créée par une IA. Il utilise environ 1 Go de mémoire quand il est activé.
+- « Cherche… » ouvre ton navigateur. Avec « Réponses Wikipédia », éteint au départ, ta question est envoyée à Wikipédia.
+- Clips : quand l'option est activée, les dernières secondes de l'écran restent en mémoire. Rien n'est écrit sur le disque avant que tu demandes un clip, et rien n'est envoyé. Un clip montre tout ce qui était à l'écran : regarde-le avant de le partager.
 - Pour les effets du son, l'appli mesure le son que joue le PC, jamais le micro. Rien n'est enregistré ni envoyé.
+- Les outils et les voix utilisés sont cités dans LICENCES.md.
 - Un antivirus peut réagir, car l'appli n'est pas signée. En cas d'alerte, fais analyser le fichier par ton antivirus avant de l'autoriser.
