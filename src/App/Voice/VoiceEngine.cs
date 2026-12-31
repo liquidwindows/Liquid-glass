@@ -7,7 +7,7 @@ using SherpaOnnx;
 namespace LiquidWindows.Voice;
 
 enum VoiceState { Off, Loading, Waiting, Listening, Thinking, Speaking, Broken }
-/// Ce qui a ete entendu ; `Called` : son nom a ete dit, ou il attendait la suite. `Mine` : ressemblance avec la voix apprise, -1 si aucune.
+/// Ce qui a ete entendu ; `Called` : son nom a ete dit ; sinon, il attendait la suite. `Mine` : ressemblance avec la voix apprise, -1 si aucune.
 sealed record Heard(string Text, string Rest, bool Called, float Mine, bool Partial = false);
 
 /// Ecoute, comprend et parle, sur son propre fil. Rien ne sort du PC, et le son du micro n'est jamais garde.
@@ -25,8 +25,8 @@ sealed class VoiceEngine : IDisposable {
     public VoiceEngine(VoicePack p, Action<Heard> onHeard, Action onChanged, bool withoutMic = false) { (pack, heard, changed, noMic) = (p, onHeard, onChanged, withoutMic); thread = new Thread(Loop) { IsBackground = true, Name = "assistant", Priority = ThreadPriority.BelowNormal }; thread.Start(); }
     void Go(VoiceState s) { if (state == s) return; state = s; changed(); }
     /// Micro coupe : il peut encore parler, plus ecouter.
-    public bool Deaf { get => asleep; set { if (asleep == value) return; asleep = value; if (value) { mic?.Dispose(); mic = null; MicLevel = 0; } else OpenMic(); changed(); } }
-    void OpenMic() { if (noMic || mic is not null || stop) return; mic = new(false, Rate, 1, x => { if (work.Count < 600) work.Add(new Sound(x)); }); }
+    public bool Deaf { get => asleep; set { lock (micGate) { if (asleep == value) return; asleep = value; if (value) { mic?.Dispose(); mic = null; MicLevel = 0; if (!work.IsAddingCompleted) work.Add(new Forget()); } else OpenMic(); } changed(); } }
+    readonly object micGate = new(); sealed record Forget; void OpenMic() { lock (micGate) OpenMicNow(); } void OpenMicNow() { if (noMic || asleep || mic is not null || stop) return; mic = new(false, Rate, 1, x => { if (work.Count < 600) work.Add(new Sound(x)); }); }
     readonly bool noMic; /// Pour les essais : du son donne a la main, sans micro.
     public void Feed(float[] x) => work.Add(new Sound(x)); public int Late => work.Count; public Action<float[], int>? TestPlay;
     public void Say(string text, string lang) { if (text.Length > 0) work.Add(new Speech(text, lang, turn)); }
@@ -35,25 +35,29 @@ sealed class VoiceEngine : IDisposable {
     OfflineRecognizer? ear; VoiceActivityDetector? vad; OfflineTts? mouth; SpeakerEmbeddingExtractor? prints; System.Media.SoundPlayer? player; double mouthAt; readonly Dictionary<string, float[]> said = new(); long deafUntil;
     readonly float[] ring = new float[Rate * 14]; long total; readonly List<float> rest = new(); double triedAt; bool caught; long startedAt = -1;
     void Load() {
-        Go(VoiceState.Loading); var c = new OfflineRecognizerConfig(); c.ModelConfig.Transducer.Encoder = pack.Asr("encoder.int8.onnx"); c.ModelConfig.Transducer.Decoder = pack.Asr("decoder.int8.onnx"); c.ModelConfig.Transducer.Joiner = pack.Asr("joiner.int8.onnx"); c.ModelConfig.Tokens = pack.Asr("tokens.txt"); c.ModelConfig.ModelType = "nemo_transducer"; c.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 3, 1, 4); ear = new(c);
-        var v = new VadModelConfig(); v.SileroVad.Model = pack.Vad; v.SileroVad.Threshold = 0.45f; v.SileroVad.MinSilenceDuration = 0.5f; v.SileroVad.MinSpeechDuration = 0.2f; v.SileroVad.MaxSpeechDuration = 10; v.SileroVad.WindowSize = Step; v.SampleRate = Rate; vad = new(v, 20);
-        prints = new(new SpeakerEmbeddingExtractorConfig { Model = pack.Print, NumThreads = 1, Provider = "cpu" });
+        Go(VoiceState.Loading); var c = new OfflineRecognizerConfig(); c.ModelConfig.Transducer.Encoder = pack.Asr("encoder.int8.onnx"); c.ModelConfig.Transducer.Decoder = pack.Asr("decoder.int8.onnx"); c.ModelConfig.Transducer.Joiner = pack.Asr("joiner.int8.onnx"); c.ModelConfig.Tokens = pack.Asr("tokens.txt"); c.ModelConfig.ModelType = "nemo_transducer"; c.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 3, 1, 4); ear = Real(new OfflineRecognizer(c));
+        var v = new VadModelConfig(); v.SileroVad.Model = pack.Vad; v.SileroVad.Threshold = 0.45f; v.SileroVad.MinSilenceDuration = 0.5f; v.SileroVad.MinSpeechDuration = 0.2f; v.SileroVad.MaxSpeechDuration = 10; v.SileroVad.WindowSize = Step; v.SampleRate = Rate; vad = Real(new VoiceActivityDetector(v, 20));
+        prints = Real(new SpeakerEmbeddingExtractor(new SpeakerEmbeddingExtractorConfig { Model = pack.Print, NumThreads = 1, Provider = "cpu" }));
     }
     void Loop() {
-        try { Load(); if (!asleep) OpenMic(); } catch (Exception e) { Trouble = e.Message; Console.Error.WriteLine($"assistant : {e.Message}"); Go(VoiceState.Broken); return; }
+        try { Load(); OpenMic(); } catch (Exception e) { ear?.Dispose(); vad?.Dispose(); prints?.Dispose(); Trouble = e.Message; Console.Error.WriteLine($"assistant : {e.Message}"); Go(VoiceState.Broken); return; }
         Go(VoiceState.Waiting);
         while (!stop) {
             if (!work.TryTake(out var o, 500)) { Idle(); continue; }
-            try { switch (o) { case Sound s: Hear(s.X); break; case Speech p: Speak(p); break; } } catch (Exception e) { Console.Error.WriteLine($"assistant : {e.Message}"); Go(VoiceState.Waiting); }
+            try { switch (o) { case Sound s: Hear(s.X); break; case Speech p: Speak(p); break; case Forget: Drop(); break; } } catch (Exception e) { Console.Error.WriteLine($"assistant : {e.Message}"); Go(VoiceState.Waiting); }
         }
         player?.Stop(); player?.Dispose(); ear?.Dispose(); vad?.Dispose(); mouth?.Dispose(); prints?.Dispose();
     }
     /// La voix prend de la memoire : elle s'en va apres quelques minutes de silence.
     void Idle() { if (mouth is not null && Stage() - mouthAt > 240) { mouth.Dispose(); mouth = null; said.Clear(); } if (state == VoiceState.Listening && !Open) Go(VoiceState.Waiting); if (state == VoiceState.Waiting && Open) Go(VoiceState.Listening); }
     static double Stage() => Environment.TickCount64 / 1000.0;
+    /// Oublie la phrase en cours : ni micro coupe, ni session verrouillee ne doivent la laisser finir plus tard.
+    void Drop() { vad!.Reset(); vad.Clear(); rest.Clear(); total = 0; startedAt = -1; caught = false; }
+    /// sherpa-onnx rend un objet vide, sans erreur, quand un fichier manque.
+    static T Real<T>(T o) where T : class { var f = o.GetType().GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).FirstOrDefault(x => x.FieldType == typeof(System.Runtime.InteropServices.HandleRef)); if (f?.GetValue(o) is System.Runtime.InteropServices.HandleRef { Handle: 0 }) throw new InvalidDataException("un modele ne se charge pas : " + typeof(T).Name); return o; }
     void Hear(float[] x) {
         // Il ne s'ecoute pas parler.
-        if (Speaking || Environment.TickCount64 < Interlocked.Read(ref deafUntil)) { MicLevel = 0; if (startedAt >= 0 || rest.Count > 0) { vad!.Reset(); vad.Clear(); rest.Clear(); total = 0; startedAt = -1; caught = false; } return; }
+        if (asleep || Speaking || Environment.TickCount64 < Interlocked.Read(ref deafUntil)) { if (startedAt >= 0 || rest.Count > 0) Drop(); MicLevel = 0; return; }
         rest.AddRange(x); int at = 0; for (; at + Step <= rest.Count; at += Step) {
             var w = rest.GetRange(at, Step).ToArray(); float e = 0; foreach (float v in w) e += v * v; float level = MathF.Min(1, MathF.Sqrt(e / Step) * 9); MicLevel = level > MicLevel ? level : MicLevel * 0.86f + level * 0.14f;
             foreach (float v in w) ring[total++ % ring.Length] = v; vad!.AcceptWaveform(w);
@@ -74,7 +78,7 @@ sealed class VoiceEngine : IDisposable {
         if (on) Go(VoiceState.Thinking); var x = Cut(from, to); string t = Read(x); if (t.Length == 0) { Go(Open ? VoiceState.Listening : VoiceState.Waiting); return; }
         bool called = Wake.Hears(t, out var r); if (!called && !on) return; float mine = Print is { } p && prints is not null ? Same(p, Embed(x)) : -1; if (Training) lastPrint = Embed(x);
         if (OnlyMine && !Training && mine is >= 0 and < Likeness) { Go(VoiceState.Waiting); return; }
-        Go(VoiceState.Thinking); heard(new(t, called ? r : Words.Plain(t), true, mine)); if (state == VoiceState.Thinking && work.Count == 0) Go(Open ? VoiceState.Listening : VoiceState.Waiting);
+        Go(VoiceState.Thinking); heard(new(t, called ? r : Words.Plain(t), called, mine)); if (state == VoiceState.Thinking && work.Count == 0) Go(Open ? VoiceState.Listening : VoiceState.Waiting);
     }
     /// En dessous, ce n'est sans doute pas la personne qui s'est entrainee.
     public const float Likeness = 0.42f; public volatile float[]? lastPrint;
@@ -85,7 +89,7 @@ sealed class VoiceEngine : IDisposable {
     // --- Parler ---------------------------------------------------------------------------------
     void Speak(Speech p) {
         if (p.Turn != turn) return; Go(VoiceState.Thinking);
-        if (mouth is null) { var c = new OfflineTtsConfig(); ref var m = ref c.Model.Supertonic; m.DurationPredictor = pack.Tts("duration_predictor.int8.onnx"); m.TextEncoder = pack.Tts("text_encoder.int8.onnx"); m.VectorEstimator = pack.Tts("vector_estimator.int8.onnx"); m.Vocoder = pack.Tts("vocoder.int8.onnx"); m.TtsJson = pack.Tts("tts.json"); m.UnicodeIndexer = pack.Tts("unicode_indexer.bin"); m.VoiceStyle = pack.Tts("voice.bin"); c.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 3, 1, 4); mouth = new(c); }
+        if (mouth is null) { var c = new OfflineTtsConfig(); ref var m = ref c.Model.Supertonic; m.DurationPredictor = pack.Tts("duration_predictor.int8.onnx"); m.TextEncoder = pack.Tts("text_encoder.int8.onnx"); m.VectorEstimator = pack.Tts("vector_estimator.int8.onnx"); m.Vocoder = pack.Tts("vocoder.int8.onnx"); m.TtsJson = pack.Tts("tts.json"); m.UnicodeIndexer = pack.Tts("unicode_indexer.bin"); m.VoiceStyle = pack.Tts("voice.bin"); c.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 3, 1, 4); mouth = Real(new OfflineTts(c)); }
         // Phrase par phrase : la premiere part pendant que la suivante se prepare.
         var parts = Split(p.Text); float[]? next = null; for (int i = 0; i < parts.Count && p.Turn == turn && !stop; i++) { var x = next ?? Make(parts[i], p.Lang); next = null; if (p.Turn != turn) break; var end = Play(x, mouth.SampleRate); if (i + 1 < parts.Count) next = Make(parts[i + 1], p.Lang); while (Environment.TickCount64 < end && p.Turn == turn && !stop) Thread.Sleep(15); }
         Speaking = false; mouthAt = Stage(); Interlocked.Exchange(ref deafUntil, Environment.TickCount64 + 280); while (work.TryTake(out var o)) if (o is not Sound) { work.Add(o); break; } Go(Open ? VoiceState.Listening : VoiceState.Waiting);

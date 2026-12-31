@@ -19,14 +19,15 @@ sealed partial class BarUi {
     // --- Une fois par seconde ------------------------------------------------------------------
     void StepVoice() {
         bool real = TestPointer is null, want = settings.Assistant && real && Pack.Ready && !(settings.VoiceGames is false && Full);
+        if (training is not null && (closing || panel is not { Id: "voice-train" })) EndLesson(false); if (voiceBox is { State: VoiceState.Broken } && Stage.Now > voiceTry) StopVoice();
         if (want && voiceBox is null && Stage.Now > voiceTry) { voiceTry = Stage.Now + 60; voiceBox = new(Pack, h => st.Post(() => OnHeard(h)), () => st.Post(OnVoiceState)); ApplyVoice(); Catalog.Refresh(() => { }); }
         else if (!want && voiceBox is not null && real) StopVoice();
         if (voiceBox is { } b) { b.Deaf = settings.VoiceMute || locked; } bool clip = settings.Clips && real && !suspended;
-        if (clip && replay is null && replayWhy.Length == 0) replay = new(Math.Max(30, settings.ClipSeconds), settings.ClipFps, settings.ClipMic, why => st.Post(() => { replay?.Dispose(); replay = null; replayWhy = why; replayAt = Stage.Now + 20; })); else if (!clip && replay is not null) StopReplay(); else if (replayWhy.Length > 0 && Stage.Now > replayAt) replayWhy = "";
+        if (clip && replay is null && replayWhy.Length == 0) replay = new(Math.Max(30, settings.ClipSeconds), settings.ClipFps, settings.ClipMic, why => st.Post(() => { replay?.Dispose(); replay = null; replayWhy = why; replayAt = Stage.Now + 20; })); else if (!clip && replay is not null) StopReplay(); else if (replayWhy.Length > 0 && Stage.Now > replayAt) replayWhy = ""; if (replay is { } rp) rp.Mute = settings.VoiceMute; if (real && !swept) { swept = true; Task.Run(Replay.Sweep); }
         if (panel is { Id: "voice" or "voice-train" or "clips-set" } p && !closing && (Pack.Busy || p.Id == "voice-train")) p.Update(); StepDuck();
     }
-    double replayAt; void StopReplay() { var r = replay; replay = null; if (r is not null) Task.Run(r.Dispose); } void RestartReplay() { StopReplay(); replayWhy = ""; }
-    void StopVoice() { training = null; var b = voiceBox; voiceBox = null; Unduck(); if (b is not null) Task.Run(b.Dispose); }
+    double replayAt; bool swept; void StopReplay() { var r = replay; replay = null; if (r is not null) Task.Run(r.Dispose); } void RestartReplay() { StopReplay(); replayWhy = ""; }
+    void StopVoice() { training = null; var b = voiceBox; if (b is { State: not VoiceState.Broken }) voiceTry = 0; voiceBox = null; Unduck(); if (b is not null) Task.Run(b.Dispose); }
     void CloseVoice() { training = null; Pack.Cancel(); voiceBox?.Dispose(); voiceBox = null; replay?.Dispose(); replay = null; Unduck(true); }
     void ApplyVoice() { if (voiceBox is not { } b) return; b.Wake = new(settings.VoiceName, settings.VoiceHeard, settings.VoiceEase); b.Voice = settings.VoiceId; b.Pace = settings.VoicePace; b.Loud = settings.VoiceLoud; b.Print = settings.VoicePrint is { Length: > 0 } p ? p : null; b.OnlyMine = settings.VoiceMine; }
     void SaveVoice() { settings.Clamp(); dirtySettings = true; ApplyVoice(); }
@@ -46,14 +47,17 @@ sealed partial class BarUi {
     VoiceOrder? pending; double pendingUntil; string lastSaid = "";
     void OnVoiceState() { if (voiceBox is not { } b) return; if (b.State is VoiceState.Listening or VoiceState.Thinking or VoiceState.Speaking) { OrbStay(b.State == VoiceState.Speaking ? 3 : 6); if (b.State == VoiceState.Listening) Duck(); } if (panel is { Id: "voice" or "voice-train" } p && !closing) p.Update(); StepDuck(); }
     public void OnHeard(Heard h) {
+        if (training is not null && (closing || panel is not { Id: "voice-train" })) EndLesson(false);
         if (training is not null) { if (!h.Partial) TrainHeard(h); return; }
         orbHeard = h.Text; if (orbSaid.Length > 0 && !h.Partial) orbSaid = ""; OrbStay(6); if (h.Partial) { Duck(); return; }
         if (h.Rest.Length == 0) { bool again = pending is not null && Stage.Now < pendingUntil; Answer(again ? V("Oui ou non ?", "Yes or no?") : Some(V("Oui ?", "Yes?"), V("Je t'écoute.", "I'm listening."), V("À ton service.", "At your service.")), 8); return; }
         if (pending is { } w && Stage.Now < pendingUntil) { var r = VoiceOrders.Parse(h.Rest); pending = null; if (r is { Id: "oui" }) { Do(w, true); return; } if (r is null or { Id: "non" }) { Answer(V("D'accord, je ne fais rien.", "All right, I won't do anything.")); return; } }
         // Une phrase a soi d'abord, puis plusieurs ordres a la suite : « ouvre Discord puis monte le son ».
         orbBig = 0; string said = Words.Clean(h.Rest); if (settings.VoicePhrases.FirstOrDefault(p => p.Heard.Length > 0 && Words.Like(Words.Clean(p.Heard), said) > 0.84f) is { } mine) said = Words.Clean(mine.Means);
+        // Ce qu'il ecrit garde les accents, la ponctuation et les « puis » de la phrase dite.
+        if (VoiceOrders.Parse(said, settings.VoiceFixes) is { Id: "ecrire" or "noter" } dictated) { var raw = System.Text.RegularExpressions.Regex.Match(h.Text, @"\b(?:[ée]cri[st]|tape|note(?: que)?|write|type|prends note|take a note)\b[\s,:]*(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline); Do(raw.Success ? dictated with { Text = raw.Groups[1].Value.Trim() } : dictated); return; }
         var parts = System.Text.RegularExpressions.Regex.Split(said, @" (?:et )?(?:puis|ensuite|apres ca|and then|then) "); if (parts.Length == 1) { var two = said.Split(" et "); if (two.Length == 2 && VoiceOrders.Parse(two[0], settings.VoiceFixes) is { Id: not ("ecrire" or "noter" or "question" or "calcul" or "chercher" or "youtube" or "spotify") } && VoiceOrders.Parse(two[1], settings.VoiceFixes) is not null) parts = two; }
-        var list = parts.Take(5).Select(p => VoiceOrders.Parse(p, settings.VoiceFixes)).ToList(); if (list.All(o => o is null)) { Answer(Some(V("Je n'ai pas compris.", "I didn't get that."), V("Tu peux répéter ?", "Could you say that again?"), V("Je ne sais pas encore faire ça.", "I can't do that yet.")), 7); return; }
+        var list = parts.Take(5).Select(p => VoiceOrders.Parse(p, settings.VoiceFixes)).ToList(); if (list.All(o => o is null)) { if (!h.Called) { Quietly(V("Je n'ai pas compris", "I didn't get that")); return; } Answer(Some(V("Je n'ai pas compris.", "I didn't get that."), V("Tu peux répéter ?", "Could you say that again?"), V("Je ne sais pas encore faire ça.", "I can't do that yet.")), 7); return; }
         foreach (var o in list) if (o is not null) Do(o);
     }
     int someAt; string Some(params string[] s) => s[someAt++ % s.Length];
@@ -117,7 +121,7 @@ sealed partial class BarUi {
             // Reseau, notifications et modes
             case "wifi-oui" or "wifi-non" or "bluetooth-oui" or "bluetooth-non": { bool on = o.Id.EndsWith("oui"), wifi = o.Id.StartsWith("wifi"); Real(o.Id, () => { Dev.Refresh(true); Task.Delay(900).ContinueWith(_ => st.Post(() => Dev.Switch(wifi ? Windows.Devices.Radios.RadioKind.WiFi : Windows.Devices.Radios.RadioKind.Bluetooth, on))); }); string what = wifi ? "Wi-Fi" : "Bluetooth"; Done(on ? V($"{what} activé.", $"{what} on.") : V($"{what} coupé.", $"{what} off.")); break; }
             case "reseau": Answer(sys.Now.Network is { Length: > 0 } net ? V($"Tu es connecté à {net}.", $"You're connected to {net}.") : V("Je ne vois pas de connexion.", "I can't see a connection.")); break;
-            case "calme-oui": Hush(o.HasValue ? DateTime.Now.AddSeconds(o.Value) : null); Done(V("Je ne laisse plus passer les notifications.", "Notifications are on hold.")); break; case "calme-non": DoNotDisturb.Stop(settings, DateTime.Now); dirtySettings = true; StepCalm(); Done(V("Les notifications sont de retour.", "Notifications are back.")); break;
+            case "calme-oui": Hush(o.HasValue ? DateTime.Now.AddSeconds(VoiceOrders.Wait(o.Value, DateTime.Now)) : null); Done(V("Je ne laisse plus passer les notifications.", "Notifications are on hold.")); break; case "calme-non": DoNotDisturb.Stop(settings, DateTime.Now); dirtySettings = true; StepCalm(); Done(V("Les notifications sont de retour.", "Notifications are back.")); break;
             case "notifications": { int c = Math.Max(inbox.Missed, away.View.Count); Answer(!settings.Notices ? V("Active d'abord les notifications dans mes réglages.", "Turn on notifications in the settings first.") : c == 0 ? V("Rien de nouveau.", "Nothing new.") : V($"Tu as {Many(c, "notification", "notifications", "", "")}.", $"You have {Many(c, "", "", "notification", "notifications")}.")); if (away.View.Count > 0) OpenAway(); break; }
             case "mode": Mode(o.Text); break; case "nuit": Mode("nuit"); break;
             // Fenetres
@@ -161,7 +165,7 @@ sealed partial class BarUi {
         if (TestStart is { } t) t(app); else if (TestPointer is null) Start(app); Done(V($"J'ouvre {app.Name}.", $"Opening {app.Name}."), V($"{app.Name}, tout de suite.", $"{app.Name}, right away."));
     }
     void CloseSaid(string said) { if (Named(said, true) is not { } a || EntryOf(a) is not { Windows.Count: > 0 } e) { Answer(V($"{Sentence(said)} n'est pas ouvert.", $"{Sentence(said)} isn't open.")); return; } Real("ferme " + e.Name, () => Apps.Close(e)); Done(V($"Je ferme {e.Name}.", $"Closing {e.Name}.")); }
-    void AppVolume(string said, int v) { if (TestPointer is not null) { Real($"volume {said} {v}", () => { }); return; } Task.Run(() => { var all = Mixer.Read(); int i = Words.Best(said, all.Select(a => a.Name).ToList(), 0.68f); if (i >= 0) Mixer.Set(all[i].Key, v / 100f, false); string? name = i >= 0 ? all[i].Name : null; st.Post(() => { if (name is null) Answer(V($"{Sentence(said)} ne fait pas de son en ce moment.", $"{Sentence(said)} isn't playing any sound.")); else Done(V($"{name} à {v} pour cent.", $"{name} at {v} percent.")); }); }); }
+    void AppVolume(string said, int v) { if (TestPointer is not null) { Real($"volume {said} {v}", () => { }); return; } Task.Run(() => { var all = Mixer.Read(); int i = Words.Best(said, all.Select(a => a.Name).ToList(), 0.68f); if (i >= 0) lock (duckGate) { if (ducked is { } d && d.Key == all[i].Key) ducked = null; Mixer.Set(all[i].Key, v / 100f, false); } string? name = i >= 0 ? all[i].Name : null; st.Post(() => { if (name is null) Answer(V($"{Sentence(said)} ne fait pas de son en ce moment.", $"{Sentence(said)} isn't playing any sound.")); else Done(V($"{name} à {v} pour cent.", $"{name} at {v} percent.")); }); }); }
     void SaveClip(double seconds) {
         seconds = Math.Clamp(seconds, 5, 120); if (TestPointer is not null) { Real("clip " + seconds, () => { }); return; }
         if (replay is not { } r) { settings.Clips = true; replayWhy = ""; dirtySettings = true; VoiceKeys(); Answer(V("Je ne gardais pas encore l'écran. Je commence maintenant, redemande-moi au prochain moment.", "I wasn't keeping the screen yet. I'm starting now, ask me again next time.")); return; }
