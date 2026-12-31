@@ -77,7 +77,7 @@ sealed partial class BarUi {
     const float ThumbWidth = 214, ThumbTitle = 30; bool peekMute, settle; double peekLeft;
     static bool IsPeek(Panel? p) => p?.Id.StartsWith("p:") == true;
     void StepPeek(double now, PointF p) {
-        if (hover.Kind == HitKind.App && hover.Index < apps.Entries.Count && settings.Previews && !peekMute && pressApp is null && !grabbing) {
+        if (hover.Kind == HitKind.App && hover.Index < apps.Entries.Count && settings.Previews && !peekMute && pressApp is null && !grabbing && !pressPet) {
             var e = apps.Entries[hover.Index]; bool other = IsPeek(panel) && panel!.Id != "p:" + e.AppId;
             if (e.Windows.Count is > 0 and <= 4 && (panel is null && now - hoverSince > 0.45 || other && now - hoverSince > 0.12)) { previews.Sync([]); Open(new("p:" + e.AppId, Center(hover), MathF.Max(1, e.Windows.Count) * ThumbWidth + 2 * Panel.Pad, () => PeekRows(e.AppId))); if (other) open = 0.6f; peekLeft = now; }
         }
