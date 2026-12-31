@@ -16,6 +16,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Pas de dossier personnel dans les fichiers publies. -->
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Glass/Glass.hlsl" LogicalName="Glass.hlsl" />

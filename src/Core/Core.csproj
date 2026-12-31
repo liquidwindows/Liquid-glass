@@ -7,5 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Pas de dossier personnel dans les fichiers publies. -->
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 </Project>
