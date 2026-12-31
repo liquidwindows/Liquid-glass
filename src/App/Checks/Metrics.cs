@@ -69,7 +69,7 @@ static unsafe class Metrics {
     public static int Child(bool rest = false, bool pet = false) {
         var file = Path.Combine(Path.GetTempPath(), $"lw-mesure-{Environment.ProcessId}.json");
         using var st = new Stage(); using var native = new Shell.NativeTaskbar(); using var sys = new SystemState.SystemMonitor(); using var media = new SystemState.MediaWatcher(); using var widgets = new SystemState.WidgetData(); using var updates = new Updater(() => false); using var apps = new Shell.Apps(Shell.Apps.ImportPins());
-        var set = new Core.Settings { PlayerStay = rest, SongHistory = false, Announce = false, CoverBack = true, Vinyl = true, PetX = 0.4f, PetY = 0.45f }; using var ui = new Ui.BarUi(st, apps, set, file, native, sys, media, widgets, updates, false) { TestPointer = new(-1, -1) };
+        var set = new Core.Settings { PlayerStay = rest, SongHistory = false, Announce = false, CoverBack = true, Vinyl = true, PetX = 0.4f }; using var ui = new Ui.BarUi(st, apps, set, file, native, sys, media, widgets, updates, false) { TestPointer = new(-1, -1) };
         if (rest) ui.TestPointer = new(-1, -1); var song = new SystemState.Track("Morceau", "Artiste", true, true, true, Enumerable.Range(0, SystemState.Track.CoverPx * SystemState.Track.CoverPx).SelectMany(i => i % 256 < 140 ? new byte[] { 30, 60, 220, 255 } : new byte[] { 210, 90, 30, 255 }).ToArray(), 1, 0, 3000);
         new Thread(() => {
             while (Console.ReadLine() is { } cmd) st.Post(() => {

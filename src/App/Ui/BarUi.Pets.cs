@@ -20,49 +20,65 @@ sealed partial class BarUi {
 
     // --- Mascotte -------------------------------------------------------------------------
     /// Faite du meme verre que la barre : un corps, une tete et deux oreilles, que l'encre complete.
-    float petOut, petNap, petHop, petHopV, petBlink, petStir = 1; double petHappy = -9, petStrokeAt, petBeat; PointF petLast; RectangleF petHead; Mood mood; public Mood PetMood => mood; public RectangleF PetHead => petHead;
+    float petOut, petNap, petBlink, petStir = 1; double petHappy = -9, petStrokeAt, petBeat; PointF petLast; RectangleF petHead; Mood mood; public Mood PetMood => mood; public RectangleF PetHead => petHead;
     static readonly (string Id, string Name)[] Pets = [("chat", "Chat"), ("lapin", "Lapin"), ("ours", "Ours"), ("aucun", "Aucun")]; static readonly (string Id, string Name)[] Wears = [("", "Rien"), ("noeud", "Nœud papillon"), ("lunettes", "Lunettes"), ("casque", "Casque"), ("couronne", "Couronne")]; static readonly (string Id, string Name)[] Matters = [("verre", "Verre"), ("metal", "Métal liquide"), ("bulle", "Bulle de savon")];
     /// Une autre forme passe a sa place : elle s'efface.
-    bool Near(GlassShape s) => s.W > 0 && s.Bottom > petFeet.Y - 60 * S && s.Y < petFeet.Y + 4 * S && s.X < petFeet.X + 34 * S && s.Right > petFeet.X - 34 * S;
-    /// On la prend a la souris : `pressPet` au clic, `holdingPet` des qu'elle bouge. `petFeet` : ses pieds ; `petEase` : elle glisse vers sa place.
-    bool pressPet, holdingPet, petEase; PointF petPressAt, petOff, petFeet; RectangleF petFace; public bool HoldingPet => holdingPet;
-    /// Posee loin de la barre ; `PetKeeps` : et elle y reste, barre descendue.
-    bool PetAway => settings.PetFree && settings.PetPlaced && settings.Pet != "aucun"; bool PetKeeps => PetAway && settings.PetStay && !InCinema && !suspended && !native.Peeking && !Full;
-    bool petThere; bool PetMoves => pressPet || petEase || petHop > 0 || (petThere ? petOut < 1 : petOut > 0) || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0;
-    /// Seule a l'ecran, barre descendue : la musique et les basses n'ont rien a animer, on garde un rythme economique.
-    bool PetAlone => PetAway && !st.Wanted && !st.Shown && player.Shape is null && !CanStay && islandOut <= 0 && !DropAway && !Sucking;
+    bool Near(GlassShape s) { var f = body.At; return s.W > 0 && s.Bottom > f.Y - 60 * S && s.Y < f.Y + 4 * S && s.X < f.X + 34 * S && s.Right > f.X - 34 * S; }
+    /// On la prend a la souris : `pressPet` au clic, `holdingPet` des qu'elle bouge, `petThrown` tant qu'elle n'est pas retombee.
+    readonly PetBody body = new(); bool pressPet, holdingPet, petThrown; PointF petPressAt, petOff; RectangleF petFace; public bool HoldingPet => holdingPet; public PetBody PetBody => body; double petOuch = -9, splashAt = -9; PointF splashP; float splashV;
+    /// Posee a cote de la barre, en bas de l'ecran ; `PetKeeps` : et elle y reste, barre descendue.
+    bool PetAway => settings.PetFree && settings.PetPlaced && settings.Pet != "aucun"; bool PetKeeps => PetAway && settings.PetStay && !InCinema && !suspended && !native.Peeking && !Full; bool PetFlies => holdingPet || petThrown || PongOn;
+    bool petThere; bool PetMoves => pressPet || petThrown || body.Moving && petHead.Width > 0 || Splashing || (petThere ? petOut < 1 : petOut > 0) || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0; bool Splashing => Stage.Now - splashAt < 0.55;
+    /// Seule a l'ecran, barre descendue : seule sa tete suit la musique, le reste n'a rien a animer.
+    bool PetAlone => PetAway && !PongOn && !st.Wanted && !st.Shown && player.Shape is null && !CanStay && islandOut <= 0 && !DropAway && !Sucking;
+    bool PetNods => settings.PetMusic is "tete" or "deux"; bool PetHops => settings.PetMusic is "saut" or "deux"; bool PetListens => Song && settings.PetMusic != "rien" && settings.Pet != "aucun" && petThere && st.AnimSeconds > 0 && !quiet; float PetBass => PetListens ? TestBass ?? bass.Level : 0; float petBassWas;
     PointF PetGoal(PointF p) {
-        var screen = (SizeF)st.Win.Bounds.Size; if (holdingPet) { var (fx, fy) = PetSpot.From(new(p.X - petOff.X, p.Y - petOff.Y), screen, S); return PetSpot.At(fx, fy, screen, S); }
-        if (PetAway) return PetSpot.At(settings.PetX, settings.PetY, screen, S); float x = settings.PetPlaced ? PetSpot.BarX(settings.PetX, Rect(layout.Bar), S, DropRoom) : layout.Status.X + 26 * S; return new(x, layout.Bar.Y - Lift(x));
+        float w = st.Win.Bounds.Width, h = st.Win.Bounds.Height; if (holdingPet) return new(Math.Clamp(p.X - petOff.X, PetSpot.Half * S, w - PetSpot.Half * S), Math.Clamp(p.Y - petOff.Y, PetSpot.Tall * S, h - 2 * S));
+        if (petThrown) return body.At; float x = PetAway ? PetSpot.GroundX(settings.PetX, w, S) : settings.PetPlaced ? PetSpot.BarX(settings.PetX, Rect(layout.Bar), S, DropRoom) : layout.Status.X + 26 * S; return new(x, FloorAt(x));
     }
-    void LeavePet(PointF p) {
-        var feet = PetGoal(p); holdingPet = false; settings.PetPlaced = true; settings.PetFree = !PetSpot.OnBar(feet, Rect(layout.Bar), S); petHopV = st.AnimSeconds > 0 ? 110 : 0; dirtySettings = peekMute = true;
-        if (settings.PetFree) (settings.PetX, settings.PetY) = PetSpot.From(feet, st.Win.Bounds.Size, S); else settings.PetX = PetSpot.Along(feet.X, Rect(layout.Bar), S, DropRoom);
+    /// Le sol sous elle : la barre, une goutte a cote, le lecteur, ou le bas de l'ecran.
+    float FloorAt(float x) {
+        bool up = st.Wanted && lastE > 0.9f; var b = layout.Bar; if (!PetAway && !PetFlies || up && PetSpot.OnBar(x, Rect(b), S)) return b.Y - Lift(x);
+        if (up && layout.Left is { } l && leftOut > 0.95f && x > l.X && x < l.Right) return l.Y - Lift(x); if (player.Shape is { } m && x > m.X && x < m.Right && (up && player.Docked || body.At.Y <= m.Y + 14 * S)) return m.Y; return st.Win.Bounds.Height - 2 * S;
     }
-    bool PetRight(PointF p) { if (petHead.Width <= 0 || !petHead.Contains(p) || pressPet) return false; Appear(); Open(new("pet", petFeet.X, 340, PetRows)); return true; }
+    /// Retombee : c'est la qu'elle habite maintenant.
+    void Settle() { petThrown = false; bool on = PetSpot.OnBar(body.At.X, Rect(layout.Bar), S); settings.PetPlaced = true; settings.PetFree = !on; settings.PetX = on ? PetSpot.Along(body.At.X, Rect(layout.Bar), S, DropRoom) : PetSpot.Ground(body.At.X, st.Win.Bounds.Width, S); dirtySettings = true; }
+    bool PetRight(PointF p) { if (petHead.Width <= 0 || !petHead.Contains(p) || pressPet) return false; Appear(); Open(new("pet", body.At.X, 340, PetRows)); return true; }
+    void Splash(float speed) {
+        if (speed > 1000) petOuch = Stage.Now; if (!settings.PetSplash || speed < 420 || st.AnimSeconds <= 0) return; (splashAt, splashP, splashV) = (Stage.Now, body.At, MathF.Min(speed, 2400) * S);
+        if (st.Wanted && PetSpot.OnBar(body.At.X, Rect(layout.Bar), S)) { waves.Emit(MathF.Min(1.5f, speed / 1300)); songWave = Stage.Now + 1.3; thudAt = Stage.Now; thudX = body.At.X; }
+    }
+    double thudAt = -9; float thudX;
     void StepPet(Scene scene, float dt, PointF p, bool ready, double now) {
-        bool still = st.AnimSeconds <= 0; if (pressPet && !holdingPet && MathF.Abs(p.X - petPressAt.X) + MathF.Abs(p.Y - petPressAt.Y) > 7 * S) { holdingPet = petEase = true; ClosePanel(); }
-        var goal = PetGoal(p); if (petEase && !still) { float k = 1 - MathF.Exp(-(holdingPet ? 26 : 13) * dt); petFeet = new(petFeet.X + (goal.X - petFeet.X) * k, petFeet.Y + (goal.Y - petFeet.Y) * k); if (!holdingPet && MathF.Abs(goal.X - petFeet.X) + MathF.Abs(goal.Y - petFeet.Y) < 0.6f * S) petEase = false; } else { petFeet = goal; petEase = holdingPet; }
-        bool loose = holdingPet || PetAway, there = holdingPet || !Near(tipShape) && !Near(islandShape) && (loose ? (ready || PetKeeps) && (panel is null || !Near(panelShape)) : ready && panel is null); st.StayDraw = 1;
-        petThere = there && settings.Pet != "aucun" && !quiet; petOut = Slide(petOut, petThere, still ? 1 : dt); float e = Fade(petOut); if (e <= 0) { petHead = petFace = default; petEase = holdingPet; petHop = petHopV = 0; return; } if (PetKeeps && !still) st.StayDraw = petNap > 0.9f ? 0.2 : 0.05;
-        var was = mood; mood = PetMind.Of(now - petHappy < 1.6, battery.Low, Song && !PetAlone ? BassNow : 0, TestIdle ?? Native.IdleSeconds(), DateTime.Now.Hour); petNap += ((mood == Mood.Asleep ? 1 : 0) - petNap) * MathF.Min(1, dt * 3); if (still) petNap = mood == Mood.Asleep ? 1 : 0; if (was == Mood.Asleep && mood == Mood.Happy && DateTime.Now.Hour is >= 23 or < 6 && was == Mood.Asleep) Award("reveil");
-        petHopV -= 900 * dt; petHop += petHopV * dt; if (petHop <= 0) { petHop = 0; petHopV = 0; } if (mood == Mood.Dance && !still && petHop <= 0 && now - petBeat > 0.3 && BassNow > 0.35f) { petBeat = now; petHopV = 95; } if (still) petHop = 0;
-        float breath = still ? 0 : (float)Math.Sin(now * (petNap > 0.5f ? 1.5 : 2.4) % (2 * Math.PI)) * 0.7f, x = petFeet.X, y = petFeet.Y + (loose ? 0 : (1 - e) * 44 * S) - petHop * S; float nap = petNap, z = loose ? e : 1; // loin de la barre, elle grandit sur place
-        GlassShape Part(float cx, float top, float w, float h, float r, float melt) => new(x + (cx - w / 2) * S * z, y + top * S * z, w * S * z, h * S * z, r * S * z) { Melt = melt * S * z }; float head = -34 + 11 * nap - breath * 0.6f, lean = -4 * nap;
-        scene.Shapes.Add(Part(4, -15 - breath * 0.5f, 34 + breath, 16, 8, 9)); scene.Shapes.Add(Part(lean, head, 29, 23, 11, 3.5f)); float sad = mood == Mood.Worried ? 3.5f : 0;
-        var (ew, eh, er, ex, ey) = settings.Pet switch { "lapin" => (6.5f, 21f, 3.2f, 6f, -16f), "ours" => (10f, 10f, 5f, 10.5f, -4f), _ => (12f, 15f, 1.8f, 8.6f, -8f) }; float point = settings.Pet == "chat" ? 0.8f : 0; scene.Shapes.Add(Part(lean - ex, head + ey + sad, ew, eh, er, 2.2f) with { Taper = point }); scene.Shapes.Add(Part(lean + ex, head + ey + sad, ew, eh, er, 2.2f) with { Taper = point });
-        petFace = loose ? new(x + (lean - 14.5f) * S * z, y + head * S * z, 29 * S * z, 23 * S * z) : default; petHead = new(x + (lean - 15) * S, y + (head - 6) * S, 30 * S, 30 * S); petBlink = still ? 0 : (float)(now % 4.3); petAt = (x + lean * S, y + (head + 11.5f) * S);
+        bool still = st.AnimSeconds <= 0; if (pressPet && !holdingPet && MathF.Abs(p.X - petPressAt.X) + MathF.Abs(p.Y - petPressAt.Y) > 7 * S) { holdingPet = true; ClosePanel(); body.Grab(); } StepPong(scene, dt, p);
+        (body.Bounce, body.Jelly, body.Weight) = (settings.PetBounce, settings.PetJelly, settings.PetWeight); float width = st.Win.Bounds.Width, z = 1; var goal = PetGoal(p); if (pong is { } g) { z = PongZoom; goal = new(g.Ball.X, g.Ball.Y + 20 * S * z); }
+        if (still) { var feet = holdingPet || PongOn ? goal : new(goal.X, FloorAt(goal.X)); body.Place(feet); if (petThrown) Settle(); } else { body.Step(dt, goal, FloorAt(body.At.X), PetSpot.Half * S, width - PetSpot.Half * S, S); if (body.TakeImpact() is > 0 and var hit) Splash(hit); if (body.TakeLanding() && petThrown) Settle(); }
+        bool loose = PetFlies || PetAway, there = PetFlies || !Near(tipShape) && !Near(islandShape) && (loose ? (ready || PetKeeps) && (panel is null || !Near(panelShape)) : ready && panel is null); st.StayDraw = 1;
+        petThere = there && settings.Pet != "aucun" && !quiet; petOut = Slide(petOut, petThere, still ? 1 : dt); float e = Fade(petOut); if (e <= 0) { petHead = petFace = default; if (petThrown) Settle(); if (!holdingPet && !PongOn) body.Place(PetGoal(p)); return; } if (PetKeeps && !still) st.StayDraw = petNap > 0.9f ? 0.2 : 0.05;
+        var was = mood; float beat = PetBass; mood = PetMind.Of(now - petHappy < 1.6, battery.Low, beat, PetFlies ? 0 : TestIdle ?? Native.IdleSeconds(), DateTime.Now.Hour); petNap += ((mood == Mood.Asleep ? 1 : 0) - petNap) * MathF.Min(1, dt * 3); if (still) petNap = mood == Mood.Asleep ? 1 : 0; if (was == Mood.Asleep && mood == Mood.Happy && DateTime.Now.Hour is >= 23 or < 6 && was == Mood.Asleep) Award("reveil");
+        // Un coup de basse : la tete part, ou tout le corps saute.
+        if (beat > 0.3f && beat - petBassWas > 0.06f && now - petBeat > 0.2 && !still && !PetFlies) { petBeat = now; if (PetNods) body.Nod(settings.PetNod * (0.55f + 0.45f * MathF.Min(1, beat))); if (PetHops) body.Jump(210 * MathF.Sqrt(settings.PetWeight)); } petBassWas = beat;
+        float breath = still || PetFlies ? 0 : (float)Math.Sin(now * (petNap > 0.5f ? 1.5 : 2.4) % (2 * Math.PI)) * 0.7f, x = body.At.X, y = body.At.Y + (loose ? 0 : (1 - e) * 44 * S), nap = petNap, grip = body.Grip, sy = 1 + body.Squash, sx = 1 - 0.6f * body.Squash; if (loose) z *= e; // loin de la barre, elle grandit sur place
+        PointF hd = body.Head, bl = body.Belly, er = body.Ears; GlassShape Part(float cx, float top, float w, float h, float r, float melt, PointF off) => new(x + (cx - w / 2) * sx * S * z + off.X * z, y + top * sy * S * z + off.Y * z, w * sx * S * z, h * sy * S * z, r * MathF.Min(sx, sy) * S * z) { Melt = melt * S * z }; float head = -34 + 11 * nap - breath * 0.6f, lean = -4 * nap;
+        float neck = MathF.Max(0, (bl.Y - hd.Y) / S / sy); /* la gelee s'etire jusqu'a la tete, elle ne se coupe pas */ scene.Shapes.Add(Part(4 * (1 - grip) + (hd.X - bl.X) / S * 0.25f, -15 - breath * 0.5f - neck, 34 + breath - 9 * grip - MathF.Min(8, neck * 0.5f), 16 + 9 * grip + neck, 8 + 3 * grip, 9, bl)); scene.Shapes.Add(Part(lean, head, 29, 23, 11, 3.5f, hd)); float sad = mood == Mood.Worried ? 3.5f : 0; var tip = new PointF(hd.X + er.X * 0.45f, hd.Y); float perk = Math.Clamp(-er.Y / S, -6, 9); // les oreilles s'allongent ou se couchent, leur base reste sur la tete
+        var (ew, eh, erd, ex, ey) = settings.Pet switch { "lapin" => (6.5f, 21f, 3.2f, 6f, -16f), "ours" => (10f, 10f, 5f, 10.5f, -4f), _ => (12f, 15f, 1.8f, 8.6f, -8f) }; float point = settings.Pet == "chat" ? 0.8f : 0; scene.Shapes.Add(Part(lean - ex, head + ey + sad - perk, ew, eh + perk, erd, 3, tip) with { Taper = point }); scene.Shapes.Add(Part(lean + ex, head + ey + sad - perk, ew, eh + perk, erd, 3, tip) with { Taper = point });
+        // Tenue, ses pattes pendent ; a l'impact, deux gouttes giclent. Seulement s'il reste de la place pour ces formes.
+        if (grip > 0.25f && scene.Shapes.Count <= 10) for (int i = -1; i <= 1; i += 2) scene.Shapes.Add(Part(i * 6.5f, 5, 8, 6 + 7 * grip, 4, 5, new(bl.X * 1.5f, bl.Y * 1.3f)));
+        else if (Splashing && scene.Shapes.Count <= 10) { float a = (float)(now - splashAt), r = 6.5f * S * (1 - a / 0.55f); for (int i = -1; i <= 1; i += 2) scene.Shapes.Add(new(splashP.X + i * (14 * S + splashV * 0.13f * a) - r, splashP.Y - 4 * S - splashV * 0.24f * a + 1100 * S * a * a - r, 2 * r, 2 * r, r) { Melt = 14 * S }); }
+        petFace = loose ? new(x + ((lean - 14.5f) * sx * S + hd.X) * z, y + (head * sy * S + hd.Y) * z, 29 * sx * S * z, 23 * sy * S * z) : default; petHead = PongOn ? default : new(x + (lean - 15) * S + hd.X, y + (head * sy - 6) * S + hd.Y, 30 * S, 30 * S); petBlink = still ? 0 : (float)(now % 4.3); petAt = (x + (lean * sx * S + hd.X) * z, y + ((head + 11.5f) * sy * S + hd.Y) * z); petZoom = z;
         // Caresse : la souris passe et repasse sur sa tete.
-        if (petHead.Contains(p)) { petStir += MathF.Abs(p.X - petLast.X) + MathF.Abs(p.Y - petLast.Y); if (petStir > 60 * S && now - petStrokeAt > 0.7) { petStir = 0; petStrokeAt = petHappy = now; Award("chat"); } } else petStir = 0; petLast = p;
+        if (!PetFlies && petHead.Contains(p)) { petStir += MathF.Abs(p.X - petLast.X) + MathF.Abs(p.Y - petLast.Y); if (petStir > 60 * S && now - petStrokeAt > 0.7) { petStir = 0; petStrokeAt = petHappy = now; body.Poke(0.5f); Award("chat"); } } else petStir = 0; petLast = p;
     }
+    float petZoom = 1;
     (float X, float Y) petAt;
     void PaintPet(Color4 ink) {
-        if (petHead.Width <= 0) return; float a = Math.Clamp((Fade(petOut) - 0.4f) / 0.6f, 0, 1); if (petFace.Width > 0) paint.Fill(petFace, 11 * S, st.Glass.Theme > 0.5f ? new(1, 1, 1, 0.3f * a) : new(0.04f, 0.05f, 0.08f, 0.3f * a)); ink = ink with { A = a }; var (x, y) = petAt; var p = Pointer; float dx = p.X - x, dy = p.Y - y, d = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy)), far = MathF.Min(1, d / (60 * S)), lx = dx / d * 1.7f * far * S, ly = dy / d * 1.3f * far * S;
+        float S = this.S * petZoom; bool ouch = Stage.Now - petOuch < 0.4, wide = PetFlies && !ouch;
+        if (petOut <= 0 || petHead.Width <= 0 && !PongOn) return; float a = Math.Clamp((Fade(petOut) - 0.4f) / 0.6f, 0, 1); if (petFace.Width > 0) paint.Fill(petFace, 11 * S, st.Glass.Theme > 0.5f ? new(1, 1, 1, 0.3f * a) : new(0.04f, 0.05f, 0.08f, 0.3f * a)); ink = ink with { A = a }; var (x, y) = petAt; var p = Pointer; float dx = p.X - x, dy = p.Y - y, d = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy)), far = MathF.Min(1, d / (60 * S)), lx = dx / d * 1.7f * far * S, ly = dy / d * 1.3f * far * S;
         for (int i = -1; i <= 1; i += 2) {
-            float ex = x + i * 6 * S; if (mood == Mood.Happy) { paint.Path([new(ex - 3 * S, y + 1.2f * S), new(ex, y - 1.8f * S), new(ex + 3 * S, y + 1.2f * S)], 1.7f * S, ink); continue; }
+            float ex = x + i * 6 * S; if (ouch) { paint.Path([new(ex + i * 2.6f * S, y - 2.4f * S), new(ex - i * 1.8f * S, y), new(ex + i * 2.6f * S, y + 2.4f * S)], 1.7f * S, ink); continue; } if (wide) { paint.Fill(new(ex + lx - 3.1f * S, y + ly - 3.4f * S, 6.2f * S, 6.8f * S), 3.1f * S, ink); continue; } if (mood == Mood.Happy) { paint.Path([new(ex - 3 * S, y + 1.2f * S), new(ex, y - 1.8f * S), new(ex + 3 * S, y + 1.2f * S)], 1.7f * S, ink); continue; }
             if (petNap > 0.5f || petBlink < 0.12f) { paint.Path([new(ex - 2.8f * S, y), new(ex, y + 1.1f * S), new(ex + 2.8f * S, y)], 1.6f * S, ink); continue; } float r = (mood == Mood.Worried ? 2.6f : 2.2f) * S; paint.Fill(new(ex + lx - r, y + ly - r * 1.15f, 2 * r, 2.3f * r), r, ink);
         }
-        float m = y + 4.6f * S; if (settings.Pet == "chat") paint.Path(mood == Mood.Worried ? [new(x - 2.2f * S, m + 0.9f * S), new(x, m - 0.3f * S), new(x + 2.2f * S, m + 0.9f * S)] : [new(x - 3 * S, m - 0.7f * S), new(x - 1.5f * S, m + 0.7f * S), new(x, m - 0.5f * S), new(x + 1.5f * S, m + 0.7f * S), new(x + 3 * S, m - 0.7f * S)], 1.2f * S, ink); else paint.Fill(new(x - 1.5f * S, m - 1 * S, 3 * S, 2.2f * S), 1.1f * S, ink);
+        float m = y + 4.6f * S; if (wide) paint.Fill(new(x - 1.7f * S, m - 0.4f * S, 3.4f * S, 3.8f * S), 1.7f * S, ink); else if (settings.Pet == "chat") paint.Path(mood == Mood.Worried ? [new(x - 2.2f * S, m + 0.9f * S), new(x, m - 0.3f * S), new(x + 2.2f * S, m + 0.9f * S)] : [new(x - 3 * S, m - 0.7f * S), new(x - 1.5f * S, m + 0.7f * S), new(x, m - 0.5f * S), new(x + 1.5f * S, m + 0.7f * S), new(x + 3 * S, m - 0.7f * S)], 1.2f * S, ink); else paint.Fill(new(x - 1.5f * S, m - 1 * S, 3 * S, 2.2f * S), 1.1f * S, ink);
         if (settings.PetWear == "noeud") { float by = y + 11.5f * S; paint.Path([new(x - 6 * S, by - 3 * S), new(x, by), new(x - 6 * S, by + 3 * S)], 0, new(0.86f, 0.2f, 0.24f, a), true); paint.Path([new(x + 6 * S, by - 3 * S), new(x, by), new(x + 6 * S, by + 3 * S)], 0, new(0.86f, 0.2f, 0.24f, a), true); }
         else if (settings.PetWear == "lunettes") { for (int i = -1; i <= 1; i += 2) paint.Outline(new(x + i * 6 * S - 4.6f * S, y - 4.2f * S, 9.2f * S, 8.4f * S), 4 * S, 1.5f * S, ink); paint.Fill(new(x - 1.4f * S, y - 1.2f * S, 2.8f * S, 1.5f * S), 0, ink); }
         else if (settings.PetWear == "casque") { var arc = new PointF[13]; for (int i = 0; i < 13; i++) { float t = MathF.PI * (1 + i / 12f); arc[i] = new(x + 15 * S * MathF.Cos(t), y + 1 * S + 14 * S * MathF.Sin(t)); } paint.Path(arc, 2 * S, new(0.86f, 0.2f, 0.24f, a)); for (int i = -1; i <= 1; i += 2) paint.Fill(new(x + i * 15 * S - 3 * S, y - 4 * S, 6 * S, 10 * S), 3 * S, new(0.86f, 0.2f, 0.24f, a)); }
@@ -70,10 +86,10 @@ sealed partial class BarUi {
     }
     bool PetDown(PointF p) {
         if (dropShape.W > 0 && RectangleF.Inflate(Rect(dropShape), 5 * S, 5 * S).Contains(p) && !layout.Bar.Contains(p.X, p.Y)) { ClosePanel(); holdingDrop = true; bounced = 0; dropHigh = false; drop.Grab(p); Native.SetCapture(st.Win.Handle); return true; }
-        if (petHead.Width > 0 && petHead.Contains(p)) { pressPet = true; petPressAt = p; petOff = new(p.X - petFeet.X, p.Y - petFeet.Y); Native.SetCapture(st.Win.Handle); return true; } return false;
+        if (petHead.Width > 0 && petHead.Contains(p)) { pressPet = true; petPressAt = p; petOff = new(p.X - body.At.X, p.Y - body.At.Y); Native.SetCapture(st.Win.Handle); return true; } return false;
     }
     bool PetUp(bool click = true) {
-        if (pressPet) { pressPet = false; if (holdingPet && click) LeavePet(Pointer); else if (holdingPet) { holdingPet = false; petEase = true; /* souris reprise par Windows : elle retourne d'ou elle vient */ } else if (click) { petHappy = Stage.Now; petHopV = 150; } if (click) Native.ReleaseCapture(); return true; }
+        if (pressPet) { pressPet = false; if (holdingPet) { holdingPet = false; petThrown = peekMute = true; body.Release(); } else if (click) { petHappy = Stage.Now; body.Jump(300 * MathF.Sqrt(settings.PetWeight)); } if (click) Native.ReleaseCapture(); return true; }
         if (wiping) { wiping = false; if (click) Native.ReleaseCapture(); return true; } if (!holdingDrop) return false; holdingDrop = false; bool thrown = drop.Speed > 400 * S; drop.Release(); if (click) Native.ReleaseCapture(); if (thrown) Award("lancer"); return true;
     }
 
@@ -118,8 +134,9 @@ sealed partial class BarUi {
         Row Pick(string id, string name, Func<string> now, Action<string> set, bool open = true) => new() { Text = L.T(name), Glyph = open ? "\uE76E" : "\uE72E", Selected = now() == id, Detail = now() == id ? L.T("Choisi") : open ? null : L.T("À débloquer"), Click = () => { if (!open) { Open(new("trophies", panel!.Anchor, 360, TrophyRows)); return; } set(id); dirtySettings = true; panel?.Update(); } };
         List<Row> rows = [new() { Header = true, Text = L.T("Mascotte") }, .. Pets.Select(k => Pick(k.Id, k.Name, () => settings.Pet, v => settings.Pet = v))]; if (settings.Pet == "aucun") return rows;
         rows.Add(new() { Header = true, Text = L.T("Glisse-la pour la déplacer") });
-        rows.Add(new() { Text = L.T("Place"), Glyph = "\uE7C2", Detail = settings.PetPlaced ? L.T("Remettre") : L.T("D'origine"), Click = () => { settings.PetPlaced = settings.PetFree = false; petEase = true; dirtySettings = true; panel?.Update(); } });
+        rows.Add(new() { Text = L.T("Place"), Glyph = "\uE7C2", Detail = settings.PetPlaced ? L.T("Remettre") : L.T("D'origine"), Click = () => { settings.PetPlaced = settings.PetFree = false; dirtySettings = true; panel?.Update(); } });
         if (PetAway) rows.Add(Toggle(L.T("Reste sans la barre"), "\uE718", () => settings.PetStay, v => settings.PetStay = v));
+        rows.Add(Sub(L.T("Corps et rebonds"), "\uEB42", null, "jelly", JellyRows)); rows.Add(Sub(L.T("Pong"), "\uE7FC", null, "pong", PongRows));
         rows.Add(new() { Header = true, Text = L.T("Accessoire") }); rows.AddRange(Wears.Select(k => Pick(k.Id, k.Name, () => settings.PetWear, v => settings.PetWear = v, k.Id.Length == 0 || !settings.Trophies || trophies.Unlocked(k.Id)))); return rows;
     }
     List<Row> MatterRows() {
