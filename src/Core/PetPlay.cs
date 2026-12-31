@@ -17,9 +17,9 @@ public sealed class PetPlay {
     float lost, hopAt = -1, hopHigh, hopLong, rest; bool falling; (float X, float Y) tap; int side = 1;
     /// Il la tient (ou elle vole, hors de portee) : la mascotte la suit et essaie de l'attraper.
     public void Hold(float x, float y, float radius) { if (Done) return; Radius = radius; (BallX, BallY) = (x, y); free = false; bool near = Near(); if (Now != Act.Home || near) Size = 1; if (Now != Act.Tease && (Now != Act.Home || near)) { bool up = Y > 0; Go(Act.Tease); lost = 0; hopAt = -1; rest = 0.15f; falling = up; } all = 0; }
-    bool Near() => MathF.Abs(BallX - X) < 160 && BallY < 240 && BallX > lo - 60 && BallX < hi + 60;
+    bool Near() => MathF.Abs(BallX - X) < 160 && BallY is < 240 and > -40 && BallX > lo - 60 && BallX < hi + 60;
     /// Lachee a portee, elle devient la balle du jeu.
-    public bool Reaches(float x, float y, float radius) => x >= lo + radius && x <= hi - radius && y >= radius - 3 && y < 330 && MathF.Abs(x - X) < 230;
+    public bool Reaches(float x, float y, float radius) => x >= MathF.Min(lo + radius, 0) - 30 && x <= MathF.Max(hi - radius, 0) + 30 && y >= radius - 3 && y < 330 && MathF.Abs(x - X) < 230;
     public void Take(float x, float y, float vx, float vy, float radius) { Radius = radius; (BallX, BallY) = (x, y); Size = 1; all = 0; Kick(Math.Clamp(vx, -900, 900), Math.Clamp(vy, -900, 700)); falling = Y > 0; Go(Act.Catch); }
     /// Plus de balle : elle rentre.
     public void Lose() { if (Now == Act.Home) return; falling = Y > 0; free = false; Go(Act.Home); }
@@ -39,7 +39,7 @@ public sealed class PetPlay {
         float top = pet switch { "lapin" => 60, "ours" => 56, _ => 44 }, most = pet switch { "lapin" => 80, "ours" => 20, _ => 100 }; hopHigh = Math.Clamp(BallY - top, pet == "lapin" ? 10 : 6, most); hopLong = 0.26f + 0.034f * MathF.Sqrt(hopHigh); hopAt = 0;
     }
     /// Un coup ne compte que si elle la touche vraiment.
-    void Tap(float x, float y) { float top = Y + (pet == "lapin" ? 60 : 44); if (MathF.Abs(BallX - X) > 34 || BallY - Radius > top + 14) return; side = -side; tap = (x != 0 ? x * 11 : side * 5, y * 13); }
+    void Tap(float x, float y) { float top = Y + (pet == "lapin" ? 60 : 44); if (MathF.Abs(BallX - X) > 34 || BallY - Radius > top + 14 || BallY + Radius < Y - 6) return; side = -side; tap = (x != 0 ? x * 11 : side * 5, y * 13); }
 
     /// Force du dernier choc avec le sol, une seule fois.
     public float TakeThump() { float v = thump; thump = 0; return v; }
@@ -93,7 +93,7 @@ public sealed class PetPlay {
     void Loose(float h) {
         bvy -= Pull * h; BallX += bvx * h; BallY += bvy * h; Turn += bvx * h / Radius;
         if (BallY <= Radius) { BallY = Radius; bvy = bvy < -60 ? -bvy * 0.58f : 0; bvx *= MathF.Exp(-1.5f * h); }
-        float l = MathF.Min(lo + Radius, 0), r = MathF.Max(hi - Radius, 0); if (BallX < l) { BallX = l; bvx = MathF.Abs(bvx) * 0.7f; } else if (BallX > r) { BallX = r; bvx = -MathF.Abs(bvx) * 0.7f; }
+        float l = MathF.Min(lo + Radius, 0), r = MathF.Max(hi - Radius, 0); if (BallX < l) { BallX = MathF.Min(l, BallX + 500 * h); if (bvx < 0) bvx *= -0.7f; } else if (BallX > r) { BallX = MathF.Max(r, BallX - 500 * h); if (bvx > 0) bvx *= -0.7f; } // lachee un peu dehors, elle rentre en douceur
     }
 }
 /// Quand la mascotte se met a jouer : apres un moment sans toucher au PC, puis de temps en temps, et plus du tout apres une longue absence.
