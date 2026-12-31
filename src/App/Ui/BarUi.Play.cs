@@ -54,7 +54,14 @@ sealed partial class BarUi {
     void AddBall(Scene scene) { float r = ballR * ballK; if (r > 1 && scene.Shapes.Count < 12) scene.Shapes.Add(new(ballAt.X - r, ballAt.Y - r, 2 * r, 2 * r, r) { Melt = 0 }); }
     static readonly (string Id, string Name)[] BallLooks = [("goutte", "Balle antistress"), ("auto", "Selon l'animal"), ("pelote", "Pelote"), ("tennis", "Balle de tennis"), ("cirque", "Ballon de cirque"), ("verre", "Verre")];
     static string BallOf(string pet) => pet switch { "lapin" => "tennis", "ours" => "cirque", _ => "pelote" };
+    /// La goutte est en verre, comme la mascotte : un voile et un bord net pour ne pas la perdre quand elles se touchent.
+    void PaintDropBall(Color4 ink) {
+        if (dropShape.W <= 0) return; float r = DropRadius * S, x = dropShape.X + dropShape.W / 2, y = dropShape.Y + dropShape.H / 2; bool lit = st.Glass.Theme > 0.5f; RectangleF all = new(x - r, y - r, 2 * r, 2 * r); paint.Fill(all, r, lit ? new(0.16f, 0.42f, 0.78f, 0.62f) : new(0.62f, 0.86f, 1, 0.58f)); paint.Outline(RectangleF.Inflate(all, -0.8f * S, -0.8f * S), r - 0.8f * S, 1.6f * S, new(1, 1, 1, 0.92f));
+        Span<PointF> c = stackalloc PointF[9]; for (int i = 0; i < 9; i++) { var (s1, c1) = MathF.SinCos(3.55f + 1.1f * i / 8); c[i] = new(x + 0.6f * r * c1, y + 0.6f * r * s1); } paint.Path(c, 0.17f * r, new(1, 1, 1, 0.95f));
+        var (sin, cos) = MathF.SinCos(ballTurn); float q = 0.15f * r; paint.Fill(new(x + 0.45f * r * cos - q, y + 0.45f * r * sin - q, 2 * q, 2 * q), q, new(1, 1, 1, 0.55f)); // une bulle dedans, pour la voir rouler
+    }
     void PaintBall(Color4 ink) {
+        if (play is not null && playDrop) { PaintDropBall(ink); return; }
         float r = ballR * ballK - 0.8f * S; if (r <= 1) return; string look = settings.PetBall is "auto" or "goutte" ? BallOf(settings.Pet) : settings.PetBall; float x = ballAt.X, y = ballAt.Y; var (sin, cos) = MathF.SinCos(ballTurn); PointF P(float u, float v) => new(x + (u * cos - v * sin) * r, y + (u * sin + v * cos) * r);
         Color4 red = new(0.86f, 0.2f, 0.24f, 1), gold = new(0.95f, 0.76f, 0.28f, 1), cream = new(0.98f, 0.96f, 0.92f, 1); RectangleF all = new(x - r, y - r, 2 * r, 2 * r); Span<PointF> c = stackalloc PointF[13];
         // Arc de cercle dans la balle : centre (u, v), rayon q, de a a b.
