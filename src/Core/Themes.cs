@@ -12,7 +12,7 @@ public static class Themes {
         var c = Hue(hue); Rgb white = new(1, 1, 1), night = new(0.03f, 0.035f, 0.06f);
         return id switch { "clair" => new(white, 0.75f * amount, white, 0, 1), "sombre" => new(night, 0.9f * amount, white, 0, 0), "colore" => new(c, 0.7f * amount, c, 0, -1), "neon" => new(night, 0.55f, c, 0.3f + 0.7f * amount, 0), _ => new(white, 0, white, 0, -1) };
     }
-    static Rgb Hue(float h) { float F(float o) => Math.Clamp(MathF.Abs((h + o) % 1 * 6 - 3) - 1, 0, 1) * 0.85f + 0.1f; return new(F(0), F(2 / 3f), F(1 / 3f)); }
+    public static Rgb Hue(float h) { float F(float o) => Math.Clamp(MathF.Abs((h + o) % 1 * 6 - 3) - 1, 0, 1) * 0.85f + 0.1f; return new(F(0), F(2 / 3f), F(1 / 3f)); }
 }
 
 /// Theme a partager : seulement l'apparence, rien de personnel.

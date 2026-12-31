@@ -15,7 +15,7 @@ sealed partial class BarUi {
     public Action? TestOff; public (int Level, bool Plugged)? TestPower; public Folders? TestFolders { set { folders.Dispose(); folders = value!; realFolders = true; } } bool realFolders;
     void InitTools() { dataDir = Path.GetDirectoryName(settingsPath)!; games = new(Path.Combine(dataDir, "temps-de-jeu.json")); LoadTrophies(); }
     void AcceptFiles() { DragFiles.Accept(st.Win.Handle, OverFiles, DropFiles); DragFiles.Accept(edge.Handle, on => { if (on) edge.Touch(); }, DropFiles); WatchSuction(); }
-    void CloseTools() { reader?.Dispose(); chime?.Dispose(); DragFiles.Refuse(st.Win.Handle); DragFiles.Refuse(edge.Handle); folders.Dispose(); mini?.Dispose(); phone?.Dispose(); Tools.Power.Awake(false); games.Save(); SaveTrophies(); EndSuction(); foreach (var t in thumbs.Values) t.Image?.Dispose(); fogImage?.Dispose(); }
+    void CloseTools() { CloseVoice(); reader?.Dispose(); chime?.Dispose(); DragFiles.Refuse(st.Win.Handle); DragFiles.Refuse(edge.Handle); folders.Dispose(); mini?.Dispose(); phone?.Dispose(); Tools.Power.Awake(false); games.Save(); SaveTrophies(); EndSuction(); foreach (var t in thumbs.Values) t.Image?.Dispose(); fogImage?.Dispose(); }
 
     // --- Une fois par seconde -----------------------------------------------------
     bool plugged, powerKnown; int powerLevel = 100; double chargeAt = -99, awakeShown = -99;
@@ -35,7 +35,7 @@ sealed partial class BarUi {
         bool was = awake.On; bool enough = plugged || !powerKnown || powerLevel >= AwakePlan.LowBattery;
         Tools.Power.Awake(awake.Step(now, powerLevel, plugged || !powerKnown) | (off.At is not null || off.AfterDownload && (folders.Now.Pending > 0 || off.Seen)) && enough); if (panel is { Id: "shelf" }) PruneShelf(); if (was && !awake.On) Tell(L.T("Le PC peut se remettre en veille"));
         mini?.Step(); if (mini is { Alive: false }) mini = null; if (phone is { Over: true }) StopPhone(); if (phone is { Sent: > 0 }) Award("telephone");
-        StepNotices(real); StepGames(real); StepLessons(real); StepPing(real); if (!st.Live && KeepUp) { Prepare(); st.Stay = true; }
+        StepNotices(real); StepGames(real); StepLessons(real); StepPing(real); StepVoice(); if (!st.Live && KeepUp) { Prepare(); st.Stay = true; }
     }
     void Plug(int level, bool on) {
         if (powerKnown && on && !plugged) { if (powerLevel < 5) Award("limite"); chargeAt = Stage.Now; if (settings.Charge && !Full && !suspended && !native.Peeking && !InCinema) Appear(); }
@@ -67,9 +67,9 @@ sealed partial class BarUi {
     bool BarUp => st.Wanted || st.Shown && lastE > 0.02f;
     static string Short(string s, int n) => s.Length <= n ? s : s[..(n - 1)].TrimEnd() + "…";
     /// Quelque chose doit rester affiche alors que la barre est descendue.
-    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn;
-    bool ToolsBusy => PongOn || PetMoves || PetAlone && PetListens && PetNods && PetBass > 0.05f || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
-    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || pressFile is not null || wiping;
+    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn || PetPlays || OrbKeeps;
+    bool ToolsBusy => OrbMoves || PongOn || PetMoves || PetAlone && PetListens && PetNods && PetBass > 0.05f || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
+    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || play is not null && playAsked && !playedOut || pressFile is not null || wiping;
     void StepIsland(Scene scene, float dt) {
         var now = IslandNow(); if (now is { } n) islandWas = n; float k = st.AnimSeconds <= 0 ? 1 : dt / 0.32f; islandOut = Math.Clamp(islandOut + (now is null ? -k * 1.6f : k), 0, 1); if (suspended || native.Peeking) islandOut = 0;
         if (notices.Count > 0 && now is { } m && m.Text == notices.Peek()) { if (noticeFrom < 0) noticeFrom = Stage.Now; else if (Stage.Now - noticeFrom > 4.5) { notices.Dequeue(); noticeFrom = -1; } } else noticeFrom = -1;
@@ -166,16 +166,18 @@ sealed partial class BarUi {
 
     // --- Souris -----------------------------------------------------------------------------------------
     bool ToolsDown(PointF p) {
+        if (OrbDown(p)) return true;
         if (islandShape.W > 0 && Rect(islandShape).Contains(p)) { islandPress = true; Native.SetCapture(st.Win.Handle); return true; }
         if (PongDown(p)) return true;
         if (panel is not null && Rect(panelShape).Contains(p)) { if (FogDown(p)) return true; if (FileAt(p) is { } f) { pressFile = f; pressFileAt = p; Native.SetCapture(st.Win.Handle); return true; } return false; }
         return PetDown(p);
     }
     bool ToolsUp(PointF p) {
+        if (OrbUp(p)) return true;
         if (islandPress) { islandPress = false; Native.ReleaseCapture(); if (Rect(islandShape).Contains(p)) islandWas.Click?.Invoke(); return true; }
         if (pressFile is { } f) { pressFile = null; Native.ReleaseCapture(); if (FileAt(p) == f) { if (panel!.Rows.FirstOrDefault(r => r.Drag == f) is { } row) row.Click?.Invoke(); else { ClosePanel(); Apps.Open(f); } } return true; }
         return PetUp();
     }
     bool ToolsRight(PointF p) { if (panel is not { Id: "shelf" } || RowAt(p) is not (>= 0 and var i) || panel.Rows[i].Drag is not { } f) return false; shelf.Remove(f); panel.Update(); return true; }
-    void ToolsLost() { islandPress = false; pressFile = null; PetUp(false); }
+    void ToolsLost() { islandPress = orbPress = false; pressFile = null; PetUp(false); }
 }

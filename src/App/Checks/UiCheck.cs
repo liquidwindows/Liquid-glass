@@ -29,7 +29,7 @@ static class UiCheck {
         }
         using var player = new Windows.Media.Playback.MediaPlayer { Source = list, Volume = 0 }; player.Play(); using var end = new System.Windows.Forms.Timer { Interval = 105000, Enabled = true }; end.Tick += (_, _) => Application.Exit(); Application.Run(); return 0;
     }
-    static int Backdrop(int x, int y, bool light) {
+    internal static int Backdrop(int x, int y, bool light) {
         double a = Math.Sin(x * 0.006) * Math.Cos(y * 0.011) * 0.5 + 0.5, b = Math.Sin((x + y) * 0.02) * 0.5 + 0.5; int bump = light ? 150 : 0;
         if ((x + y * 2) % 120 < 5) return unchecked((int)0xFFFFFFFF);
         int r = Math.Min(255, bump + (int)(30 + 150 * a)), g = Math.Min(255, bump + (int)(30 + 70 * b)), bl = Math.Min(255, bump + (int)(100 + 100 * (1 - a)));
@@ -39,7 +39,7 @@ static class UiCheck {
     [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, uint d, nuint e);
     [DllImport("user32", EntryPoint = "ShowWindow")] static extern bool Reduce(nint h, int how);
-    static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
+    internal static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
     /// Tous les panneaux dans les deux langues : rien d'oublie, rien de coupe. Photos de l'anglais dans out/langue-*.png.
     public static int Languages() {
         Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); Thread.Sleep(1500);
@@ -67,7 +67,7 @@ static class UiCheck {
         }) { IsBackground = true }.Start();
         st.Run(); try { song.Kill(); } catch (InvalidOperationException) { } return c.Done("LANGUES");
     }
-    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false) {
+    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false, bool ballgame = false, bool stress = false) {
         L.Set("fr"); Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
@@ -171,7 +171,7 @@ static class UiCheck {
                     var down = Path.Combine(dir.FullName, "telechargements"); var caps = Path.Combine(dir.FullName, "captures"); Directory.CreateDirectory(down); Directory.CreateDirectory(caps); for (int i = 0; i < 4; i++) { using var b = new Bitmap(640, 360); using (var gfx = Graphics.FromImage(b)) gfx.Clear(new[] { Color.SteelBlue, Color.DarkOrange, Color.SeaGreen, Color.Crimson }[i]); b.Save(Path.Combine(caps, $"Capture {i}.png")); }
                     st.Post(() => { ui.TestFolders = new Folders(down, caps); ui.TestPower = (60, false); ui.TestIdle = 0; settings.IslandTop = true; });
                     void CheckPets() {
-                        Raise(); Thread.Sleep(900); var head = On(st, () => ui.PetHead); c.Check("mascotte la", head.Width > 10 && On(st, () => ui.PetMood) == Mood.Awake); Shot("plus-chat"); for (int i = 0; i < 12; i++) Move(new(head.X + (i % 2 == 0 ? 6 : head.Width - 6), head.Y + head.Height / 2), 40); c.Check("caressee : contente", Wait(() => ui.PetMood == Mood.Happy, 800)); Thread.Sleep(900); c.Check("la barre reste pendant la caresse", On(st, () => st.Wanted)); Shot("plus-chat-content"); Move(Mid(On(st, () => ui.Layout.Start)), 1800); st.Post(() => ui.TestIdle = 60); Thread.Sleep(2200); c.Check("personne : elle dort", On(st, () => ui.PetMood) == Mood.Asleep); Shot("plus-chat-dort"); st.Post(() => ui.TestIdle = 0); Thread.Sleep(1200);
+                        Raise(); Thread.Sleep(900); var head = On(st, () => ui.PetHead); c.Check("mascotte la", head.Width > 10 && On(st, () => ui.PetMood) == Mood.Awake); Shot("plus-chat"); for (int i = 0; i < 12; i++) Move(new(head.X + (i % 2 == 0 ? 6 : head.Width - 6), head.Y + head.Height / 2), 40); c.Check("caressee : contente", Wait(() => ui.PetMood == Mood.Happy, 800)); Thread.Sleep(900); c.Check("la barre reste pendant la caresse", On(st, () => st.Wanted)); Shot("plus-chat-content"); Move(Mid(On(st, () => ui.Layout.Start)), 1800); st.Post(() => ui.TestIdle = 40); Thread.Sleep(2200); c.Check("personne : elle dort", On(st, () => ui.PetMood) == Mood.Asleep); Shot("plus-chat-dort"); st.Post(() => ui.TestIdle = 0); Thread.Sleep(1200);
                         PetBody B() => ui.PetBody; bool Calm() => Wait(() => B().State == PetBody.Mode.Rest && !ui.HoldingPet && !B().Moving, 9000); var scr = On(st, () => st.Win.Bounds.Size); float X() => On(st, () => B().At.X); float Y() => On(st, () => B().At.Y); void Hold(PointF to, int steps = 14) { if (!settings.PetFree) { Raise(); Wait(() => ui.PetHead.Width > 10); Calm(); } var h0 = On(st, () => ui.PetHead); PointF a = new(h0.X + h0.Width / 2, h0.Y + h0.Height / 2); Move(a, 150); Down(a); Thread.Sleep(50); for (int i = 1; i <= steps; i++) Move(new(a.X + (to.X - a.X) * i / steps, a.Y + (to.Y - a.Y) * i / steps), 16); }
                         // Lachee haut au-dessus de la barre : elle tombe dessus, rebondit, et la barre ondule.
                         Raise(); Calm(); float home = X(); var bar = On(st, () => ui.Layout.Bar); PointF over = new(bar.X + bar.W * 0.45f, scr.Height * 0.45f); Hold(over); c.Check("mascotte en main", On(st, () => ui.HoldingPet)); for (int i = 0; i < 7; i++) { Move(new(over.X + (i % 2 == 0 ? 60 : -60), over.Y), 60); Shot($"pet-tenu-{i}"); } Move(over, 500); float up0 = Y(); Up(over); bool fell = false, back = false; float low = up0, high = 9999, flat = 0;
@@ -201,6 +201,38 @@ static class UiCheck {
                         st.Post(() => { ui.TestPointer = new(5, 5); settings.PongLevel = 2; }); Raise(); st.Post(ui.StartPong); Move(new(5, 5), 100); c.Check("perdu quand on ne joue pas", Wait(() => ui.PongNow is { Over: true, Won: false }, 9000)); Shot("pong-fin"); c.Check("puis le jeu se range", Wait(() => ui.PongNow is null, 6000)); Raise(); c.Check("la barre et la mascotte reviennent", Calm() && On(st, () => st.Shown && ui.PetHead.Width > 10));
                         st.Post(ui.StartPong); Thread.Sleep(400); st.Post(() => ui.TestFull = true); c.Check("un jeu en plein ecran arrete le pong", Wait(() => ui.PongNow is null)); st.Post(() => { ui.TestFull = null; settings.Widget = "meteo"; }); Raise();
                     }
+                    // Jeu de balle : chaque mascotte, barre cachee puis barre levee.
+                    void CheckPlay() {
+                        var scr = On(st, () => st.Win.Bounds.Size); st.Post(() => { settings.Drop = false; settings.PetPlay = true; settings.PetPlayAfter = 60; settings.PetPlayLong = 15; settings.PetPlayPace = 1.3f; settings.PetPlayOut = false; settings.PetBall = "auto"; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); Hide(); Thread.Sleep(700);
+                        st.Post(() => ui.TestIdle = 70); Thread.Sleep(2300); c.Check("barre cachee, option coupee : elle ne sort pas", On(st, () => ui.PlayNow is null)); st.Post(() => settings.PetPlayOut = true);
+                        foreach (var pet in new[] { "chat", "lapin", "ours" }) {
+                            st.Post(() => { settings.Pet = pet; ui.TestIdle = 0; }); Thread.Sleep(1200); st.Post(() => ui.TestIdle = 70); c.Check($"{pet} : absent depuis 70 s, elle sort jouer", Wait(() => ui.PlayNow is not null && st.Live && ui.PetHead.Width > 10, 4000));
+                            var seen = new HashSet<PetPlay.Act>(); float worst = 0, low = 0; var w0 = Stopwatch.StartNew(); int n = 0; double shot = 0.5; while (w0.Elapsed.TotalSeconds < 13 && On(st, () => ui.PlayNow is not null)) {
+                                var (act, bx, by, pyy, hx) = On(st, () => (ui.PlayNow?.Now ?? PetPlay.Act.Home, ui.BallNow.X, ui.BallNow.Y, ui.PetBody.At.Y, ui.PetHead.X + ui.PetHead.Width / 2 - ui.PetBody.At.X)); seen.Add(act); low = MathF.Max(low, pyy); worst = MathF.Max(worst, MathF.Abs(hx)); if (w0.Elapsed.TotalSeconds > shot && n < 24) { Shot($"play-{pet}-{n++:00}"); shot += 0.42; } else Thread.Sleep(12); }
+                            c.Check($"{pet} : son jeu a elle ({string.Join(", ", seen)}), tete a {worst:F0} px au plus, pieds a {low:F0}", seen.Count >= (pet == "lapin" ? 1 : 3) && worst < 40 && low < scr.Height);
+                            if (pet == "chat") { st.Post(() => ui.TestIdle = 0); c.Check("tu reviens : tout se range", Wait(() => ui.PlayNow is null && ui.PetHead.Width <= 0 && !st.Live, 5000)); }
+                            else c.Check($"{pet} : elle finit et rentre toute seule", Wait(() => ui.PlayNow is null && ui.PetHead.Width <= 0, 16000));
+                        }
+                        // Barre levee : elle joue dessus. Un clic sur elle arrete ; un plein ecran aussi.
+                        st.Post(() => { settings.Pet = "chat"; ui.TestIdle = 0; settings.AlwaysShow = true; }); Raise(); Wait(() => ui.PetHead.Width > 10); Thread.Sleep(400); st.Post(() => ui.StartPlay(true)); Thread.Sleep(2500); var bar = On(st, () => ui.Layout.Bar); c.Check("barre levee : elle joue dessus, a la demande", On(st, () => ui.PlayNow is not null && ui.BallNow.Y < bar.Y + 2 && ui.BallNow.X > bar.X && ui.BallNow.X < bar.Right)); Shot("play-barre");
+                        st.Post(() => ui.TestFull = true); c.Check("plein ecran : elle s'arrete", Wait(() => ui.PlayNow is null)); st.Post(() => ui.TestFull = null); Raise(); c.Check("puis elle est chez elle", Wait(() => ui.PetHead.Width > 10 && ui.PetBody.State == PetBody.Mode.Rest, 6000)); st.Post(() => { settings.AlwaysShow = false; ui.TestIdle = null; });
+                        Raise(); st.Post(() => ui.Open(new("pet", ui.Layout.Bar.X + ui.Layout.Bar.W / 2, 340, ui.PetForTest))); Thread.Sleep(600); Shot("play-menu"); Click(Reach("Jeu de balle")); c.Check("page Jeu de balle", Id() == "play"); Thread.Sleep(300); Shot("play-page"); Click(RowOf("Jouer maintenant")); Thread.Sleep(2200); c.Check("Jouer maintenant : elle joue sur la barre, qui reste levee", On(st, () => ui.PlayNow is not null && st.Shown && MathF.Abs(ui.PetBody.At.Y - ui.Layout.Bar.Y) < 60)); Shot("play-demande");
+                        st.Post(() => ui.StopPlayForTest()); c.Check("arretee : plus de balle", Wait(() => ui.PlayNow is null && !ui.BallHere, 2000));
+                    }
+                    // La balle antistress : on l'approche, la mascotte saute dessus ; on la lache, elle joue avec ; puis la balle rentre.
+                    void CheckBall() {
+                        st.Post(() => { settings.Drop = true; settings.PetDrop = true; settings.PetPlay = false; settings.PetPlayLong = 15; settings.PetPlayPace = 1.4f; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); PointF P(float dx, float up) { var a = On(st, () => ui.PetBody.At); return new(a.X + dx, a.Y - up); }
+                        void Slide(PointF to, int ms = 260) { var a = On(st, () => ui.DropNow.At); int n = ms / 14; for (int i = 1; i <= n; i++) { Move(new(a.X + (to.X - a.X) * i / n, a.Y + (to.Y - a.Y) * i / n), 14); } }
+                        foreach (var pet in new[] { "chat", "lapin", "ours" }) {
+                            st.Post(() => { settings.Pet = pet; settings.PetDrop = true; }); Raise(); Wait(() => ui.PetHead.Width > 10 && ui.DropShape.W > 10 && ui.DropNow.State == Droplet.Mode.Home); Thread.Sleep(500); var d0 = On(st, () => ui.DropShape); PointF home = new(d0.X + d0.W / 2, d0.Y + d0.H * 0.3f); Move(home, 150); Down(home); Thread.Sleep(60); PointF far = new(home.X + 40, home.Y - 420); Slide(far, 300); Thread.Sleep(200); bool early = On(st, () => ui.PlayNow is not null); int n = 0; float high = 0;
+                            Slide(P(70, 85), 420); c.Check($"{pet} : balle approchee, il s'y met", !early && Wait(() => ui.PlayNow?.Now == PetPlay.Act.Tease, 1500)); var bar = On(st, () => ui.Layout.Bar); var w0 = Stopwatch.StartNew(); while (w0.ElapsedMilliseconds < 3000) { high = MathF.Max(high, bar.Y - On(st, () => ui.PetBody.At.Y)); if (n < 7 && w0.ElapsedMilliseconds > n * 400) Shot($"ball-{pet}-{n++:00}"); else Thread.Sleep(12); } c.Check($"{pet} : il saute pour l'attraper ({high:F0} px)", high > 5);
+                            var at = On(st, () => ui.DropNow.At); Up(at); c.Check($"{pet} : lachee, il joue avec elle", Wait(() => ui.PlaysDrop && ui.DropNow.State == Droplet.Mode.Played, 1500)); var seen = new HashSet<PetPlay.Act>(); w0.Restart(); while (w0.ElapsedMilliseconds < 6500 && On(st, () => ui.PlayNow is not null)) { seen.Add(On(st, () => ui.PlayNow?.Now ?? PetPlay.Act.Home)); if (n < 20 && w0.ElapsedMilliseconds > (n - 7) * 500) Shot($"ball-{pet}-{n++:00}"); else Thread.Sleep(15); } c.Check($"{pet} : son jeu ({string.Join(", ", seen)})", seen.Contains(pet switch { "lapin" => PetPlay.Act.Juggle, "ours" => PetPlay.Act.Roll, _ => PetPlay.Act.Bat })); c.Check($"{pet} : fini, la balle rentre", Wait(() => ui.PlayNow is null && ui.DropNow.State == Droplet.Mode.Home, 14000));
+                        }
+                        st.Post(() => { settings.Pet = "chat"; settings.PetDrop = false; }); Raise(); Thread.Sleep(700); var d1 = On(st, () => ui.DropShape); PointF h1 = new(d1.X + d1.W / 2, d1.Y + d1.H * 0.3f); Move(h1, 120); Down(h1); Thread.Sleep(60); Slide(P(60, 70), 420); Thread.Sleep(700); c.Check("option coupee : il ne joue pas", On(st, () => ui.PlayNow is null)); Up(On(st, () => ui.DropNow.At)); Wait(() => ui.DropNow.State == Droplet.Mode.Home, 14000);
+                        st.Post(() => { settings.PetDrop = true; settings.PetBall = "goutte"; }); Raise(); Thread.Sleep(500); st.Post(() => ui.StartPlay(true)); c.Check("a la demande : la balle sort de sa place et sert", Wait(() => ui.PlaysDrop && ui.DropNow.State == Droplet.Mode.Played, 1500)); Thread.Sleep(900); Shot("ball-demande"); st.Post(() => ui.StopPlayForTest()); c.Check("puis elle rentre", Wait(() => ui.DropNow.State == Droplet.Mode.Home, 5000));
+                    }
+                    if (stress) { CheckBall(); return; }
+                    if (ballgame) { CheckPlay(); return; }
                     if (pets) { CheckPets(); return; }
                     if (notices) { CheckNotices(); return; }
                     if (windows) { CheckWindows(); return; }
@@ -400,7 +432,7 @@ static class UiCheck {
         try { st.Run(); } finally { song.Kill(); foreach (var d in dummies) if (!d.HasExited) d.Kill(); }
         c.Check($"aucune erreur {error}", error is null);  st.Post(() => { }); try { return c.Done(player ? "LECTEUR" : "INTERFACE"); } finally { AppDomain.CurrentDomain.ProcessExit += (_, _) => dir.Delete(true); }
     }
-    static void Save(int[] px, int[] back, int w, int h, string path) {
+    internal static void Save(int[] px, int[] back, int w, int h, string path) {
         using var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb); var o = new int[w * h];
         for (int i = 0; i < o.Length; i++) { int f = px[i], a = f >> 24 & 255, v = 0; for (int s = 0; s < 24; s += 8) v |= Math.Min(255, (f >> s & 255) + (back[i] >> s & 255) * (255 - a) / 255) << s; o[i] = v; }
         var bits = bmp.LockBits(new(0, 0, w, h), ImageLockMode.WriteOnly, bmp.PixelFormat); Marshal.Copy(o, 0, bits.Scan0, o.Length); bmp.UnlockBits(bits);

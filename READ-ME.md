@@ -37,12 +37,16 @@ The app is in French on a French Windows, and in English everywhere else. To cha
 - **Tools** (right-click ⊞): always-on-top mini window, planned shutdown, keep awake, and fog to draw in.
 - **Frozen app**: right-click its icon, then "Force quit". Unsaved work is lost.
 - **Games** (right-click ⊞): a roulette that picks one of your games, weekly play time kept on your PC, and achievements.
-- **Pet, drop and materials**: a glass cat, rabbit or bear you can grab and drop (it falls, bounces and squashes like jelly, and nods to the bass; right-click it for settings or to play **pong** with it as the ball, Esc to quit; throwing it so it hits both the bar and the music pill starts a game too), a drop to throw, liquid metal or soap bubble. All in "Customize".
+- **Pet, drop and materials**: a glass cat, rabbit or bear you can grab and drop (it falls, bounces and squashes like jelly, and nods to the bass; right-click it for settings or to play **pong** with it as the ball, Esc to quit; throwing it so it hits both the bar and the music pill starts a game too; when you step away, each pet plays ball in its own way, and it will jump for the stress ball when you bring it close), a drop to throw, liquid metal or soap bubble. All in "Customize".
 - **More widgets**: liquid clock, ping (to 1.1.1.1, only while shown) and next class from an iCal link.
 - **Themes and effects**: right-click ⊞, then "Customize".
 - **Share your style**: "Customize", then "Share my style", or "Share this style" in the full-screen player menu. Pick the bar, the big player or both, then copy a code or create a file. Your note, city, timetable and apps are not included.
 - **Try someone else's style**: "Paste a code", "Open a file", or drop the file on the bar. Nothing changes until you choose what to apply, and "Go back to my previous style" undoes it.
 - **Clipboard history** is off by default. It stays in memory and disappears when you quit.
+- **Voice assistant**: off by default. Right-click ⊞, "Settings", "Voice assistant", then "Install the voice pack" (647 MB, once). Say "Jarvis" and your order: "open Discord", "volume up", "timer for ten minutes"… Ctrl + Alt + J makes it listen without its name. Everything is understood on your PC: the sound is never kept or sent. Its voice is made by an AI. It uses about 1 GB of memory while it is on.
+- **Train on my voice**: ten short sentences so it understands you better. "Only my voice" is a convenience, not a security feature. Your voice print stays in your settings; "Forget my voice" deletes it.
+- **Screen clips**: off by default. Say "clip" or press Ctrl + Alt + K to save the last 15 to 120 seconds of screen and sound in "Videos", "Liquid Windows". Until then they stay in memory only.
+- **Wikipedia answers**: off by default. When on, your question is sent to Wikipedia.
 - **Keep the bar visible**: off by default. Right-click ⊞, "Settings", or right-click the clock. The bar no longer slides away, except behind a full-screen game or movie. It floats over your apps: when a window fills the screen, it can get in the way of typing at the very bottom. A better solution will come later. If you prefer maximized windows to stop above it, turn on "Windows stop above the bar".
 
 ## Updates
