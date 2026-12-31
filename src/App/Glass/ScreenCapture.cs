@@ -24,7 +24,7 @@ sealed unsafe class ScreenCapture : IDisposable {
         Marshal.ThrowExceptionForHR(Native.CreateDirect3D11DeviceFromDXGIDevice(dxgi.NativePointer, out var insp));
         rtDev = MarshalInterface<IDirect3DDevice>.FromAbi(insp); Marshal.Release(insp);
     }
-    static GraphicsCaptureItem PrimaryMonitor() {
+    internal static GraphicsCaptureItem PrimaryMonitor() {
         const string cls = "Windows.Graphics.Capture.GraphicsCaptureItem";
         Marshal.ThrowExceptionForHR(Native.WindowsCreateString(cls, cls.Length, out var hs));
         try {

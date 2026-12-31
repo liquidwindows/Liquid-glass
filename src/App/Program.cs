@@ -47,6 +47,7 @@ static class Program {
             "--check-pets" => UiCheck.Run(plus: true, pets: true),
             "--check-play" => UiCheck.Run(plus: true, ballgame: true),
             "--check-ball" => UiCheck.Run(plus: true, stress: true),
+            "--check-clip" => VoiceCheck.Clip(args[1]),
             "--check-windows-live" => WindowsCheck.Run(),
             "--check-windows" => UiCheck.Run(plus: true, windows: true),
             "--check-notices" => UiCheck.Run(plus: true, notices: true),
