@@ -38,8 +38,16 @@ sealed partial class BarUi {
     }
     /// Le sol sous elle : la barre, une goutte a cote, le lecteur, ou le bas de l'ecran.
     float FloorAt(float x) {
-        bool up = st.Wanted && lastE > 0.9f; var b = layout.Bar; if (!PetAway && !PetFlies || up && PetSpot.OnBar(x, Rect(b), S)) return b.Y - Lift(x);
-        if (up && layout.Left is { } l && leftOut > 0.95f && x > l.X && x < l.Right) return l.Y - Lift(x); if (player.Shape is { } m && x > m.X && x < m.Right && (up && player.Docked || body.At.Y <= m.Y + 14 * S)) return m.Y; return st.Win.Bounds.Height - 2 * S;
+        bool up = BarHere, beside = petThrown && body.At.Y > layout.Bar.Y + 14 * S && (x < layout.Bar.X || x > layout.Bar.Right); var b = layout.Bar; if (!PetAway && !PetFlies || up && !beside && PetSpot.OnBar(x, Rect(b), S)) return b.Y - Lift(x);
+        if (up && layout.Left is { } l && leftOut > 0.95f && x > l.X && x < l.Right) return l.Y - Lift(x); if (player.Shape is { } m && x > m.X - (petThrown ? 12 * S : 0) && x < m.Right + (petThrown ? 12 * S : 0) && (up && player.Docked || body.At.Y <= m.Bottom)) return m.Y; return st.Win.Bounds.Height - 2 * S;
+    }
+    bool BarHere => st.Wanted && lastE > 0.9f; bool hitBar, hitMusic;
+    /// Les barres sont dures : la musique, la barre des taches, puis le widget de gauche.
+    RectangleF[] PetWalls() => !petThrown ? [] : [player.Shape is { } m ? Rect(m) : default, BarHere ? Rect(layout.Bar) : default, BarHere && layout.Left is { } l && leftOut > 0.95f ? Rect(l) : default];
+    /// Un choc pendant le lancer : quand elle a touche la barre des taches et la musique, le pong commence.
+    void PetTouch(float floorSpeed) {
+        var (what, speed) = body.TakeWall(); if (speed > 0) { Splash(speed); hitMusic |= what == 0; hitBar |= what == 1; } if (!petThrown) return;
+        if (floorSpeed > 120) { float x = body.At.X; if (BarHere && PetSpot.OnBar(x, Rect(layout.Bar), S)) hitBar = true; else if (player.Shape is { } m && x > m.X - PetBody.Half * S && x < m.Right + PetBody.Half * S && MathF.Abs(body.At.Y - m.Y) < 80 * S) hitMusic = true; }
     }
     /// Retombee : c'est la qu'elle habite maintenant.
     void Settle() { petThrown = false; bool on = PetSpot.OnBar(body.At.X, Rect(layout.Bar), S); settings.PetPlaced = true; settings.PetFree = !on; settings.PetX = on ? PetSpot.Along(body.At.X, Rect(layout.Bar), S, DropRoom) : PetSpot.Ground(body.At.X, st.Win.Bounds.Width, S); dirtySettings = true; }
@@ -52,7 +60,7 @@ sealed partial class BarUi {
     void StepPet(Scene scene, float dt, PointF p, bool ready, double now) {
         bool still = st.AnimSeconds <= 0; if (pressPet && !holdingPet && MathF.Abs(p.X - petPressAt.X) + MathF.Abs(p.Y - petPressAt.Y) > 7 * S) { holdingPet = true; ClosePanel(); body.Grab(); } StepPong(scene, dt, p);
         (body.Bounce, body.Jelly, body.Weight) = (settings.PetBounce, settings.PetJelly, settings.PetWeight); float width = st.Win.Bounds.Width, z = 1; var goal = PetGoal(p); if (pong is { } g) { z = PongZoom; goal = new(g.Ball.X, g.Ball.Y + 20 * S * z); }
-        if (still) { var feet = holdingPet || PongOn ? goal : new(goal.X, FloorAt(goal.X)); body.Place(feet); if (petThrown) Settle(); } else { body.Step(dt, goal, FloorAt(body.At.X), PetSpot.Half * S, width - PetSpot.Half * S, S); if (body.TakeImpact() is > 0 and var hit) Splash(hit); if (body.TakeLanding() && petThrown) Settle(); }
+        if (still) { var feet = holdingPet || PongOn ? goal : new(goal.X, FloorAt(goal.X)); body.Place(feet); if (petThrown) Settle(); } else { body.Solids = PetWalls(); body.Step(dt, goal, FloorAt(body.At.X), PetSpot.Half * S, width - PetSpot.Half * S, S); float hit = body.TakeImpact(); if (hit > 0) Splash(hit); PetTouch(hit); bool rally = petThrown && hitBar && hitMusic; if (body.TakeLanding() && petThrown) Settle(); if (rally) { hitBar = hitMusic = false; if (settings.PongThrow) { StartPong(); if (PongOn) { StepPet(scene, 0, p, ready, now); return; } } } }
         bool loose = PetFlies || PetAway, there = PetFlies || !Near(tipShape) && !Near(islandShape) && (loose ? (ready || PetKeeps) && (panel is null || !Near(panelShape)) : ready && panel is null); st.StayDraw = 1;
         petThere = there && settings.Pet != "aucun" && !quiet; petOut = Slide(petOut, petThere, still ? 1 : dt); float e = Fade(petOut); if (e <= 0) { petHead = petFace = default; if (petThrown) Settle(); if (!holdingPet && !PongOn) body.Place(PetGoal(p)); return; } if (PetKeeps && !still) st.StayDraw = petNap > 0.9f ? 0.2 : 0.05;
         var was = mood; float beat = PetBass; mood = PetMind.Of(now - petHappy < 1.6, battery.Low, beat, PetFlies ? 0 : TestIdle ?? Native.IdleSeconds(), DateTime.Now.Hour); petNap += ((mood == Mood.Asleep ? 1 : 0) - petNap) * MathF.Min(1, dt * 3); if (still) petNap = mood == Mood.Asleep ? 1 : 0; if (was == Mood.Asleep && mood == Mood.Happy && DateTime.Now.Hour is >= 23 or < 6 && was == Mood.Asleep) Award("reveil");
@@ -89,7 +97,7 @@ sealed partial class BarUi {
         if (petHead.Width > 0 && petHead.Contains(p)) { pressPet = true; petPressAt = p; petOff = new(p.X - body.At.X, p.Y - body.At.Y); Native.SetCapture(st.Win.Handle); return true; } return false;
     }
     bool PetUp(bool click = true) {
-        if (pressPet) { pressPet = false; if (holdingPet) { holdingPet = false; petThrown = peekMute = true; body.Release(); } else if (click) { petHappy = Stage.Now; body.Jump(300 * MathF.Sqrt(settings.PetWeight)); } if (click) Native.ReleaseCapture(); return true; }
+        if (pressPet) { pressPet = false; if (holdingPet) { holdingPet = false; petThrown = peekMute = true; hitBar = hitMusic = false; body.Release(); } else if (click) { petHappy = Stage.Now; body.Jump(300 * MathF.Sqrt(settings.PetWeight)); } if (click) Native.ReleaseCapture(); return true; }
         if (wiping) { wiping = false; if (click) Native.ReleaseCapture(); return true; } if (!holdingDrop) return false; holdingDrop = false; bool thrown = drop.Speed > 400 * S; drop.Release(); if (click) Native.ReleaseCapture(); if (thrown) Award("lancer"); return true;
     }
 

@@ -55,7 +55,7 @@ public sealed class Settings {
     /// Corps mou : rebond de 0 a 1, mollesse, poids ; `PetSplash` : la barre ondule et eclabousse a l'impact. `PetMusic` : tete, saut, deux ou rien ; `PetNod` : force du hochement.
     public float PetBounce { get; set; } = 0.65f; public float PetJelly { get; set; } = 1; public float PetWeight { get; set; } = 1; public bool PetSplash { get; set; } = true; public string PetMusic { get; set; } = "tete"; public float PetNod { get; set; } = 1;
     /// Pong : niveau de 0 a 2, points pour gagner, vitesse et taille des raquettes.
-    public int PongLevel { get; set; } = 1; public int PongTo { get; set; } = 5; public float PongSpeed { get; set; } = 1; public float PongSize { get; set; } = 1;
+    public int PongLevel { get; set; } = 1; public int PongTo { get; set; } = 5; /* lancee, elle touche la barre et la musique : la partie commence */ public bool PongThrow { get; set; } = true; public float PongSpeed { get; set; } = 1; public float PongSize { get; set; } = 1;
     public string Pet { get; set; } = "chat"; public string PetWear { get; set; } = ""; public bool Drop { get; set; } = true; public string Matter { get; set; } = "verre"; public float MatterPower { get; set; } = 0.8f;
     /// Temps de jeu garde sur le PC ; dernier lundi resume. Emploi du temps : lien iCal, jamais envoye ailleurs qu'a son site.
     public bool PlayTime { get; set; } = true; public string WeekTold { get; set; } = ""; public bool Trophies { get; set; } = true; public string? Lessons { get; set; } public int MiniWidth { get; set; } = 420;

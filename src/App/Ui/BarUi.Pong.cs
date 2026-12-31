@@ -8,7 +8,7 @@ namespace LiquidWindows.Ui;
 sealed partial class BarUi {
     Pong? pong; bool PongOn => pong is not null; GlassShape pongLeft, pongRight, pongScore; double paddleHitL = -9, paddleHitR = -9; const float PongZoom = 1.45f; public Pong? PongNow => pong; public GlassShape PongScore => pongScore;
     static readonly string[] PongLevels = ["Facile", "Normal", "Difficile"];
-    public void StartPong() { if (settings.Pet == "aucun" || Full || quiet || suspended || InCinema || native.Peeking) return; CloseNow(); pressPet = holdingPet = petThrown = false; pong = new(settings.PongLevel, settings.PongTo, settings.PongSpeed, settings.PongSize); body.Ride(); if (!st.Live) Prepare(); st.Stay = true; }
+    public void StartPong() { if (settings.Pet == "aucun" || Full || quiet || suspended || InCinema || native.Peeking) return; CloseNow(); pressPet = holdingPet = petThrown = false; pong = new(settings.PongLevel, settings.PongTo, settings.PongSpeed, settings.PongSize) { From = new(body.At.X, body.At.Y - 20 * S * PongZoom) }; body.Ride(); if (!st.Live) Prepare(); st.Stay = true; }
     void StopPong() { if (pong is null) return; bool won = pong.Won; pong = null; pongLeft = pongRight = pongScore = default; petOut = 0; body.Place(PetGoal(Pointer)); if (won) petHappy = Stage.Now; }
     /// Un jeu, un film, un verrouillage ou Echap y mettent fin.
     void WatchPong() { if (pong is not null && (pong.Finished || Full || quiet || suspended || InCinema || native.Peeking || settings.Pet == "aucun" || TestPointer is null && Native.GetAsyncKeyState(27) < 0)) StopPong(); }
@@ -31,7 +31,7 @@ sealed partial class BarUi {
 
     // --- Reglages ------------------------------------------------------------------
     IEnumerable<Row> Slide(string text, string glyph, Func<float> get, Action<float> set, float low, float high) { yield return new() { Text = text, Glyph = glyph }; yield return new() { Glyph = "", Get = () => (get() - low) / (high - low), Set = v => { set(MathF.Round((low + v * (high - low)) * 20) / 20); dirtySettings = true; }, Value = () => L.Percent(get() * 100) }; }
-    List<Row> PongRows() => [new() { Header = true, Text = L.T("Pong avec la mascotte") }, new() { Text = L.T("Jouer"), Glyph = "\uE768", Click = StartPong }, new() { Header = true, Text = L.T("Échap pour quitter") },
+    List<Row> PongRows() => [new() { Header = true, Text = L.T("Pong avec la mascotte") }, new() { Text = L.T("Jouer"), Glyph = "\uE768", Click = StartPong }, Toggle(L.T("En touchant les 2 barres"), "\uE8AB", () => settings.PongThrow, v => settings.PongThrow = v), new() { Header = true, Text = L.T("Échap pour quitter") },
         new() { Text = L.T("Niveau"), Glyph = "\uE7FC", Detail = L.T(PongLevels[settings.PongLevel]), Click = () => { settings.PongLevel = (settings.PongLevel + 1) % 3; dirtySettings = true; panel?.Update(); } },
         new() { Text = L.T("Points pour gagner"), Glyph = "\uE734", Detail = $"{settings.PongTo}", Click = () => { settings.PongTo = settings.PongTo switch { < 3 => 3, < 5 => 5, < 7 => 7, < 11 => 11, _ => 3 }; dirtySettings = true; panel?.Update(); } },
         .. Slide(L.T("Vitesse"), "\uEC4A", () => settings.PongSpeed, v => settings.PongSpeed = v, 0.6f, 1.8f), .. Slide(L.T("Taille des raquettes"), "\uE740", () => settings.PongSize, v => settings.PongSize = v, 0.6f, 1.8f)];

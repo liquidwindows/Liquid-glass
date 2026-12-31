@@ -19,13 +19,26 @@ public sealed class PetBody {
     public const float Gravity = 3200, MaxFall = 3400, MaxThrow = 2200;
     /// Reglages : `Bounce`, de 0 a 1 ; `Jelly`, mollesse ; `Weight`, poids.
     public float Bounce = 0.65f, Jelly = 1, Weight = 1; float Soften => MathF.Max(0.02f, Jelly);
+    /// Obstacles durs, en pixels : elle cogne dedans et repart. Le dessus, lui, est donne par `floor`.
+    public RectangleF[] Solids = []; public const float Half = 15, High = 44; (int What, float Speed) wall = (-1, 0);
+    /// Dernier obstacle cogne de cote ou par-dessous, une seule fois ; -1 : aucun.
+    public (int What, float Speed) TakeWall() { var w = wall; wall = (-1, 0); return w; }
+    void Collide(ref float x, ref float y, PointF was) {
+        float hw = Half * scale, high = High * scale, back = 0.35f + 0.55f * Bounce;
+        for (int i = 0; i < Solids.Length; i++) {
+            var r = Solids[i]; float l = r.Left - hw, g = r.Right + hw; if (r.Width <= 0 || x <= l || x >= g || y <= r.Top + 2 * scale || y - high >= r.Bottom) continue;
+            if (was.Y - high >= r.Bottom - 1 && vy < 0) { wall = (i, -vy / scale); Bump(0, 1, -vy); y = r.Bottom + high; vy *= -back; continue; } // par-dessous
+            bool fromLeft = was.X <= l + 1, fromRight = was.X >= g - 1; if (!fromLeft && !fromRight) { if (x < r.Left) fromLeft = true; else if (x > r.Right) fromRight = true; else continue; } // un coin la repousse ; lachee dedans, elle en sort par le haut
+            x = fromLeft ? l : g; if (fromLeft ? vx <= 0 : vx >= 0) continue; float v = MathF.Abs(vx); wall = (i, v / scale); Bump(fromLeft ? -1 : 1, 0, v); vx *= -back;
+        }
+    }
     const float HeadMost = 9, BellyMost = 16, EarMost = 7;
     Soft head, belly, ears; float vx, vy, squash, squashV, grip, impact, scale = 1; int bounces; bool landed, placed;
     public Mode State { get; private set; } public PointF At { get; private set; } public float Speed => MathF.Sqrt(vx * vx + vy * vy);
     /// Decalages en pixels ; `Squash` : etire au-dessus de 0, ecrase en dessous ; `Grip` : 1 quand on la tient.
     public PointF Head => head.Out(HeadMost * scale * Soften); public PointF Belly => belly.Out(BellyMost * scale * Soften); public PointF Ears => ears.Out(EarMost * scale * Soften); public float Squash => Math.Clamp(squash * Jelly, -0.5f, 0.42f); public float Grip => grip;
     public bool Moving => State != Mode.Rest || grip > 0.01f || head.X != 0 || head.Y != 0 || belly.X != 0 || belly.Y != 0 || ears.X != 0 || ears.Y != 0 || squash != 0;
-    public void Place(PointF p) { At = p; State = Mode.Rest; vx = vy = squash = squashV = grip = impact = 0; head = belly = ears = default; bounces = 0; landed = false; placed = true; }
+    public void Place(PointF p) { At = p; State = Mode.Rest; vx = vy = squash = squashV = grip = impact = 0; wall = (-1, 0); head = belly = ears = default; bounces = 0; landed = false; placed = true; }
     public void Grab() { State = Mode.Held; vx = vy = 0; landed = false; Poke(0.6f); }
     /// Lachee : elle garde son elan.
     public void Release() { if (State != Mode.Held) return; State = Mode.Air; bounces = 0; float s = Speed, max = MaxThrow * scale; if (s > max) { vx *= max / s; vy *= max / s; } }
@@ -53,8 +66,8 @@ public sealed class PetBody {
                 if (y > floor + 6 * s) { State = Mode.Rest; vx = vy = 0; landed = true; } // lachee plus bas que le sol : elle remonte dessus
                 else {
                     vy = MathF.Min(vy + Gravity * Weight * s * h, MaxFall * s); x += vx * h; y += vy * h;
-                    if (x < left || x > right) { x = Math.Clamp(x, left, right); head.VX += vx * 0.3f; vx *= -0.45f; }
-                    if (y >= floor && vy >= 0) { y = floor; Hit(vy); if (Bounce > 0.02f && vy > (520 - 300 * Bounce) * s && bounces < 2 + (int)(12 * Bounce)) { vy *= -0.88f * Bounce; vx *= 0.5f; bounces++; } else { head.VX += vx * 0.6f; vx = vy = 0; State = Mode.Rest; landed = true; } }
+                    if (x < left || x > right) { x = Math.Clamp(x, left, right); head.VX += vx * 0.3f; vx *= -0.45f; } Collide(ref x, ref y, was);
+                    if (y >= floor && vy >= 0) { y = floor; Hit(vy); if (Bounce > 0.02f && vy > (520 - 300 * Bounce) * s && bounces < 2 + (int)(12 * Bounce)) { vy *= -0.88f * Bounce; vx *= 0.8f; bounces++; } else { head.VX += vx * 0.6f; vx = vy = 0; State = Mode.Rest; landed = true; } }
                 }
             } else {
                 float dx = goal.X - x, dy = floor - y; x = MathF.Abs(dx) < 3 * s ? goal.X : x + dx * (1 - MathF.Exp(-11 * h));
