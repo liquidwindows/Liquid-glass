@@ -67,7 +67,7 @@ static class UiCheck {
         }) { IsBackground = true }.Start();
         st.Run(); try { song.Kill(); } catch (InvalidOperationException) { } return c.Done("LANGUES");
     }
-    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false) {
+    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false, bool ballgame = false) {
         L.Set("fr"); Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
@@ -201,6 +201,24 @@ static class UiCheck {
                         st.Post(() => { ui.TestPointer = new(5, 5); settings.PongLevel = 2; }); Raise(); st.Post(ui.StartPong); Move(new(5, 5), 100); c.Check("perdu quand on ne joue pas", Wait(() => ui.PongNow is { Over: true, Won: false }, 9000)); Shot("pong-fin"); c.Check("puis le jeu se range", Wait(() => ui.PongNow is null, 6000)); Raise(); c.Check("la barre et la mascotte reviennent", Calm() && On(st, () => st.Shown && ui.PetHead.Width > 10));
                         st.Post(ui.StartPong); Thread.Sleep(400); st.Post(() => ui.TestFull = true); c.Check("un jeu en plein ecran arrete le pong", Wait(() => ui.PongNow is null)); st.Post(() => { ui.TestFull = null; settings.Widget = "meteo"; }); Raise();
                     }
+                    // Jeu de balle : chaque mascotte, barre cachee puis barre levee.
+                    void CheckPlay() {
+                        var scr = On(st, () => st.Win.Bounds.Size); st.Post(() => { settings.Drop = false; settings.PetPlay = true; settings.PetPlayAfter = 60; settings.PetPlayLong = 15; settings.PetPlayPace = 1.3f; settings.PetPlayOut = false; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); Hide(); Thread.Sleep(700);
+                        st.Post(() => ui.TestIdle = 70); Thread.Sleep(2300); c.Check("barre cachee, option coupee : elle ne sort pas", On(st, () => ui.PlayNow is null)); st.Post(() => settings.PetPlayOut = true);
+                        foreach (var pet in new[] { "chat", "lapin", "ours" }) {
+                            st.Post(() => { settings.Pet = pet; ui.TestIdle = 0; }); Thread.Sleep(1200); st.Post(() => ui.TestIdle = 70); c.Check($"{pet} : absent depuis 70 s, elle sort jouer", Wait(() => ui.PlayNow is not null && st.Live && ui.PetHead.Width > 10, 4000));
+                            var seen = new HashSet<PetPlay.Act>(); float worst = 0, low = 0; var w0 = Stopwatch.StartNew(); int n = 0; double shot = 0.5; while (w0.Elapsed.TotalSeconds < 13 && On(st, () => ui.PlayNow is not null)) {
+                                var (act, bx, by, pyy, hx) = On(st, () => (ui.PlayNow?.Now ?? PetPlay.Act.Home, ui.BallNow.X, ui.BallNow.Y, ui.PetBody.At.Y, ui.PetHead.X + ui.PetHead.Width / 2 - ui.PetBody.At.X)); seen.Add(act); low = MathF.Max(low, pyy); worst = MathF.Max(worst, MathF.Abs(hx)); if (w0.Elapsed.TotalSeconds > shot && n < 24) { Shot($"play-{pet}-{n++:00}"); shot += 0.42; } else Thread.Sleep(12); }
+                            c.Check($"{pet} : son jeu a elle ({string.Join(", ", seen)}), tete a {worst:F0} px au plus, pieds a {low:F0}", seen.Count >= (pet == "lapin" ? 1 : 3) && worst < 40 && low < scr.Height);
+                            if (pet == "chat") { st.Post(() => ui.TestIdle = 0); c.Check("tu reviens : tout se range", Wait(() => ui.PlayNow is null && ui.PetHead.Width <= 0 && !st.Live, 5000)); }
+                            else c.Check($"{pet} : elle finit et rentre toute seule", Wait(() => ui.PlayNow is null && ui.PetHead.Width <= 0, 16000));
+                        }
+                        // Barre levee : elle joue dessus. Un clic sur elle arrete ; un plein ecran aussi.
+                        st.Post(() => { settings.Pet = "chat"; ui.TestIdle = 0; settings.AlwaysShow = true; }); Raise(); Wait(() => ui.PetHead.Width > 10); Thread.Sleep(400); st.Post(() => ui.StartPlay(true)); Thread.Sleep(2500); var bar = On(st, () => ui.Layout.Bar); c.Check("barre levee : elle joue dessus, a la demande", On(st, () => ui.PlayNow is not null && ui.BallNow.Y < bar.Y + 2 && ui.BallNow.X > bar.X && ui.BallNow.X < bar.Right)); Shot("play-barre");
+                        st.Post(() => ui.TestFull = true); c.Check("plein ecran : elle s'arrete", Wait(() => ui.PlayNow is null)); st.Post(() => ui.TestFull = null); Raise(); c.Check("puis elle est chez elle", Wait(() => ui.PetHead.Width > 10 && ui.PetBody.State == PetBody.Mode.Rest, 6000)); st.Post(() => { settings.AlwaysShow = false; ui.TestIdle = null; });
+                        Raise(); st.Post(() => ui.Open(new("pet", ui.Layout.Bar.X + ui.Layout.Bar.W / 2, 340, ui.PetForTest))); Thread.Sleep(600); Shot("play-menu"); Click(Reach("Jeu de balle")); c.Check("page Jeu de balle", Id() == "play"); Thread.Sleep(300); Shot("play-page");
+                    }
+                    if (ballgame) { CheckPlay(); return; }
                     if (pets) { CheckPets(); return; }
                     if (notices) { CheckNotices(); return; }
                     if (windows) { CheckWindows(); return; }

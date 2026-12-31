@@ -47,14 +47,14 @@ sealed partial class BarUi : IDisposable {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
-        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); bool calm = !st.Live || PetAlone; media.Slow = calm && !InCinema; if (calm && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = st.Live && PetListens && !suspended; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
+        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); StepPlayTime(); bool calm = !st.Live || PetAlone; media.Slow = calm && !InCinema; if (calm && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = st.Live && PetListens && !suspended; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         StepAlways(); StepIcons();
         // Une mise a jour prete s'installe quand la barre est cachee (ou, si elle reste visible, quand personne ne touche au PC) et qu'aucune appli n'est en plein ecran.
-        if (updates.Ready is not null && settings.AutoUpdate && !PetFlies && !InCinema && !full && !native.Peeking && (st.Shown ? settings.AlwaysShow && panel is null && !Full && Native.IdleSeconds() > 60 : Stage.Now - hiddenAt > 5) && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
+        if (updates.Ready is not null && settings.AutoUpdate && !PetFlies && !PetPlays && !InCinema && !full && !native.Peeking && (st.Shown ? settings.AlwaysShow && panel is null && !Full && Native.IdleSeconds() > 60 : Stage.Now - hiddenAt > 5) && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
     }
     PointF Pointer => st.Pointer();
     void Decide() {
-        WatchPong(); StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
+        WatchPong(); WatchPlay(); StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
         var p = Pointer; float x0 = MathF.Min(layout.Left?.X ?? layout.Bar.X, MathF.Min(side?.X ?? layout.Bar.X, layout.Bar.X)), x1 = MathF.Max(layout.Left?.Right ?? 0, MathF.Max(side?.Right ?? 0, layout.Bar.Right));
         bool inside = new RectangleF(x0, layout.Bar.Y, x1 - x0, st.Win.Bounds.Height - layout.Bar.Y).Contains(p) || panel is not null && RectangleF.Inflate(Rect(panelShape), 0, PanelGap * S).Contains(p);
         bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null || holdingPet; edgeTouched = false; // la mascotte en main, la barre monte pour qu'on puisse l'y poser

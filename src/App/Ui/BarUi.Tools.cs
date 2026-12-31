@@ -67,7 +67,7 @@ sealed partial class BarUi {
     bool BarUp => st.Wanted || st.Shown && lastE > 0.02f;
     static string Short(string s, int n) => s.Length <= n ? s : s[..(n - 1)].TrimEnd() + "…";
     /// Quelque chose doit rester affiche alors que la barre est descendue.
-    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn;
+    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn || PetPlays;
     bool ToolsBusy => PongOn || PetMoves || PetAlone && PetListens && PetNods && PetBass > 0.05f || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
     bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || pressFile is not null || wiping;
     void StepIsland(Scene scene, float dt) {
