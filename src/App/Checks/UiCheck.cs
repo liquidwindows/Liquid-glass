@@ -67,7 +67,7 @@ static class UiCheck {
         }) { IsBackground = true }.Start();
         st.Run(); try { song.Kill(); } catch (InvalidOperationException) { } return c.Done("LANGUES");
     }
-    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false, bool ballgame = false) {
+    public static int Run(bool player = false, bool fresh = false, bool music = false, bool assist = false, bool plus = false, bool notices = false, bool windows = false, bool pets = false, bool ballgame = false, bool stress = false) {
         L.Set("fr"); Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); var file = Path.Combine(dir.FullName, "reglages.json");
         using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); var dummies = new[] { "Essai un", "Essai deux" }.Select(t => Process.Start(Environment.ProcessPath!, ["--dummy", t])).ToList(); Thread.Sleep(1200);
         var settings = new Settings { Pinned = Apps.ImportPins(), Announce = false, SongHistory = music };
@@ -203,7 +203,7 @@ static class UiCheck {
                     }
                     // Jeu de balle : chaque mascotte, barre cachee puis barre levee.
                     void CheckPlay() {
-                        var scr = On(st, () => st.Win.Bounds.Size); st.Post(() => { settings.Drop = false; settings.PetPlay = true; settings.PetPlayAfter = 60; settings.PetPlayLong = 15; settings.PetPlayPace = 1.3f; settings.PetPlayOut = false; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); Hide(); Thread.Sleep(700);
+                        var scr = On(st, () => st.Win.Bounds.Size); st.Post(() => { settings.Drop = false; settings.PetPlay = true; settings.PetPlayAfter = 60; settings.PetPlayLong = 15; settings.PetPlayPace = 1.3f; settings.PetPlayOut = false; settings.PetBall = "auto"; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); Hide(); Thread.Sleep(700);
                         st.Post(() => ui.TestIdle = 70); Thread.Sleep(2300); c.Check("barre cachee, option coupee : elle ne sort pas", On(st, () => ui.PlayNow is null)); st.Post(() => settings.PetPlayOut = true);
                         foreach (var pet in new[] { "chat", "lapin", "ours" }) {
                             st.Post(() => { settings.Pet = pet; ui.TestIdle = 0; }); Thread.Sleep(1200); st.Post(() => ui.TestIdle = 70); c.Check($"{pet} : absent depuis 70 s, elle sort jouer", Wait(() => ui.PlayNow is not null && st.Live && ui.PetHead.Width > 10, 4000));
@@ -219,6 +219,19 @@ static class UiCheck {
                         Raise(); st.Post(() => ui.Open(new("pet", ui.Layout.Bar.X + ui.Layout.Bar.W / 2, 340, ui.PetForTest))); Thread.Sleep(600); Shot("play-menu"); Click(Reach("Jeu de balle")); c.Check("page Jeu de balle", Id() == "play"); Thread.Sleep(300); Shot("play-page"); Click(RowOf("Jouer maintenant")); Thread.Sleep(2200); c.Check("Jouer maintenant : elle joue sur la barre, qui reste levee", On(st, () => ui.PlayNow is not null && st.Shown && MathF.Abs(ui.PetBody.At.Y - ui.Layout.Bar.Y) < 60)); Shot("play-demande");
                         st.Post(() => ui.StopPlayForTest()); c.Check("arretee : plus de balle", Wait(() => ui.PlayNow is null && !ui.BallHere, 2000));
                     }
+                    // La balle antistress : on l'approche, la mascotte saute dessus ; on la lache, elle joue avec ; puis la balle rentre.
+                    void CheckBall() {
+                        st.Post(() => { settings.Drop = true; settings.PetDrop = true; settings.PetPlay = false; settings.PetPlayLong = 15; settings.PetPlayPace = 1.4f; settings.PetPlaced = settings.PetFree = false; ui.TestIdle = 0; }); PointF P(float dx, float up) { var a = On(st, () => ui.PetBody.At); return new(a.X + dx, a.Y - up); }
+                        void Slide(PointF to, int ms = 260) { var a = On(st, () => ui.DropNow.At); int n = ms / 14; for (int i = 1; i <= n; i++) { Move(new(a.X + (to.X - a.X) * i / n, a.Y + (to.Y - a.Y) * i / n), 14); } }
+                        foreach (var pet in new[] { "chat", "lapin", "ours" }) {
+                            st.Post(() => { settings.Pet = pet; settings.PetDrop = true; }); Raise(); Wait(() => ui.PetHead.Width > 10 && ui.DropShape.W > 10 && ui.DropNow.State == Droplet.Mode.Home); Thread.Sleep(500); var d0 = On(st, () => ui.DropShape); PointF home = new(d0.X + d0.W / 2, d0.Y + d0.H * 0.3f); Move(home, 150); Down(home); Thread.Sleep(60); PointF far = new(home.X + 40, home.Y - 420); Slide(far, 300); Thread.Sleep(200); bool early = On(st, () => ui.PlayNow is not null); int n = 0; float high = 0;
+                            Slide(P(70, 85), 420); c.Check($"{pet} : balle approchee, il s'y met", !early && Wait(() => ui.PlayNow?.Now == PetPlay.Act.Tease, 1500)); var bar = On(st, () => ui.Layout.Bar); var w0 = Stopwatch.StartNew(); while (w0.ElapsedMilliseconds < 3000) { high = MathF.Max(high, bar.Y - On(st, () => ui.PetBody.At.Y)); if (n < 7 && w0.ElapsedMilliseconds > n * 400) Shot($"ball-{pet}-{n++:00}"); else Thread.Sleep(12); } c.Check($"{pet} : il saute pour l'attraper ({high:F0} px)", high > 5);
+                            var at = On(st, () => ui.DropNow.At); Up(at); c.Check($"{pet} : lachee, il joue avec elle", Wait(() => ui.PlaysDrop && ui.DropNow.State == Droplet.Mode.Played, 1500)); var seen = new HashSet<PetPlay.Act>(); w0.Restart(); while (w0.ElapsedMilliseconds < 6500 && On(st, () => ui.PlayNow is not null)) { seen.Add(On(st, () => ui.PlayNow?.Now ?? PetPlay.Act.Home)); if (n < 20 && w0.ElapsedMilliseconds > (n - 7) * 500) Shot($"ball-{pet}-{n++:00}"); else Thread.Sleep(15); } c.Check($"{pet} : son jeu ({string.Join(", ", seen)})", seen.Count > 1); c.Check($"{pet} : fini, la balle rentre", Wait(() => ui.PlayNow is null && ui.DropNow.State == Droplet.Mode.Home, 14000));
+                        }
+                        st.Post(() => { settings.Pet = "chat"; settings.PetDrop = false; }); Raise(); Thread.Sleep(700); var d1 = On(st, () => ui.DropShape); PointF h1 = new(d1.X + d1.W / 2, d1.Y + d1.H * 0.3f); Move(h1, 120); Down(h1); Thread.Sleep(60); Slide(P(60, 70), 420); Thread.Sleep(700); c.Check("option coupee : il ne joue pas", On(st, () => ui.PlayNow is null)); Up(On(st, () => ui.DropNow.At)); Wait(() => ui.DropNow.State == Droplet.Mode.Home, 14000);
+                        st.Post(() => { settings.PetDrop = true; settings.PetBall = "goutte"; }); Raise(); Thread.Sleep(500); st.Post(() => ui.StartPlay(true)); c.Check("a la demande : la balle sort de sa place et sert", Wait(() => ui.PlaysDrop && ui.DropNow.State == Droplet.Mode.Played, 1500)); Thread.Sleep(900); Shot("ball-demande"); st.Post(() => ui.StopPlayForTest()); c.Check("puis elle rentre", Wait(() => ui.DropNow.State == Droplet.Mode.Home, 5000));
+                    }
+                    if (stress) { CheckBall(); return; }
                     if (ballgame) { CheckPlay(); return; }
                     if (pets) { CheckPets(); return; }
                     if (notices) { CheckNotices(); return; }

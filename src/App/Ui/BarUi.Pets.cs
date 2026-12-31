@@ -15,7 +15,7 @@ sealed partial class BarUi {
         drop.Step(dt, p, DropHome, new(r, r, st.Win.Bounds.Width - 2 * r, st.Win.Bounds.Height - 2 * r), S);
         if (drop.State == Droplet.Mode.Flying) { if (drop.Bounces > bounced) { Award("rebond", drop.Bounces - bounced); bounced = drop.Bounces; } if (!dropHigh && drop.At.Y <= r + 1) { dropHigh = true; Award("haut"); } }
         float k = DropAway ? 1 : Fade(dropOut) * 0.82f; if (k <= 0.02f) { dropShape = default; return; } float stretch = DropAway ? MathF.Min(0.28f, drop.Speed / (9000 * S)) : 0; r *= k * (1 + stretch * 0.4f);
-        dropShape = new(drop.At.X - r, drop.At.Y - r, 2 * r, 2 * r, r) { Melt = (drop.State == Droplet.Mode.Held ? 46 : 18) * S }; scene.Shapes.Add(dropShape);
+        dropShape = new(drop.At.X - r, drop.At.Y - r, 2 * r, 2 * r, r) { Melt = (play is not null && playDrop ? 5 : drop.State == Droplet.Mode.Held ? 46 : 18) * S }; scene.Shapes.Add(dropShape);
     }
 
     // --- Mascotte -------------------------------------------------------------------------

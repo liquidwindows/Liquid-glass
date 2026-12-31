@@ -4,15 +4,20 @@ namespace LiquidWindows.Core;
 
 /// Goutte antistress : posee sur la barre, on l'attrape, on l'etire et on la lance. Elle rebondit, puis revient se fondre.
 public sealed class Droplet {
-    public enum Mode { Home, Held, Flying, Back }
+    public enum Mode { Home, Held, Flying, Back, Played }
     public Mode State { get; private set; } public PointF At { get; private set; } float vx, vy, calm, age; public float Speed => MathF.Sqrt(vx * vx + vy * vy); public int Bounces { get; private set; }
     const float Gravity = 1500, Keep = 0.72f, Patience = 1.2f, MaxAge = 12, MaxSpeed = 4200;
     public void Grab(PointF p) { if (State == Mode.Home) At = p; State = Mode.Held; vx = vy = 0; }
     public void Release() { if (State != Mode.Held) return; State = Mode.Flying; calm = age = 0; Bounces = 0; }
+    public PointF Speeds => new(vx, vy);
+    /// La mascotte joue avec : elle va ou on la pose. `Leave` : la partie est finie, elle rentre.
+    public void Carry(PointF p) { State = Mode.Played; At = p; vx = vy = 0; } public void Leave() { if (State == Mode.Played) State = Mode.Back; }
+    /// Un coup de patte pendant qu'on la tient : elle recule, puis revient sous la souris.
+    public void Nudge(float dx, float dy) { if (State == Mode.Held) At = new(At.X + dx, At.Y + dy); }
     public void Reset(PointF home) { State = Mode.Home; At = home; vx = vy = 0; }
     /// `area` : la ou son centre peut aller. `scale` : pixels par unite.
     public void Step(float dt, PointF pointer, PointF home, RectangleF area, float scale) {
-        if (State == Mode.Home) { At = home; return; } dt = Math.Clamp(dt, 0, 0.05f); if (dt <= 0) return;
+        if (State == Mode.Home) { At = home; return; } if (State == Mode.Played) return; dt = Math.Clamp(dt, 0, 0.05f); if (dt <= 0) return;
         if (State == Mode.Held) {
             float k = 1 - MathF.Exp(-22 * dt), nx = At.X + (pointer.X - At.X) * k, ny = At.Y + (pointer.Y - At.Y) * k, m = 1 - MathF.Exp(-14 * dt);
             vx += ((nx - At.X) / dt - vx) * m; vy += ((ny - At.Y) / dt - vy) * m; float s = Speed, max = MaxSpeed * scale; if (s > max) { vx *= max / s; vy *= max / s; } At = new(nx, ny); return;
