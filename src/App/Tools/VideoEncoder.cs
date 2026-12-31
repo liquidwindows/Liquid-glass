@@ -15,10 +15,16 @@ sealed unsafe class VideoEncoder : IDisposable {
         using (var all = MediaFactory.MFTEnumEx(TransformCategoryGuids.VideoEncoder, (uint)((hard ? EnumFlag.EnumFlagHardware : EnumFlag.EnumFlagSyncmft) | EnumFlag.EnumFlagSortandfilter), i, o)) { var first = all.FirstOrDefault() ?? throw new InvalidOperationException("aucun compresseur video"); Marshal.AddRef(first.NativePointer); from = new(first.NativePointer); }
         mft = from.ActivateObject<IMFTransform>(); try {
             using (var a = mft.Attributes) { async = a.GetUInt32(TransformAttributeKeys.TransformAsync, out uint on).Success && on != 0; if (async) a.Set(TransformAttributeKeys.TransformAsyncUnlock, 1u).CheckError(); a.Set(LowLatency, 1u); }
+            Gop((uint)fps);
             using var t = Video(w, h, fps); t.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.H264); t.Set(MediaTypeAttributeKeys.AvgBitrate, (uint)(fps > 30 ? 14_000_000 : 9_000_000)); t.Set(MediaTypeAttributeKeys.Mpeg2Profile, 100u); t.Set(MediaTypeAttributeKeys.MaxKeyframeSpacing, (uint)fps); mft.SetOutputType(0, t, 0);
             using var n = Video(w, h, fps); n.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.NV12); mft.SetInputType(0, n, 0); mft.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, 0); mft.ProcessMessage(TMessageType.MessageNotifyStartOfStream, 0);
         } catch { mft.Dispose(); from.Dispose(); throw; }
         thread = new Thread(Run) { IsBackground = true, Name = "video", Priority = ThreadPriority.AboveNormal }; thread.SetApartmentState(ApartmentState.MTA); thread.Start();
+    }
+    /// Une image complete par seconde : un clip peut alors commencer presque n'importe ou. Certains pilotes n'ecoutent que cette demande-ci.
+    void Gop(uint n) {
+        Guid api = new("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), size = new("95f31b26-95a4-41aa-9303-246a7fc6eef1"); if (Marshal.QueryInterface(mft.NativePointer, in api, out nint p) < 0) return; byte* v = stackalloc byte[24]; new Span<byte>(v, 24).Clear(); *(ushort*)v = 19; *(uint*)(v + 8) = n;
+        try { int r = ((delegate* unmanaged[Stdcall]<nint, Guid*, byte*, int>)(*(nint**)p)[9])(p, &size, v); if (r < 0) Console.Error.WriteLine($"images completes : {r:X}"); } finally { Marshal.Release(p); }
     }
     static readonly Guid LowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
     static IMFMediaType Video(int w, int h, int fps) { var t = MediaFactory.MFCreateMediaType(); t.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video); MediaFactory.MFSetAttributeSize(t, MediaTypeAttributeKeys.FrameSize, (uint)w, (uint)h).CheckError(); MediaFactory.MFSetAttributeRatio(t, MediaTypeAttributeKeys.FrameRate, (uint)fps, 1).CheckError(); MediaFactory.MFSetAttributeRatio(t, MediaTypeAttributeKeys.PixelAspectRatio, 1, 1).CheckError(); t.Set(MediaTypeAttributeKeys.InterlaceMode, 2u); t.Set(MediaTypeAttributeKeys.VideoNominalRange, 2u); t.Set(MediaTypeAttributeKeys.YuvMatrix, 1u); t.Set(MediaTypeAttributeKeys.VideoPrimaries, 2u); t.Set(MediaTypeAttributeKeys.TransferFunction, 5u); return t; }
@@ -31,7 +37,7 @@ sealed unsafe class VideoEncoder : IDisposable {
     public IMFMediaType Type() => type ?? throw new InvalidOperationException("rien n'est encore enregistre");
     void Run() {
         try {
-            if (async) { using var g = mft.QueryInterface<IMFMediaEventGenerator>(); while (!stop) { using var e = g.GetEvent(0); switch (e.EventType) { case MediaEventTypes.TransformNeedInput: { IMFSample? s = null; while (!stop && !todo.TryTake(out s, 100)) { } if (s is null) return; using (s) mft.ProcessInput(0, s, 0); break; } case MediaEventTypes.TransformHaveOutput: Take(); break; } } }
+            if (async) { using var g = mft.QueryInterface<IMFMediaEventGenerator>(); while (!stop) { using var e = g.GetEvent(0); switch (e.EventType) { case MediaEventTypes.TransformNeedInput: { IMFSample? s = null; while (!stop && !todo.TryTake(out s, 100)) { } if (s is null) return; using (s) mft.ProcessInput(0, s, 0); break; } case MediaEventTypes.TransformHaveOutput: Take(); break; case MediaEventTypes.Error: throw new InvalidOperationException("le compresseur s'est arrete"); } } }
             else while (!stop) { if (!todo.TryTake(out var s, 100)) continue; using (s) mft.ProcessInput(0, s, 0); while (Take()) { } }
         } catch (Exception e) { if (!stop) { Console.Error.WriteLine($"compresseur video : {e.Message}"); Trouble = e.Message; } }
     }

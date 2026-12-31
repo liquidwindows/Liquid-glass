@@ -28,13 +28,13 @@ public static class VoiceOrders {
         Add(@"(?:qui es tu|t es qui|tu es qui|comment tu t appelles|quel est ton nom|who are you|your name)", "qui"); Add(@"(?:que (?:sais|peux) tu faire|qu est ce que tu (?:sais|peux) faire|tu (?:sais|peux) faire quoi|aide moi|liste des commandes|what can you do|^help$|^aide$)", "aide"); Add(@"^(?:repete|redis|repeat|say (?:it|that) again)", "repete");
         Add(@"(?:raconte|dis|tell).{0,12}(?:blague|joke)", "blague"); Add(@"(?:pile ou face|lance une piece|flip a coin)", "piece"); Add(@"(?:lance|jette|roll).{0,8}(?:de|des|dice|die)$", "de");
         // Enregistrer l'ecran
-        Make(@"(?:clip|clippe|clipe|clips|enregistre|sauvegarde|garde|save|record|capture)(?:r)?(?:.{0,20}?(?<n>\d+) (?:dernieres? |last )?(?<u>seconde|minute|second)s?|.{0,16}?(?:derniere|dernier|ce moment|cette action|last|that|ca\b))", (m, _) => new("clip", "", double.IsNaN(N(m)) ? double.NaN : N(m) * (m.Groups["u"].Value == "minute" ? 60 : 1))); Add(@"^(?:clip|clippe|clipe|clip ca|clip it|fais un clip|fait un clip|make a clip)$", "clip");
+        Make(@"\b(?:clip|clippe|clipe|clips|enregistre|sauvegarde|garde|save|record|capture)(?:r)?(?:.{0,20}?(?<n>\d+) (?:dernieres? |last )?(?<u>seconde|minute|second)s?|.{0,16}?(?:derniere|dernier|ce moment|cette action|last|that|ca\b))", (m, _) => new("clip", "", double.IsNaN(N(m)) ? double.NaN : N(m) * (m.Groups["u"].Value == "minute" ? 60 : 1))); Add(@"^(?:clip|clippe|clipe|clip ca|clip it|fais un clip|fait un clip|make a clip)$", "clip");
         Make(@"^" + Off + @".{0,14}(?:replay|clips?|enregistrement|rediffusion)", (_, _) => new("replay-non")); Make(@"^" + On + @".{0,14}(?:replay|clips?|enregistrement|rediffusion)", (_, _) => new("replay-oui"));
         Add(@"(?:capture|screenshot|copie|photo).{0,4}(?:d |de l )?(?:ecran|screen)|screenshot", "capture");
         // Extinction et session
         Make(@"annule.{0,12}(?:extinction|arret)|cancel.{0,12}shutdown", (_, _) => new("extinction-non"));
-        Make(@"^(?:eteins?|eteint|etein|arrete|shut ?down|turn off|power off).{0,10}(?:pc|ordi|ordinateur|computer|machine|tout)\b", (m, s) => When(s) is { } w ? new("extinction", "", w) : new("eteindre")); Make(@"^(?:shut ?down|eteins? le|eteint le)$", (_, _) => new("eteindre"));
-        Add(@"(?:redemarre|reboot|restart).{0,10}(?:pc|ordi|ordinateur|computer|machine)|^(?:redemarre|reboot|restart)$", "redemarrer"); Add(@"(?:mets?|mais|passe|put|go).{0,16}(?:en veille|to sleep)|^(?:veille|sleep)$", "veille"); Add(@"\b(?:verrouille|verouille|lock)\b", "verrouiller"); Add(@"(?:deconnecte|sign out|log out|ferme).{0,8}(?:moi|session|me)\b|^(?:sign|log) out$", "deconnecter");
+        Make(@"^(?:eteins?|eteint|etein|arrete|shut ?down|turn off|power off).{0,10}(?:pc|ordi|ordinateur|computer|machine|tout)\b", (m, s) => When(s) is { } w ? new("extinction", "", w) : Later(s) ? new("extinction-quand") : new("eteindre")); Make(@"^(?:shut ?down|eteins? le|eteint le)$", (_, _) => new("eteindre"));
+        Make(@"\b(?:redemarre|reboot|restart).{0,10}(?:pc|ordi|ordinateur|computer|machine)|^(?:redemarre|reboot|restart)$", (_, s) => new(Later(s) ? "delai-non" : "redemarrer")); Make(@"\b(?:mets?|mais|passe|put|go).{0,16}(?:en veille|to sleep)|^(?:veille|sleep)$", (_, s) => new(Later(s) ? "delai-non" : "veille")); Make(@"\b(?:verrouille|verouille|lock)\b", (_, s) => new(Later(s) ? "delai-non" : "verrouiller")); Add(@"\bdeconnecte (?:.{0,8}\b)?(?:moi|session)\b|^ferme (?:la |ma )?session\b|^(?:sign|log) (?:me )?out$", "deconnecter");
         Make(@"(?:reste|garde|laisse|keep).{0,16}(?:allume|eveille|awake)", (_, _) => new("eveille-oui"));
         // Minuteur, heure, date
         Make(@"(?:annule|arrete|coupe|enleve|cancel|stop).{0,12}(?:minuteur|minuterie|compte a rebours|timer|alarme)", (_, _) => new("minuteur-non")); Make(@"(?:combien|reste|left|how (?:long|much)).{0,24}(?:minuteur|minuterie|timer|temps)", (_, _) => new("minuteur-reste"));
@@ -54,7 +54,7 @@ public static class VoiceOrders {
         // Reseau, notifications, modes
         Make(@"\bwi ?fi\b", (_, s) => R(Off).IsMatch(s) ? new("wifi-non") : R(On).IsMatch(s) ? new("wifi-oui") : new("reseau")); Make(@"\bbluetooth\b", (_, s) => R(Off).IsMatch(s) ? new("bluetooth-non") : new("bluetooth-oui"));
         Make(@"(?:ne pas deranger|deranger?|derange|do not disturb|mode silencieux)", (_, s) => R("desactive|arrete|enleve|quitte|turn off|disable").IsMatch(s) ? new("calme-non") : new("calme-oui", "", At(s) is { } c ? -1 - c : Span(s) ?? double.NaN)); Add(@"(?:notifications?|messages? (?:non lus?|recus?)|j ai (?:recu|des messages)|unread)", "notifications");
-        Make(@"mode (?<t>jeu|gaming|cinema|film|nuit|travail|concentration|focus|game|movie|night|work)", (m, _) => new("mode", m.Groups["t"].Value switch { "gaming" or "game" => "jeu", "film" or "movie" => "cinema", "night" => "nuit", "concentration" or "focus" or "work" => "travail", var t => t })); Add(@"^(?:bonne nuit|good night)", "nuit");
+        Make(@"mode (?<t>jeu|gaming|cinema|film|nuit|travail|concentration|focus|game|movie|night|work)", (m, s) => R(@"\b(?:desactive|arrete|quitte|enleve|coupe|sors|stop|turn off|disable|exit|leave)\b").IsMatch(s) ? new("calme-non") : new("mode", m.Groups["t"].Value switch { "gaming" or "game" => "jeu", "film" or "movie" => "cinema", "night" => "nuit", "concentration" or "focus" or "work" => "travail", var t => t })); Add(@"^(?:bonne nuit|good night)", "nuit");
         // Fenetres
         Add(@"(?:affiche|montre|show|va sur|retour).{0,8}(?:bureau|desktop)", "bureau"); Add(@"(?:ferme|close).{0,6}(?:tout|toutes|all|everything)", "fermer-tout"); Add(@"(?:reduis|minimise|cache|minimize|hide).{0,14}(?:fenetre|ca\b|window|appli|it$|this)|^(?:reduis|minimise|minimize)$", "reduire"); Add(@"(?:agrandis|maximise|plein ecran|maximize).{0,14}", "agrandir");
         Add(@"(?:fenetre|mets?|snap).{0,12}(?:a gauche|left)", "gauche"); Add(@"(?:fenetre|mets?|snap).{0,12}(?:a droite|right)", "droite"); Add(@"(?:ferme|close)(?: (?:la|cette|the|this))? (?:fenetre|window|ca)$|^(?:ferme|close)$", "fermer-fenetre"); Add(@"(?:toutes les fenetres|change de fenetre|all windows|switch window)", "fenetres");
@@ -69,7 +69,7 @@ public static class VoiceOrders {
         Make(@"^(?:combien (?:font|fait|ca fait)|calcule|how much is|calculate|what s?) (?<t>.*\d.*)$", (m, _) => Sum(m.Groups["t"].Value) is { } v ? new("calcul", m.Groups["t"].Value, v) : null);
         Add(@"^(?:c est quoi|qu est ce qu(?:e|un|une)?(?: c est que?)?|c est qui|qui (?:est|etait)|definis|parle moi d(?:e|u|es)?|who (?:is|was)|what is|tell me about) (?<t>.{2,})$", "question");
         // Applis, a la fin : « ouvre » se dit de tout
-        Make(@"^(?:ferme|quitte|close|quit|exit) (?:l appli |le |la |les |the )?(?<t>.+)$", (m, _) => new("fermer", m.Groups["t"].Value)); Make(@"^" + Open + @" (?:l appli |l application |moi |le jeu |le |la |les |l |the |mes |mon |ma )*(?<t>.+)$", (m, _) => new("ouvrir", m.Groups["t"].Value)); Make(@"^ouvre ?(?<t>.{3,})$", (m, _) => new("ouvrir", m.Groups["t"].Value.TrimStart('s', ' ')));
+        Make(@"^(?:ferme|quitte|close|quit|exit) (?:moi )?(?:l appli |le |la |les |the )?(?<t>.+)$", (m, _) => new("fermer", m.Groups["t"].Value)); Make(@"^" + Open + @" (?:l appli |l application |moi |le jeu |le |la |les |l |the |mes |mon |ma )*(?<t>.+)$", (m, _) => new("ouvrir", m.Groups["t"].Value)); Make(@"^ouvre ?(?<t>.{3,})$", (m, _) => new("ouvrir", m.Groups["t"].Value.TrimStart('s', ' ')));
         return l.ToArray();
     }
     static VoiceOrder Level(string id, string s, string up, string down) {
@@ -80,8 +80,8 @@ public static class VoiceOrders {
     /// Duree en secondes : « 1 heure et demie », « 2 minutes 30 ».
     public static double? Span(string s) {
         if (R(@"\bquart d heure\b").IsMatch(s)) return R(@"trois quart|3 quart").IsMatch(s) ? 2700 : 900; if (R(@"\b(?:demi|demie) heure\b|\bhalf an hour\b").IsMatch(s)) return 1800;
-        double t = 0; bool any = false; foreach (Match m in R(@"\b(?<n>\d+(?:\.\d+)?) (?<u>seconde|second|minute|heure|hour|jour|day)s?\b(?<h> et demie?| and a half)?(?: (?<r>\d{1,2})\b(?! (?:seconde|second|minute|heure|hour)))?").Matches(s)) {
-            double k = m.Groups["u"].Value switch { "seconde" or "second" => 1, "minute" => 60, "heure" or "hour" => 3600, _ => 86400 }; t += N(m) * k + (m.Groups["h"].Success ? k / 2 : 0) + (m.Groups["r"].Success && k > 1 ? N(m, "r") * k / 60 : 0); any = true;
+        double t = 0; bool any = false; foreach (Match m in R(@"\b(?<n>\d+(?:\.\d+)?) (?<u>seconde|second|sec|s|minute|min|mn|heure|hour|h|jour|day)s?\b(?<h> et demie?| and a half)?(?: (?<r>\d{1,2})\b(?! (?:seconde|second|sec|s|minute|min|mn|heure|hour|h)s?\b))?").Matches(s)) {
+            double k = m.Groups["u"].Value switch { "seconde" or "second" or "sec" or "s" => 1, "minute" or "min" or "mn" => 60, "heure" or "hour" or "h" => 3600, _ => 86400 }; t += N(m) * k + (m.Groups["h"].Success ? k / 2 : 0) + (m.Groups["r"].Success && k > 1 ? N(m, "r") * k / 60 : 0); any = true;
         }
         return any && t > 0 ? t : null;
     }
@@ -91,6 +91,8 @@ public static class VoiceOrders {
         var m = R(@"\b(?:a|at) (?<n>\d{1,2})(?: (?:heures?|h|o clock))?(?: (?<r>\d{1,2}|et demie?|et quart))?(?: (?<p>pm|p m))?\b").Match(s); if (!m.Success) return null; double h = N(m); if (m.Groups["p"].Success && h < 12) h += 12; if (h > 23) return null;
         return h * 60 + (m.Groups["r"].Value switch { "" => 0, "et quart" => 15, "et demi" or "et demie" => 30, var r => Math.Min(59, double.Parse(r, CultureInfo.InvariantCulture)) });
     }
+    /// Un delai est demande, compris ou non : ne surtout pas agir tout de suite.
+    static bool Later(string s) => R(@"\b(?:dans|in|d ici|apres|after)\b").IsMatch(s) || When(s) is not null;
     /// « a 7 heures » est une heure de la journee, pas sept heures d'attente.
     static double? At(string s) => R(@"\b(?:a|at|jusqu a|until) \d{1,2} (?:heures?|h|o clock|pm|p m)\b").IsMatch(s) ? Clock(s) : null;
     /// Dans combien de secondes : « dans une heure » ou « a 23 heures ». `now` : minutes depuis minuit.

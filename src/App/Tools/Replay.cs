@@ -48,9 +48,9 @@ sealed class Replay : IDisposable {
                 Mic(); Direct3D11CaptureFrame? f = null; while (pool.TryGetNextFrame() is { } g) { f?.Dispose(); f = g; }
                 if (f is not null) using (f) { if (f.ContentSize.Width < w || f.ContentSize.Height < h || f.ContentSize.Width > w + 1 || f.ContentSize.Height > h + 1) throw new InvalidOperationException("l'ecran a change de taille"); var t = Marshalled(f.Surface); using (t) ctx!.CopySubresourceRegion(last, 0, 0, 0, 0, t, 0, new Vortice.Mathematics.Box(0, 0, 0, w, h, 1)); any = true; }
                 if (!any) continue; // rien a montrer tant que la premiere image n'est pas la
-                if (enc is { Trouble.Length: > 0 }) { bool hard = enc.Hard; enc.Dispose(); enc = null; lock (gate) { shots.Clear(); sounds.Clear(); } if (!hard) throw new InvalidOperationException("la video ne se compresse pas"); soft = true; }
-                enc ??= Encoder(); long at = (n - 1) * 10_000_000L / fps; if (!enc.Add(at, 10_000_000L / fps, b => turn.Turn(f is not null, b))) Dropped++;
-                lock (gate) { sounds.Enqueue((Mix(per), at)); while (sounds.Count > 0 && (shots.Count > 0 ? sounds.Peek().At < shots.Peek().At : sounds.Count > fps * 4)) sounds.Dequeue(); }
+                if (enc is { Trouble.Length: > 0 } || refused > fps * 4 || endless) { refused = 0; endless = false; if (enc is null) continue; bool hard = enc.Hard; enc.Dispose(); enc = null; lock (gate) { shots.Clear(); sounds.Clear(); } if (!hard) throw new InvalidOperationException("la video ne se compresse pas"); soft = true; }
+                enc ??= Encoder(); long at = (n - 1) * 10_000_000L / fps; if (!enc.Add(at, 10_000_000L / fps, b => turn.Turn(f is not null, b))) { Dropped++; refused++; } else refused = 0;
+                lock (gate) { sounds.Enqueue((Mix(per), at)); while (sounds.Count > 0 && (shots.Count > 0 ? sounds.Peek().At < shots.Peek().At : sounds.Count > fps * 4)) sounds.Dequeue(); while (sounds.Count > (keep + 14) * fps) sounds.Dequeue(); }
             }
             if (closed && !stop) throw new InvalidOperationException("l'ecran a ete debranche");
         } catch (Exception e) { Console.Error.WriteLine($"clips : {e.Message}"); if (!stop) { stop = true; failed(e.Message); } }
@@ -65,10 +65,12 @@ sealed class Replay : IDisposable {
     /// Micro coupe : la voix n'entre plus dans les clips.
     public volatile bool Mute;
     /// Pour les essais : sans la carte graphique.
-    public static bool TestSoft; volatile bool soft = TestSoft; readonly SemaphoreSlim one = new(1);
+    public static bool TestSoft; volatile bool soft = TestSoft;
+    /// Le compresseur ne repond plus, ou ne donne jamais d'image complete : on en change plutot que de grossir sans fin.
+    int refused; volatile bool endless; readonly SemaphoreSlim one = new(1);
     VideoEncoder Encoder() { if (!soft) try { return new(ow, oh, fps, true, Keep); } catch (Exception e) { Console.Error.WriteLine($"compresseur de la carte graphique : {e.Message}"); soft = true; } return new(ow, oh, fps, false, Keep); }
     /// Ne garde que ce qu'il faut, en commencant toujours par une image complete.
-    void Keep(Shot s) { lock (gate) { if (shots.Count == 0 && !s.Key) return; shots.Enqueue(s); newest = s.At + s.Long; long old = newest - (keep + 1) * 10_000_000L; if (shots.Peek().At < old && shots.Skip(1).FirstOrDefault(x => x.Key) is { Key: true } next && next.At <= old + 10_000_000L) while (shots.Peek().At < next.At) shots.Dequeue(); } }
+    void Keep(Shot s) { lock (gate) { if (shots.Count == 0 && !s.Key) return; shots.Enqueue(s); newest = s.At + s.Long; long old = newest - (keep + 1) * 10_000_000L; if (shots.Peek().At < old && shots.Skip(1).FirstOrDefault(x => x.Key) is { Key: true } next && next.At <= old + 10_000_000L) while (shots.Peek().At < next.At) shots.Dequeue(); else if (shots.Peek().At < old - 100_000_000L) endless = true; } }
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Liquid Windows");
     /// Enregistre les dernieres secondes et rend le chemin de la video.
     public async Task<string> Save(double seconds, string? folder = null) {
