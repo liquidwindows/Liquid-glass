@@ -25,7 +25,7 @@ sealed partial class BarUi {
     /// Une autre forme passe a sa place : elle s'efface.
     bool Near(GlassShape s) { var f = body.At; return s.W > 0 && s.Bottom > f.Y - 60 * S && s.Y < f.Y + 4 * S && s.X < f.X + 34 * S && s.Right > f.X - 34 * S; }
     /// On la prend a la souris : `pressPet` au clic, `holdingPet` des qu'elle bouge, `petThrown` tant qu'elle n'est pas retombee.
-    readonly PetBody body = new(); bool pressPet, holdingPet, petThrown; PointF petPressAt, petOff; RectangleF petFace; public bool HoldingPet => holdingPet; public PetBody PetBody => body; double petOuch = -9, splashAt = -9; PointF splashP; float splashV;
+    readonly PetBody body = new(); bool pressPet, holdingPet, petThrown; PointF petPressAt, petOff; RectangleF petFace; public bool HoldingPet => holdingPet; public PetBody PetBody => body; public GlassShape? PlayerShape => player.Shape; double petOuch = -9, splashAt = -9; PointF splashP; float splashV;
     /// Posee a cote de la barre, en bas de l'ecran ; `PetKeeps` : et elle y reste, barre descendue.
     bool PetAway => settings.PetFree && settings.PetPlaced && settings.Pet != "aucun"; bool PetKeeps => PetAway && settings.PetStay && !InCinema && !suspended && !native.Peeking && !Full; bool PetFlies => holdingPet || petThrown || PongOn;
     bool petThere; bool PetMoves => pressPet || petThrown || body.Moving && petHead.Width > 0 || Splashing || (petThere ? petOut < 1 : petOut > 0) || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0; bool Splashing => Stage.Now - splashAt < 0.55;
@@ -38,8 +38,10 @@ sealed partial class BarUi {
     }
     /// Le sol sous elle : la barre, une goutte a cote, le lecteur, ou le bas de l'ecran.
     float FloorAt(float x) {
+        // Le dessus du lecteur la porte, ou qu'il soit : en vol si elle vient d'en haut, posee tant qu'elle est dessus.
+        if (player.Shape is { } m && x > m.X - 12 * S && x < m.Right + 12 * S && (petThrown ? body.At.Y <= m.Y + 14 * S || x > m.X && x < m.Right && body.At.Y <= m.Bottom : (PetAway || BarHere) && MathF.Abs(body.At.Y - m.Y) < 60 * S)) return m.Y;
         bool up = BarHere, beside = petThrown && body.At.Y > layout.Bar.Y + 14 * S && (x < layout.Bar.X || x > layout.Bar.Right); var b = layout.Bar; if (!PetAway && !PetFlies || up && !beside && PetSpot.OnBar(x, Rect(b), S)) return b.Y - Lift(x);
-        if (up && layout.Left is { } l && leftOut > 0.95f && x > l.X && x < l.Right) return l.Y - Lift(x); if (player.Shape is { } m && x > m.X - (petThrown ? 12 * S : 0) && x < m.Right + (petThrown ? 12 * S : 0) && (up && player.Docked || body.At.Y <= m.Bottom)) return m.Y; return st.Win.Bounds.Height - 2 * S;
+        if (up && layout.Left is { } l && leftOut > 0.95f && x > l.X && x < l.Right) return l.Y - Lift(x); return st.Win.Bounds.Height - 2 * S;
     }
     bool BarHere => st.Wanted && lastE > 0.9f; bool hitBar, hitMusic;
     /// Les barres sont dures : la musique, la barre des taches, puis le widget de gauche.
@@ -50,7 +52,7 @@ sealed partial class BarUi {
         if (floorSpeed > 120) { float x = body.At.X; if (BarHere && PetSpot.OnBar(x, Rect(layout.Bar), S)) hitBar = true; else if (player.Shape is { } m && x > m.X - PetBody.Half * S && x < m.Right + PetBody.Half * S && MathF.Abs(body.At.Y - m.Y) < 80 * S) hitMusic = true; }
     }
     /// Retombee : c'est la qu'elle habite maintenant.
-    void Settle() { petThrown = false; bool on = PetSpot.OnBar(body.At.X, Rect(layout.Bar), S); settings.PetPlaced = true; settings.PetFree = !on; settings.PetX = on ? PetSpot.Along(body.At.X, Rect(layout.Bar), S, DropRoom) : PetSpot.Ground(body.At.X, st.Win.Bounds.Width, S); dirtySettings = true; }
+    void Settle() { petThrown = false; bool on = PetSpot.OnBar(body.At.X, Rect(layout.Bar), S) && body.At.Y > layout.Bar.Y - 60 * S; /* debout sur le lecteur, loin de la barre : elle y reste */ settings.PetPlaced = true; settings.PetFree = !on; settings.PetX = on ? PetSpot.Along(body.At.X, Rect(layout.Bar), S, DropRoom) : PetSpot.Ground(body.At.X, st.Win.Bounds.Width, S); dirtySettings = true; }
     bool PetRight(PointF p) { if (petHead.Width <= 0 || !petHead.Contains(p) || pressPet) return false; Appear(); Open(new("pet", body.At.X, 340, PetRows)); return true; }
     void Splash(float speed) {
         if (speed > 1000) petOuch = Stage.Now; if (!settings.PetSplash || speed < 420 || st.AnimSeconds <= 0) return; (splashAt, splashP, splashV) = (Stage.Now, body.At, MathF.Min(speed, 2400) * S);
