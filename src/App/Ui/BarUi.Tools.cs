@@ -166,8 +166,8 @@ sealed partial class BarUi {
 
     // --- Souris -----------------------------------------------------------------------------------------
     bool ToolsDown(PointF p) {
-        if (PongDown(p)) return true;
         if (islandShape.W > 0 && Rect(islandShape).Contains(p)) { islandPress = true; Native.SetCapture(st.Win.Handle); return true; }
+        if (PongDown(p)) return true;
         if (panel is not null && Rect(panelShape).Contains(p)) { if (FogDown(p)) return true; if (FileAt(p) is { } f) { pressFile = f; pressFileAt = p; Native.SetCapture(st.Win.Handle); return true; } return false; }
         return PetDown(p);
     }

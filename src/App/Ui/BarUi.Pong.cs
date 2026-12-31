@@ -31,7 +31,7 @@ sealed partial class BarUi {
 
     // --- Reglages ------------------------------------------------------------------
     IEnumerable<Row> Slide(string text, string glyph, Func<float> get, Action<float> set, float low, float high) { yield return new() { Text = text, Glyph = glyph }; yield return new() { Glyph = "", Get = () => (get() - low) / (high - low), Set = v => { set(MathF.Round((low + v * (high - low)) * 20) / 20); dirtySettings = true; }, Value = () => L.Percent(get() * 100) }; }
-    List<Row> PongRows() => [new() { Header = true, Text = L.T("Pong avec la mascotte") }, new() { Text = L.T("Jouer"), Glyph = "\uE768", Click = StartPong }, new() { Header = true, Text = L.T("Bouge la souris, Échap pour quitter") },
+    List<Row> PongRows() => [new() { Header = true, Text = L.T("Pong avec la mascotte") }, new() { Text = L.T("Jouer"), Glyph = "\uE768", Click = StartPong }, new() { Header = true, Text = L.T("Échap pour quitter") },
         new() { Text = L.T("Niveau"), Glyph = "\uE7FC", Detail = L.T(PongLevels[settings.PongLevel]), Click = () => { settings.PongLevel = (settings.PongLevel + 1) % 3; dirtySettings = true; panel?.Update(); } },
         new() { Text = L.T("Points pour gagner"), Glyph = "\uE734", Detail = $"{settings.PongTo}", Click = () => { settings.PongTo = settings.PongTo switch { < 3 => 3, < 5 => 5, < 7 => 7, < 11 => 11, _ => 3 }; dirtySettings = true; panel?.Update(); } },
         .. Slide(L.T("Vitesse"), "\uEC4A", () => settings.PongSpeed, v => settings.PongSpeed = v, 0.6f, 1.8f), .. Slide(L.T("Taille des raquettes"), "\uE740", () => settings.PongSize, v => settings.PongSize = v, 0.6f, 1.8f)];
