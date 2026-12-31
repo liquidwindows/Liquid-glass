@@ -29,7 +29,7 @@ static class UiCheck {
         }
         using var player = new Windows.Media.Playback.MediaPlayer { Source = list, Volume = 0 }; player.Play(); using var end = new System.Windows.Forms.Timer { Interval = 105000, Enabled = true }; end.Tick += (_, _) => Application.Exit(); Application.Run(); return 0;
     }
-    static int Backdrop(int x, int y, bool light) {
+    internal static int Backdrop(int x, int y, bool light) {
         double a = Math.Sin(x * 0.006) * Math.Cos(y * 0.011) * 0.5 + 0.5, b = Math.Sin((x + y) * 0.02) * 0.5 + 0.5; int bump = light ? 150 : 0;
         if ((x + y * 2) % 120 < 5) return unchecked((int)0xFFFFFFFF);
         int r = Math.Min(255, bump + (int)(30 + 150 * a)), g = Math.Min(255, bump + (int)(30 + 70 * b)), bl = Math.Min(255, bump + (int)(100 + 100 * (1 - a)));
@@ -39,7 +39,7 @@ static class UiCheck {
     [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, uint d, nuint e);
     [DllImport("user32", EntryPoint = "ShowWindow")] static extern bool Reduce(nint h, int how);
-    static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
+    internal static T On<T>(Stage st, Func<T> f) { T r = default!; Exception? x = null; using var done = new ManualResetEventSlim(); st.Post(() => { try { r = f(); } catch (Exception e) { x = e; } done.Set(); }); if (!done.Wait(5000)) throw new TimeoutException("boucle bloquee pendant : " + Stage.Mark); if (x is not null) throw x; return r; }
     /// Tous les panneaux dans les deux langues : rien d'oublie, rien de coupe. Photos de l'anglais dans out/langue-*.png.
     public static int Languages() {
         Directory.CreateDirectory("out"); var c = new Checker(); var dir = Directory.CreateTempSubdirectory("lw"); using var song = Process.Start(Environment.ProcessPath!, ["--dummy-media"]); Thread.Sleep(1500);
@@ -432,7 +432,7 @@ static class UiCheck {
         try { st.Run(); } finally { song.Kill(); foreach (var d in dummies) if (!d.HasExited) d.Kill(); }
         c.Check($"aucune erreur {error}", error is null);  st.Post(() => { }); try { return c.Done(player ? "LECTEUR" : "INTERFACE"); } finally { AppDomain.CurrentDomain.ProcessExit += (_, _) => dir.Delete(true); }
     }
-    static void Save(int[] px, int[] back, int w, int h, string path) {
+    internal static void Save(int[] px, int[] back, int w, int h, string path) {
         using var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb); var o = new int[w * h];
         for (int i = 0; i < o.Length; i++) { int f = px[i], a = f >> 24 & 255, v = 0; for (int s = 0; s < 24; s += 8) v |= Math.Min(255, (f >> s & 255) + (back[i] >> s & 255) * (255 - a) / 255) << s; o[i] = v; }
         var bits = bmp.LockBits(new(0, 0, w, h), ImageLockMode.WriteOnly, bmp.PixelFormat); Marshal.Copy(o, 0, bits.Scan0, o.Length); bmp.UnlockBits(bits);

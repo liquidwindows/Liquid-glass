@@ -30,7 +30,7 @@ public static class VoiceOrders {
         Add(@"(?:capture|screenshot|copie|photo).{0,4}(?:d |de l )?(?:ecran|screen)|screenshot", "capture");
         // Extinction et session
         Make(@"annule.{0,12}(?:extinction|arret)|cancel.{0,12}shutdown", (_, _) => new("extinction-non"));
-        Make(@"^(?:eteins?|eteint|etein|arrete|shut ?down|turn off|power off).{0,10}(?:pc|ordi|ordinateur|computer|machine|tout)\b", (m, s) => When(s) is { } w ? new("extinction", "", w) : new("eteindre")); Make(@"^shut ?down$", (_, _) => new("eteindre"));
+        Make(@"^(?:eteins?|eteint|etein|arrete|shut ?down|turn off|power off).{0,10}(?:pc|ordi|ordinateur|computer|machine|tout)\b", (m, s) => When(s) is { } w ? new("extinction", "", w) : new("eteindre")); Make(@"^(?:shut ?down|eteins? le|eteint le)$", (_, _) => new("eteindre"));
         Add(@"(?:redemarre|reboot|restart).{0,10}(?:pc|ordi|ordinateur|computer|machine)|^(?:redemarre|reboot|restart)$", "redemarrer"); Add(@"(?:mets?|mais|passe|put|go).{0,16}(?:en veille|to sleep)|^(?:veille|sleep)$", "veille"); Add(@"(?:verrouille|verouille|lock)\b", "verrouiller"); Add(@"(?:deconnecte|sign out|log out|ferme).{0,8}(?:moi|session|me)\b|^(?:sign|log) out$", "deconnecter");
         Make(@"(?:reste|garde|laisse|keep).{0,16}(?:allume|eveille|awake)", (_, _) => new("eveille-oui"));
         // Minuteur, heure, date
@@ -103,8 +103,9 @@ public static class VoiceOrders {
     /// « un minute heure » : le minuteur, tel qu'il est parfois entendu.
     static readonly Regex Mended = R(@"\bminute heure\b|\bminutes heures?\b|\bminute eur\b");
     /// Comprend une phrase deja debarrassee du nom ; null si rien ne correspond.
+    static readonly Regex SoundWord = new(@"\b(monte|baisse|augmente|diminue|coupe|remets|mets) (le|du) (?:saune|sonne|somme|sons|sont|saum|zone)\b", RegexOptions.Compiled);
     public static VoiceOrder? Parse(string heard, IEnumerable<HeardAs>? learned = null) {
-        string s = Mended.Replace(Words.Clean(heard), "minuteur"); if (learned is not null) foreach (var h in learned) if (Words.Like(Words.Clean(h.Heard), s) > 0.9f) { s = Words.Clean(h.Means); break; }
+        string s = SoundWord.Replace(Mended.Replace(Words.Clean(heard), "minuteur"), "$1 $2 son"); if (learned is not null) foreach (var h in learned) if (Words.Like(Words.Clean(h.Heard), s) > 0.9f) { s = Words.Clean(h.Means); break; }
         s = Polite.Replace(s, ""); if (s.Length == 0) return null; foreach (var (rule, make) in Rules) { var m = rule.Match(s); if (m.Success && make(m, s) is { } o) return o; } return null;
     }
 }

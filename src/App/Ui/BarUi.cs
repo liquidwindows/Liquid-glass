@@ -33,7 +33,7 @@ sealed partial class BarUi : IDisposable {
     /// Session verrouillee ou ecran eteint : rien a afficher.
     void Suspend() { bool on = locked || dark, was = suspended; suspended = on; if (was && !on) Back(); if (on) { CloseNow(); dragRow = -1; player.Reset(); st.Cut(); } Watch(st.Shown); }
     void OnWindow() { ToolsLost(); dragRow = -1; player.Reset(); WatchWindow(); Native.WTSRegisterSessionNotification(st.Win.Handle, 0); if (locked && !Native.SessionLocked()) { locked = false; Suspend(); } Native.RegisterPowerSettingNotification(st.Win.Handle, new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47"), 0);
-        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); ApplyLook(); Relayout(); }
+        paint.SetTarget(st.Win.Buffer); edge.Move(st.Screen); fileOver = false; AcceptFiles(); VoiceKeys(); ApplyLook(); Relayout(); }
     void ApplyLook() { float k = st.Scale / 1.25f; st.Glass.Look = GlassLook.Default with { Strength = 36 * k * settings.Strength, Bezel = 28 * k * settings.Size * zoom, Blur = 2.5f * k * settings.Blur, Unit = S, Contrast = settings.Contrast, Shadow = 0.2f * settings.Contrast }; st.Glass.Colors = Themes.Colors(settings.Theme, settings.ThemeHue, settings.ThemeAmount); }
     public void Appear() {
         if (!st.Shown) Prepare(); visibility.Update(new(true, false, false, false), Time);
@@ -137,7 +137,7 @@ sealed partial class BarUi : IDisposable {
             float size = 13 * S, w = paint.Measure(tip.Text, size) + 26 * S, h = 32 * S, x = Math.Clamp(tip.X - w / 2, 4, st.Win.Bounds.Width - w - 4);
             tipShape = new(x, layout.Bar.Y - h - PanelGap * S, w, h, h / 2); scene.Shapes.Add(tipShape);
         } else tipShape = default;
-        StepIsland(scene, dt); StepDrop(scene, dt, p, ready); StepPet(scene, dt, p, ready, now); StepGhost(scene, now);
+        StepIsland(scene, dt); StepDrop(scene, dt, p, ready); StepPet(scene, dt, p, ready, now); StepGhost(scene, now); StepOrb(scene, dt);
     }
     float leftOut, lastE;
     static float Slide(float v, bool on, float dt) => Math.Clamp(v + (on ? dt / 0.38f : -dt / 0.14f), 0, 1);
@@ -209,7 +209,7 @@ sealed partial class BarUi : IDisposable {
         }
         float fr = player.Free ? 1 : reveal * player.Opacity; if (layout.Right is { } rp && player.Shape is not null && lastTrack is { } tr && fr > 0) PaintPlayer(rp, tr, ink with { A = fr }, fr, dark);
         if (tipShape.W > 0 && Tip(Stage.Now) is { } tip) { Backdrop(tipShape, dark, 1); paint.Text(tip.Text, Rect(tipShape), 13 * S, ink, Align.Center); }
-        PaintPong(dark, ink); PaintPet(ink); PaintIsland(dark, ink); PaintLine(dark, ink); if (panel is not null) PaintPanel(dark, ink, soft);
+        PaintPong(dark, ink); PaintPet(ink); PaintIsland(dark, ink); PaintOrb(dark, ink); PaintLine(dark, ink); if (panel is not null) PaintPanel(dark, ink, soft);
         paint.End();
     }
     void Backdrop(GlassShape s, bool dark, float a) => paint.Fill(Rect(s), s.Radius, dark ? new(1, 1, 1, 0.45f * a) : new(0.04f, 0.05f, 0.08f, 0.45f * a));
@@ -349,7 +349,7 @@ sealed partial class BarUi : IDisposable {
     void Typed(char ch) {
         if (panel is null || closing || !panel.Rows.Any(r => r.Input is not null)) return;
         if (ch == 27) { ClosePanel(); return; }
-        if (ch == 13) { if (panel.Id == "search") StartPick(); else if (panel.Id == "note") SaveNote(); else if (widgets.Found.Count > 0) PickCity(widgets.Found[0]); return; }
+        if (ch == 13) { if (VoiceEnter()) return; if (panel.Id == "search") StartPick(); else if (panel.Id == "note") SaveNote(); else if (widgets.Found.Count > 0) PickCity(widgets.Found[0]); return; }
         if (ch == 8) { if (typed.Length > 0) typed = typed[..^(typed.Length > 1 && char.IsLowSurrogate(typed[^1]) ? 2 : 1)]; } else if (!char.IsControl(ch) && typed.Length < 80) typed += ch; else return;
         if (panel.Id == "city") widgets.Search(typed); else if (panel.Id == "search") { pick = 0; panel.Update(); }
     }
@@ -432,6 +432,7 @@ sealed partial class BarUi : IDisposable {
             case 0x21: return 3; // clic sans prendre le focus
             case 0x20: Native.SetCursor(Native.LoadCursorW(0, gripping || panel is null && hover.Kind == HitKind.Grip ? 32644 : 32512)); return 1;
             case 0x31D: clips.Changed(); return 0;
+            case 0x312: OnHotKey((int)w); return 0;
             case 0x100 when SearchKey((int)w): return 0;
             case 0x102: Typed((char)w); return 0;
             case 0x201: Down(p); return 0;
@@ -482,7 +483,7 @@ sealed partial class BarUi : IDisposable {
         }
     }
     void Right(PointF p) {
-        if (NoteRight(p)) return;
+        if (OrbRight(p) || NoteRight(p)) return;
         if (panel is not null && Rect(panelShape).Contains(p)) {
             if (ClickTile(p, true) || ToolsRight(p)) return;
             if (panel.Id == "more" && RowAt(p) is var i and >= 0 && panel.Rows[i].IconId is { } app) OpenAppMenu(app, panel.Anchor);
@@ -568,7 +569,7 @@ sealed partial class BarUi : IDisposable {
     List<Row> LangRows() => [new() { Header = true, Text = "Langue / Language" }, .. L.All.Select(k => new Row { Text = L.T(k.Name), Glyph = k.Id == "auto" ? "\uE895" : "\uE774", Selected = settings.Language == k.Id, Detail = settings.Language == k.Id ? L.T("Choisi") : null, Click = () => { settings.Language = k.Id; L.Set(k.Id); dirtySettings = true; panel?.Update(); st.Refresh(0.5); } })];
     Row AlwaysRow() => Toggle(L.T("Barre toujours visible"), "\uE718", () => settings.AlwaysShow, v => settings.AlwaysShow = v);
     List<Row> SettingsRows() => [new() { Header = true, Text = L.T("Réglages") }, AlwaysRow(), .. settings.AlwaysShow ? new[] { Toggle(L.T("Fenêtres au-dessus de la barre"), "\uE737", () => settings.LeaveRoom, v => settings.LeaveRoom = v) } : [],
-        Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), Go(L.T("Notifications"), "\uEA8F", settings.Notices ? L.T("Oui") : L.T("Non"), "notices", NoticeRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
+        Go(L.T("Personnalisation"), "\uE771", null, "custom", CustomRows), VoiceRow(), Go(L.T("Notifications"), "\uEA8F", settings.Notices ? L.T("Oui") : L.T("Non"), "notices", NoticeRows), Toggle(L.T("Mises à jour automatiques"), "\uE777", () => settings.AutoUpdate, v => settings.AutoUpdate = v),
         RecordRow(), Toggle(L.T("Mode jeu en plein écran"), "\uE7FC", () => settings.GameMode, v => settings.GameMode = v), .. BatteryRows(), Toggle(L.T("Historique du presse-papiers"), "\uE77F", () => settings.Clipboard, v => { settings.Clipboard = v; clips.Watch(v); }),
         Go("Langue / Language", "\uE774", L.T(L.All.First(k => k.Id == settings.Language).Name), "lang", LangRows),
         new() { Text = $"Version {updates.Version}", Detail = updates.Status, Glyph = "\uE946", Click = () => _ = updates.Check() },

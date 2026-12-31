@@ -30,7 +30,7 @@ sealed partial class BarUi {
     bool PetAway => settings.PetFree && settings.PetPlaced && settings.Pet != "aucun"; bool PetKeeps => PetAway && settings.PetStay && !InCinema && !suspended && !native.Peeking && !Full; bool PetFlies => holdingPet || petThrown || PongOn;
     bool petThere; bool PetMoves => PetPlays || pressPet || petThrown || body.Moving && petHead.Width > 0 || Splashing || (petThere ? petOut < 1 : petOut > 0) || PetAway && petHead.Contains(Pointer); float DropRoom => settings.Drop ? layout.Bar.H * 0.75f + 38 * S : 0; bool Splashing => Stage.Now - splashAt < 0.55;
     /// Seule a l'ecran, barre descendue : seule sa tete suit la musique, le reste n'a rien a animer.
-    bool PetAlone => PetAway && !PongOn && !st.Wanted && !st.Shown && player.Shape is null && !CanStay && islandOut <= 0 && !DropAway && !Sucking;
+    bool PetAlone => PetAway && !PongOn && !st.Wanted && !st.Shown && player.Shape is null && !CanStay && islandOut <= 0 && orbOut <= 0 && !OrbLit && !DropAway && !Sucking;
     bool PetNods => settings.PetMusic is "tete" or "deux"; bool PetHops => settings.PetMusic is "saut" or "deux"; bool PetListens => Song && settings.PetMusic != "rien" && settings.Pet != "aucun" && petThere && st.AnimSeconds > 0 && !quiet; float PetBass => PetListens ? TestBass ?? bass.Level : 0; float petBassWas;
     PointF PetGoal(PointF p) {
         float w = st.Win.Bounds.Width, h = st.Win.Bounds.Height; if (holdingPet) return new(Math.Clamp(p.X - petOff.X, PetSpot.Half * S, w - PetSpot.Half * S), Math.Clamp(p.Y - petOff.Y, PetSpot.Tall * S, h - 2 * S));

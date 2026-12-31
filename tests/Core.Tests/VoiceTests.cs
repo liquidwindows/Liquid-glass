@@ -23,4 +23,7 @@ public class VoiceTests {
     [Fact] public void Extinction_a_une_heure() { var o = VoiceOrders.Parse("éteins le PC à 23h30")!; Assert.Equal("extinction", o.Id); Assert.Equal(5400, VoiceOrders.Wait(o.Value, new(2027, 1, 1, 22, 0, 0)), 1); Assert.Equal(82800, VoiceOrders.Wait(o.Value, new(2027, 1, 1, 0, 30, 0)), 1); }
     [Fact] public void Les_ordres_graves_demandent_oui() { foreach (var s in new[] { "éteins le PC", "redémarre le PC", "ferme tout", "déconnecte la session" }) Assert.True(VoiceOrders.Parse(s)!.Confirm, s); Assert.False(VoiceOrders.Parse("ouvre Discord")!.Confirm); }
     [Fact] public void Appli_mal_entendue() { string[] a = ["Discord", "Spotify", "Fortnite", "Epic Games Launcher", "Google Chrome", "Paramètres"]; Assert.Equal(2, Words.Best("fortnit", a)); Assert.Equal(0, Words.Best("discorde", a)); Assert.Equal(4, Words.Best("chrome", a)); Assert.Equal(3, Words.Best("epic games", a)); Assert.Equal(-1, Words.Best("pizza", a)); }
+    [Theory] [InlineData("monte le saune", "son-plus")] [InlineData("baisse le sonne", "son-moins")] [InlineData("éteint le.", "eteindre")]
+    public void Mots_mal_entendus(string heard, string id) => Assert.Equal(id, VoiceOrders.Parse(heard)?.Id);
+    [Fact] public void Wikipedia_se_dit_a_voix_haute() { Assert.Equal("Un trou noir est un objet dense, invisible.", Talk.Short("Un trou noir (en anglais : black hole (BH)) est un objet dense , invisible.")); Assert.True(Talk.Short(string.Concat(Enumerable.Repeat("Une phrase assez longue pour compter. ", 30))).EndsWith("compter.")); }
 }
