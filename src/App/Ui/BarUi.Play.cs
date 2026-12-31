@@ -16,16 +16,18 @@ sealed partial class BarUi {
         var t = TestTrack ?? media.Now; bool film = t is { Playing: true } && (t.Video || t.Web); if (TestPointer is null && (Desktop.Presenting() || !SaverRule.Alone(true, film, Tools.Power.OthersAsk()))) { playLast = idle; return; } StartPlay(false);
     }
     public void StartPlay(bool asked) {
-        if (asked) CloseNow(); if (PlayBlocked && !(asked && panel is not null && settings.Pet != "aucun" && !Full && !InCinema && st.AnimSeconds > 0)) return; bool bar = BarHere && !PetAway && petThere; float w = st.Win.Bounds.Width; playedOut = !bar && !PetKeeps; PointF home; float lo, hi, reach = 230 * S;
+        if (asked) CloseNow(); if (PlayBlocked && !(asked && panel is not null && settings.Pet != "aucun" && !Full && !InCinema && st.AnimSeconds > 0)) return; bool bar = BarHere && !PetAway, onGround = PetKeeps || PetAway && petThere; if (petHead.Width <= 0 && !playedOut) body.Place(PetGoal(Pointer)); float w = st.Win.Bounds.Width; playedOut = !bar && !onGround; PointF home; float lo, hi, reach = 230 * S;
         if (bar) { var b = Rect(layout.Bar); home = body.At; (lo, hi) = (b.X + 14 * S + DropRoom, b.Right - 14 * S); }
-        else if (PetKeeps && player.Shape is { } m && MathF.Abs(body.At.Y - m.Y) < 60 * S && body.At.X > m.X && body.At.X < m.Right) { home = body.At; (lo, hi) = (m.X + 8 * S, m.Right - 8 * S); }
+        else if (onGround && player.Shape is { } m && MathF.Abs(body.At.Y - m.Y) < 60 * S && body.At.X > m.X && body.At.X < m.Right) { home = body.At; (lo, hi) = (m.X + 8 * S, m.Right - 8 * S); }
         else { home = playedOut ? new(Math.Clamp(PetGoal(Pointer).X, w * 0.15f, w * 0.85f), st.Win.Bounds.Height - 2 * S) : body.At; (lo, hi) = (10 * S, w - 10 * S); }
         lo = MathF.Max(lo, home.X - reach); hi = MathF.Min(hi, home.X + reach); if (hi - lo < 110 * S) { playedOut = false; playLast = PlayIdle; return; }
         playAsked = asked; playHome = home; play = new(settings.Pet, (lo - home.X) / S, (hi - home.X) / S, settings.PetPlayLong, settings.PetPlayPace, playSeed++); if (playedOut) body.Place(home); body.Ride(); if (!st.Live) Prepare(); st.Stay = true;
     }
     /// La balle disparait ; la mascotte retourne a sa place, ou rentre si la barre est cachee.
     void StopPlay() { if (play is null) return; play = null; playLast = PlayIdle; body.Drop(); }
-    void WatchPlay() { if (play is not null && (PlayBlocked || !playAsked && PlayIdle < 0.8 || !playedOut && !PetKeeps && !BarHere)) StopPlay(); }
+    void WatchPlay() { if (play is not null && (PlayBlocked || !playAsked && PlayIdle < 0.8 || !playedOut && !PetKeeps && !BarHere || IslandInPlay)) StopPlay(); }
+    /// Une bulle de l'ile arrive sur le terrain : elle lui laisse la place.
+    bool IslandInPlay => islandShape.W > 0 && (Near(islandShape) || RectangleF.Inflate(Rect(islandShape), 24 * S, 24 * S).Contains(ballAt));
     /// Le sol du jeu bouge avec ce qui la porte.
     void StepPlay(float dt) {
         if (play is not { } g) { ballK = MathF.Max(0, ballK - dt * 5); return; } g.Step(dt); if (g.Done) { ballK = 0; StopPlay(); return; }
@@ -53,5 +55,5 @@ sealed partial class BarUi {
         new() { Text = L.T("Pendant"), Glyph = "\uE917", Detail = PlaySpan(settings.PetPlayLong), Click = () => { settings.PetPlayLong = PlayRule.Next(PlayRule.Lengths, settings.PetPlayLong); dirtySettings = true; panel?.Update(); } }, Toggle(L.T("Même barre cachée"), "\uE75B", () => settings.PetPlayOut, v => settings.PetPlayOut = v),
         .. Slide(L.T("Vitesse"), "\uEC4A", () => settings.PetPlayPace, v => settings.PetPlayPace = v, 0.6f, 1.6f), new() { Header = true, Text = L.T("Balle") }, .. BallLooks.Select(k => new Row { Text = L.T(k.Name), Glyph = "\uEA3A", Selected = settings.PetBall == k.Id, Detail = settings.PetBall == k.Id ? L.T("Choisi") : null, Click = () => { settings.PetBall = k.Id; dirtySettings = true; panel?.Update(); } })];
     static string PlaySpan(int seconds) => seconds < 60 ? $"{seconds} s" : $"{seconds / 60} min";
-    public List<Row> PlayForTest() => BallRows();
+    public void StopPlayForTest() => StopPlay(); public bool BallHere => ballK > 0;
 }

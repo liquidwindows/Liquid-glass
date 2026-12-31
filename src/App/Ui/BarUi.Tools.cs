@@ -69,7 +69,7 @@ sealed partial class BarUi {
     /// Quelque chose doit rester affiche alors que la barre est descendue.
     bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn || PetPlays;
     bool ToolsBusy => PongOn || PetMoves || PetAlone && PetListens && PetNods && PetBass > 0.05f || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
-    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || pressFile is not null || wiping;
+    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || play is not null && playAsked && !playedOut || pressFile is not null || wiping;
     void StepIsland(Scene scene, float dt) {
         var now = IslandNow(); if (now is { } n) islandWas = n; float k = st.AnimSeconds <= 0 ? 1 : dt / 0.32f; islandOut = Math.Clamp(islandOut + (now is null ? -k * 1.6f : k), 0, 1); if (suspended || native.Peeking) islandOut = 0;
         if (notices.Count > 0 && now is { } m && m.Text == notices.Peek()) { if (noticeFrom < 0) noticeFrom = Stage.Now; else if (Stage.Now - noticeFrom > 4.5) { notices.Dequeue(); noticeFrom = -1; } } else noticeFrom = -1;
