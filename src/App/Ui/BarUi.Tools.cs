@@ -67,9 +67,9 @@ sealed partial class BarUi {
     bool BarUp => st.Wanted || st.Shown && lastE > 0.02f;
     static string Short(string s, int n) => s.Length <= n ? s : s[..(n - 1)].TrimEnd() + "…";
     /// Quelque chose doit rester affiche alors que la barre est descendue.
-    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps;
-    bool ToolsBusy => PetMoves || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
-    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || pressFile is not null || wiping;
+    bool KeepUp => islandOut > 0 || IslandNow() is not null || !suspended && !native.Peeking && (DropAway || Sucking) || PetKeeps || PongOn;
+    bool ToolsBusy => PongOn || PetMoves || PetAlone && PetListens && PetNods && PetBass > 0.05f || noteSliding || islandOut is > 0 and < 1 || (islandOut > 0) != (IslandNow() is not null) || DropAway || Sucking || islandShape.W > 0 && Rect(islandShape).Contains(Pointer);
+    bool ToolsHold => st.Shown && (petHead.Width > 0 && !PetKeeps && petHead.Contains(Pointer) || dropShape.W > 0 && !DropAway && Rect(dropShape).Contains(Pointer)) || fileOver || Charging || holdingDrop || pressPet || petThrown || pressFile is not null || wiping;
     void StepIsland(Scene scene, float dt) {
         var now = IslandNow(); if (now is { } n) islandWas = n; float k = st.AnimSeconds <= 0 ? 1 : dt / 0.32f; islandOut = Math.Clamp(islandOut + (now is null ? -k * 1.6f : k), 0, 1); if (suspended || native.Peeking) islandOut = 0;
         if (notices.Count > 0 && now is { } m && m.Text == notices.Peek()) { if (noticeFrom < 0) noticeFrom = Stage.Now; else if (Stage.Now - noticeFrom > 4.5) { notices.Dequeue(); noticeFrom = -1; } } else noticeFrom = -1;
@@ -167,6 +167,7 @@ sealed partial class BarUi {
     // --- Souris -----------------------------------------------------------------------------------------
     bool ToolsDown(PointF p) {
         if (islandShape.W > 0 && Rect(islandShape).Contains(p)) { islandPress = true; Native.SetCapture(st.Win.Handle); return true; }
+        if (PongDown(p)) return true;
         if (panel is not null && Rect(panelShape).Contains(p)) { if (FogDown(p)) return true; if (FileAt(p) is { } f) { pressFile = f; pressFileAt = p; Native.SetCapture(st.Win.Handle); return true; } return false; }
         return PetDown(p);
     }

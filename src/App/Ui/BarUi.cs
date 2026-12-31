@@ -47,20 +47,20 @@ sealed partial class BarUi : IDisposable {
         bool full = !st.Shown && Desktop.IsFullscreen(st.Screen); edge.Enabled = !full && !native.Peeking;
         if (native.Peeking && st.Shown) st.Hide();
         StepTimer(); if (st.Live && !st.Shown && Full) st.Win.Raise();
-        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); bool calm = !st.Live || PetAlone; media.Slow = calm && !InCinema; if (calm && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = false; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
+        UpdateTrack(); StepSong(); StepSleep(); StepBattery(); StepTools(); StepSaver(); bool calm = !st.Live || PetAlone; media.Slow = calm && !InCinema; if (calm && !InCinema) { if (sleep.End is null) sys.MixerOn = false; bass.Active = st.Live && PetListens && !suspended; SaveSongs(); } if (InCinema) { KeepForCinema(); SaveIfNeeded(false); } if (!st.Live && CanStay) { Prepare(); st.Stay = true; }
         StepAlways(); StepIcons();
         // Une mise a jour prete s'installe quand la barre est cachee (ou, si elle reste visible, quand personne ne touche au PC) et qu'aucune appli n'est en plein ecran.
-        if (updates.Ready is not null && settings.AutoUpdate && !InCinema && !full && !native.Peeking && (st.Shown ? settings.AlwaysShow && panel is null && !Full && Native.IdleSeconds() > 60 : Stage.Now - hiddenAt > 5) && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
+        if (updates.Ready is not null && settings.AutoUpdate && !PetFlies && !InCinema && !full && !native.Peeking && (st.Shown ? settings.AlwaysShow && panel is null && !Full && Native.IdleSeconds() > 60 : Stage.Now - hiddenAt > 5) && inbox.Now is null && notices.Count == 0 && (inbox.Missed + away.View.Count == 0 || settings.QuietOn)) InstallUpdate();
     }
     PointF Pointer => st.Pointer();
     void Decide() {
-        StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
+        WatchPong(); StepQuiet(); StepTitle(); GlassShape? side = player.Free && !player.Docked ? null : layout.Right;
         var p = Pointer; float x0 = MathF.Min(layout.Left?.X ?? layout.Bar.X, MathF.Min(side?.X ?? layout.Bar.X, layout.Bar.X)), x1 = MathF.Max(layout.Left?.Right ?? 0, MathF.Max(side?.Right ?? 0, layout.Bar.Right));
         bool inside = new RectangleF(x0, layout.Bar.Y, x1 - x0, st.Win.Bounds.Height - layout.Bar.Y).Contains(p) || panel is not null && RectangleF.Inflate(Rect(panelShape), 0, PanelGap * S).Contains(p);
         bool atEdge = edgeTouched || p.Y >= st.Win.Bounds.Height - 2 && TestPointer is null || holdingPet; edgeTouched = false; // la mascotte en main, la barre monte pour qu'on puisse l'y poser
         bool pressed = (Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) < 0 && TestPointer is null;
         if (pressed && panel is not null && !inside && dragRow < 0 && !wiping) ClosePanel();
-        if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping || dragApp is not null || Ringing || BatteryRinging || ToolsHold, Full, Always), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
+        if (!visibility.Update(new(atEdge, inside, panel is not null && !closing || dragRow >= 0 || gripping || dragApp is not null || Ringing || BatteryRinging || ToolsHold, Full || PongOn, Always), Time) || native.Peeking || suspended) st.Hide(); else if (st.Shown) st.Show(); else Appear();
         SaveIfNeeded(false);
     }
     bool Full => TestFull ?? TestPointer is null && Desktop.IsFullscreen(st.Screen);
@@ -79,7 +79,7 @@ sealed partial class BarUi : IDisposable {
     /// Pour les essais : ce qui empeche la barre de se reposer.
     public string Awake => string.Join(", ", new (string, bool)[] { ("musique", MusicBusy), ("outils", ToolsBusy), ("panneau", panel is not null), ("lecteur", player.Moving || player.Out is > 0 and < 1), ("titre", marqueeOn && player.Shape is not null), ("tremble", tremble > 0.02f), ("vagues", waves.Any), ("basses", BassNow > 0.05f), ("voix", voice > 0.02f || VoiceNow > 0.05f), ("theme", st.Glass.Theme is > 0 and < 1), ("souris", hover.Kind != HitKind.None || Pointer.Y > layout.Bar.Y - 90 * S), ("batterie", battery.Low), ("textes", labelsMoving), ("bulle", tipShape.W > 0), ("goutte", dropShape.W > 0 && DropAway), ("icones", grow.Any(g => g > 0.01f) || growGlyph.Any(g => g > 0.01f)), ("reste", !AtRest() || Busy()) }.Where(x => x.Item2).Select(x => x.Item1));
     void StepAlways() {
-        if (Always && !st.Shown && !Full && !native.Peeking && !suspended) Appear();
+        if (Always && !PongOn && !st.Shown && !Full && !native.Peeking && !suspended) Appear();
         // Rien ne la fait plus descendre : ce qui s'enregistrait a ce moment-la s'enregistre ici.
         if (st.Shown && settings.AlwaysShow && Stage.Now - keptAt > 60) { keptAt = Stage.Now; SaveTrophies(); games.Save(); SaveSongs(); }
         // Elle ne remonte plus : ce qui se relisait a ce moment-la se relit ici.
@@ -209,7 +209,7 @@ sealed partial class BarUi : IDisposable {
         }
         float fr = player.Free ? 1 : reveal * player.Opacity; if (layout.Right is { } rp && player.Shape is not null && lastTrack is { } tr && fr > 0) PaintPlayer(rp, tr, ink with { A = fr }, fr, dark);
         if (tipShape.W > 0 && Tip(Stage.Now) is { } tip) { Backdrop(tipShape, dark, 1); paint.Text(tip.Text, Rect(tipShape), 13 * S, ink, Align.Center); }
-        PaintPet(ink); PaintIsland(dark, ink); PaintLine(dark, ink); if (panel is not null) PaintPanel(dark, ink, soft);
+        PaintPong(dark, ink); PaintPet(ink); PaintIsland(dark, ink); PaintLine(dark, ink); if (panel is not null) PaintPanel(dark, ink, soft);
         paint.End();
     }
     void Backdrop(GlassShape s, bool dark, float a) => paint.Fill(Rect(s), s.Radius, dark ? new(1, 1, 1, 0.45f * a) : new(0.04f, 0.05f, 0.08f, 0.45f * a));
@@ -257,7 +257,7 @@ sealed partial class BarUi : IDisposable {
         if (track is not { Playing: false }) pausedAt = -1; else if (pausedAt < 0) pausedAt = Stage.Now;
     }
     /// Le lecteur a le droit de rester affiche quand la barre est descendue.
-    bool CanStay => settings.Player && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
+    bool CanStay => settings.Player && !PongOn && !InCinema && track is not null && !suspended && !native.Peeking && (Announcing || settings.PlayerStay && !(settings.PlayerFold && pausedAt >= 0 && Stage.Now - pausedAt > FoldAfter)) && (!Full || settings.PlayerFull);
     /// Quelque chose bouge alors que la barre est descendue : on dessine a pleine vitesse.
     bool Busy() => PetAlone ? ToolsBusy || panel is not null || st.Glass.Theme is > 0 and < 1 : MusicBusy || ToolsBusy || panel is not null || player.Moving || marqueeOn && player.Shape is not null || tremble > 0.02f || waves.Any || BassNow > 0.05f || voice > 0.02f || VoiceNow > 0.05f || !player.Free && (!st.Wanted && (CanStay || player.Shape is not null) || player.Out is > 0 and < 1) || st.Glass.Theme is > 0 and < 1 || player.Shape is { } s && Rect(s).Contains(Pointer);
     HitTarget Hit(PointF p) {
@@ -272,10 +272,10 @@ sealed partial class BarUi : IDisposable {
     void ShakeBar(float dt) {
         bool animate = st.AnimSeconds > 0 && !quiet && !PetAlone; for (float t = 0; t < dt; t += 1 / 240f) { pushV += (-420 * pushX - 17 * pushV) / 240; pushX = Math.Clamp(pushX + pushV / 240, -12 * S, 12 * S); }
         if (!animate || MathF.Abs(pushX) < 0.05f && MathF.Abs(pushV) < 1) pushX = pushV = 0;
-        bass.Active = InCinema || (Reacts || settings.Voice || BarsOn && Song || settings.Rim && settings.RimBeat && Song) && animate && !suspended; float level = animate ? BassNow : 0;
+        bass.Active = InCinema || (Reacts || settings.Voice || BarsOn && Song || settings.Rim && settings.RimBeat && Song) && animate && !suspended || PetListens && !suspended; float level = animate ? BassNow : 0;
         tremble = level > tremble ? level : MathF.Max(0, tremble - dt * 5); shakeClock += dt; double c = shakeClock * 2 * Math.PI; float k = tremble * MathF.Sqrt(tremble) * Power * S;
         float from = layout.Right is { } o && player.Shape is { } ps ? (player.Free ? ps.X + ps.W / 2 : o.X + o.W / 2) : layout.Bar.X + layout.Bar.W / 2;
-        int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if ((settings.BassMode != "vague" || !Reacts) && !Ringing && Stage.Now > songWave || !animate) waves.Clear();
+        if (Stage.Now - thudAt < 1.3) from = thudX; int beats = waves.Beats; waves.Step(TestHold && waves.Any && waves[0].Front > TestFront ? 0 : dt, level, MathF.Max(from, st.Win.Bounds.Width - from) / S, settings.BassMode == "vague" && animate); if (waves.Beats != beats) odd = !odd; if ((settings.BassMode != "vague" || !Reacts) && !Ringing && Stage.Now > songWave || !animate) waves.Clear();
         voice += ((animate ? VoiceNow : 0) - voice) * MathF.Min(1, dt * 9); if (voice < 0.01f && VoiceNow == 0) voice = 0; ripplePhase = (ripplePhase + dt * 7) % (2 * Math.PI); st.Glass.Ripple = (voice * settings.VoicePower * 3.2f * S, 1 / (30 * S), (float)ripplePhase);
         waveFrom = from; st.Glass.WaveFrom = from; st.Glass.WaveTop = layout.Bar.Y; for (int i = 0; i < BassWaves.Max; i++) { var w = waves[i]; st.Glass.Waves[i] = (w.Front * S, w.Lift * Power * S, BassWaves.Width * S); }
         pulse = MathF.Max(settings.BassMode == "pulsation" ? tremble * Power : 0, AlarmSwell(Stage.Now)); hop = settings.BassMode == "saut" ? tremble * Power * 9 * S : 0;
